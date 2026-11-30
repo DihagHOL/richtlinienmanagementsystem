@@ -868,7 +868,7 @@ function _gkUebersichtHtml() {
   const U = _gkLage.uebersicht;
   if (!U) return '';
   const spalten = U.spalten.map(s => `<div class="gk-ue-spalte" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px;--gk-farbe:${s.farbe}">
-      <div class="gk-ue-kopf"><b>${_gkEsc(s.titel)}</b><span>${_gkEsc(s.text)}</span></div></div>`).join('');
+      <div class="gk-ue-kopf"><b>${_gkEsc(gkSilben(s.titel))}</b><span>${_gkEsc(s.text)}</span></div></div>`).join('');
   const kacheln = _gkDaten.themen.map(t => {
     const r = U.kacheln[t.key];
     if (!r) return '';
@@ -876,7 +876,7 @@ function _gkUebersichtHtml() {
     return `<div class="gk-kachel" data-gk-thema="${_gkEsc(t.key)}" data-gk-stufe="${_gkAmpelStufe(t.key)}" role="button" tabindex="0"
         title="${_gkEsc(t.titel + _gkAmpelTitel(t.key) + '. Ins Thema zoomen')}"
         style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;--gk-farbe:${_gkPhase(t.phase).farbe}">
-      <div class="gk-kachel-titel"><span class="gk-kachel-icon">${t.icon}</span><span class="gk-kachel-name">${_gkEsc(t.titel)}</span></div>
+      <div class="gk-kachel-titel"><span class="gk-kachel-icon">${t.icon}</span><span class="gk-kachel-name">${_gkEsc(gkSilben(t.titel))}</span></div>
       <div class="gk-kachel-zahl">${_gkZahl(t.mitglieder.length, 'Prozess', 'Prozesse')}${ohne ? ` · ${ohne} ohne Modell` : ''}</div>
       <div class="gk-kachel-ampel" data-gk-ampel="${_gkEsc(t.key)}" data-gk-max="3">${gkAmpelHtml(t.key, 3)}</div>
     </div>`;
@@ -887,6 +887,46 @@ function _gkUebersichtHtml() {
 /* ── Konzernkarte zeichnen ───────────────────────────────────────────── */
 
 function _gkZahl(n, eins, mehr) { return `${n} ${n === 1 ? eins : mehr}`; }
+
+/*
+ * Weiche Trennstellen für lange Wörter. Von weitem sind Ketten und Kacheln auf
+ * dem Bildschirm nur gut hundert Punkte breit, „Strategieumsetzung“ passt dort
+ * nicht in eine Zeile. Deutsch trennt der Browser nur mit eigenem Wörterbuch,
+ * die eingebaute Ansicht der App hat keins: Dann liefe das Wort über den Rand
+ * oder bräche mitten in einer Silbe. Die Regel hier ist schlicht und braucht
+ * kein Wörterbuch: Zwischen zwei Selbstlauten wird vor dem letzten Mitlaut
+ * getrennt (Stra-te-gie, Pro-zess-ma-na-ge-ment). sch, ch, ck, ph, qu, th,
+ * st, str und die Anlaute mit r oder l (tr, gr, bl …) bleiben zusammen
+ * (Depo-nie-be-trieb, Waren-grup-pen, Per-so-nal-stra-te-gie). ie, ei, au, eu
+ * und äu zählen als ein Laut, am Anfang und am Ende bleiben mindestens drei
+ * Buchstaben. Zusammengesetzte Wörter trennt sie nicht immer an der Fuge
+ * (Kon-zer-nent-wick-lung), lesbar bleibt es. Der Strich erscheint nur, wo
+ * die Zeile wirklich bricht.
+ */
+const GK_SHY = String.fromCharCode(173);
+const _GK_LAUTE = /sch|str|ch|ck|ph|qu|th|st|[bfgkp][rl]|dr|tr|ie|ei|ey|ai|au|eu|äu|[a-zäöüß]/gi;
+const _GK_SELBSTLAUT = /^(ie|ei|ey|ai|au|eu|äu|[aeiouyäöü])$/i;
+
+/** Ein Text mit weichen Trennstellen in allen Wörtern ab acht Buchstaben. */
+function gkSilben(text) {
+  return String(text == null ? '' : text).replace(/[A-Za-zÄÖÜäöüß]{8,}/g, (wort) => {
+    const laute = wort.match(_GK_LAUTE) || [];
+    if (laute.join('').length !== wort.length) return wort;
+    const anfang = []; let pos = 0;
+    laute.forEach(l => { anfang.push(pos); pos += l.length; });
+    const vokale = laute.map((l, i) => _GK_SELBSTLAUT.test(l) ? i : -1).filter(i => i >= 0);
+    const stellen = [];
+    for (let v = 1; v < vokale.length; v++) {
+      const i = vokale[v - 1], j = vokale[v];
+      if (j - i < 2) continue;                    // zwei Selbstlaute nebeneinander: nicht trennen
+      const s = anfang[j - 1];                    // vor dem letzten Mitlaut
+      if (s >= 3 && wort.length - s >= 3) stellen.push(s);
+    }
+    let aus = '', von = 0;
+    stellen.forEach(s => { aus += wort.slice(von, s) + GK_SHY; von = s; });
+    return aus + wort.slice(von);
+  });
+}
 
 /** Für die Fernsicht: „Auftrag bis Zahlungseingang (Lead to Cash)“ heißt dort „Lead to Cash“, sonst bleibt der Name. */
 function gkKzKurzname(name) {
@@ -918,7 +958,7 @@ function _gkKzSpalteHtml(id, band) {
     : `<div class="gk-kz-kette-kopf gk-kz-el" data-gk-kz="${_gkEsc(id)}" role="button" tabindex="0" title="${_gkEsc(n.unter || n.name)}">
         <div class="gk-kz-oben"><span class="gk-kz-nr">${_gkEsc(n.nr)}</span><span>Kette</span>${
           n.geltungOffen ? '<span class="gk-kz-offen" title="Für welche Gesellschaften die Kette gilt, ist noch zu bestätigen">Geltung offen</span>' : ''}</div>
-        <div class="gk-kz-name">${_gkEsc(n.name)}</div><div class="gk-kz-kurz" aria-hidden="true">${_gkEsc(gkKzKurzname(n.name))}</div>
+        <div class="gk-kz-name">${_gkEsc(gkSilben(n.name))}</div><div class="gk-kz-kurz" aria-hidden="true">${_gkEsc(gkSilben(gkKzKurzname(n.name)))}</div>
         <div class="gk-kz-mehr">${n.eigner ? `👤 ${_gkEsc(n.eigner)}` : '<span class="gk-kz-offen">Prozesseigner offen</span>'}</div>
       </div>`;
   const zeilen = kinder.length ? kinder.map(pid => _gkKzZeileHtml(kz.knoten.get(pid))).join('')
@@ -1710,5 +1750,5 @@ function gkVerschieben(dx, dy) {
 
 /* Node-Export nur für Tests. */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { gkDaten, gkLayout, gkUebersichtLage, gkKonzern, gkKzTrifft, gkKzKurzname, gkRollen, gkThemaRollen, gkTrifft, gkKantenText, gkAmpelHtml, GK_PHASEN, GK_REITER, GK_MASS, GK_KZ, GK_UE };
+  module.exports = { gkDaten, gkLayout, gkUebersichtLage, gkSilben, gkKonzern, gkKzTrifft, gkKzKurzname, gkRollen, gkThemaRollen, gkTrifft, gkKantenText, gkAmpelHtml, GK_PHASEN, GK_REITER, GK_MASS, GK_KZ, GK_UE };
 }

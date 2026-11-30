@@ -153,6 +153,15 @@ const UE = w('GK_UE');
 const klein = w(`gkUebersichtLage({ themen: [{ key: 'a', phase: 'planen' }] }, [{ key: 'planen', titel: 'Planen', farbe: '#000', text: '', x: 0, y: 0, w: 800, h: 3000 }])`);
 ok(klein.kacheln.a.h <= klein.kacheln.a.w && klein.kacheln.a.y === UE.kopf, 'Ein einzelnes Thema in einer hohen Fläche wird nicht höher als breit');
 ok(w('gkUebersichtLage({ themen: [] }, [])') === null, 'Ohne Bänder keine Übersicht');
+/* Silbentrennung ohne Wörterbuch: Von weitem sind Kacheln und Ketten schmal, die eingebaute Ansicht trennt Deutsch nicht selbst. */
+const trenn = (t) => w('gkSilben')(t).split(String.fromCharCode(173)).join('-');
+ok(trenn('Prozessmanagement') === 'Pro-zess-ma-na-ge-ment' && trenn('Strategieumsetzung') === 'Stra-te-gieum-set-zung'
+  && trenn('Deponiebetrieb') === 'Depo-nie-be-trieb' && trenn('Personalstrategie') === 'Per-so-nal-stra-te-gie',
+  'Lange Wörter bekommen weiche Trennstellen zwischen den Silben, tr und str bleiben zusammen');
+ok(trenn('Risiken') === 'Risiken' && trenn('Ziele, Maßnahmen') === 'Ziele, Maß-nah-men' && trenn('') === '' && trenn(null) === ''
+  && trenn('Notfallvorsorge').split('-').every(x => x.length >= 3),
+  'Kurze Wörter bleiben ganz, am Rand bleiben mindestens drei Buchstaben');
+ok(w('gkSilben')('Strategieumsetzung').split(String.fromCharCode(173)).join('') === 'Strategieumsetzung', 'Der Text selbst bleibt gleich, nur die Trennstellen kommen dazu');
 
 /* ── 3) Suche ── */
 const treffer = (q) => [...D.knoten.values()].filter(n => w('gkTrifft')(n, q)).map(n => n.kurz);
