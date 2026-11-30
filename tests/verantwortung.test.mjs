@@ -278,6 +278,29 @@ ctx.setProzessModus = (m) => { ctx.__modus = m; };
 toolbar.kinder[0].onclick();
 ok(ctx.__modus === 'kette' && vm.runInContext('_vwOffen', ctx) === 'sap-s2p-rechnung' && vorher === '', 'zurück landet in der Kette, aus der man kam');
 
+/* ── 6c) Modelle gleichzeitig lesen, jedes einmal ── */
+const gelesenVon = {};
+let laufend = 0, hoechstens = 0;
+ctx.spGetProcessXml = async (id) => {
+  gelesenVon[id] = (gelesenVon[id] || 0) + 1;
+  laufend++; hoechstens = Math.max(hoechstens, laufend);
+  await null; await null;
+  laufend--;
+  return id === 'm1' ? xml : xml.replace('id="L2"', 'id="L7"');
+};
+// Eine zweite Kette mit denselben Modellen: gelesen wird trotzdem jedes nur einmal.
+vm.runInContext(`{ const k0 = _lkDaten.karten.KONZERN.kacheln[0];
+  _lkDaten.karten.KONZERN.kacheln.push(Object.assign(JSON.parse(JSON.stringify(k0)), { id: k0.id + '-zwei', name: k0.name + ' (zwei)' })); }`, ctx);
+const kettenZahl = vm.runInContext('vwKetten(_vwDaten()).length', ctx);
+vm.runInContext('_vwBahnenCache = {}', ctx);
+await vm.runInContext('vwRollenAktualisieren()', ctx);
+ok(kettenZahl === 2 && gelesenVon.m1 === 1 && gelesenVon.m2 === 1 && hoechstens === 2,
+  `Fehlende Modelle werden gleichzeitig gelesen, jedes einmal, auch wenn es in zwei Ketten hängt (${kettenZahl} Ketten)`);
+ok(/↗ Ablauf \(2\)/.test(mount.innerHTML), 'und die Sprünge in die Bahnen stehen danach wie vorher da');
+await vm.runInContext('vwRollenAktualisieren()', ctx);
+ok(gelesenVon.m1 === 1 && gelesenVon.m2 === 1, 'Ein zweiter Lauf liest nichts neu');
+vm.runInContext('_lkDaten.karten.KONZERN.kacheln.pop()', ctx);
+
 /* ── 7) Einbindung ── */
 const modul = lies('js/module.js');
 ok(/'verantwortungmodell', 'clevelreport'/.test(modul), 'Modell im Verwaltungsblock vor dem C-Level-Bericht');

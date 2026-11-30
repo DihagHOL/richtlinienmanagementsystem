@@ -79,18 +79,24 @@ async function vwRollenAktualisieren() {
     const d = _vwDaten();
     if (!d || typeof spGetProcessXml !== 'function') return;
     const geaendert = [];
-    let gelesen = 0;
-    for (const k of vwKetten(d)) {
-      const modelle = (typeof lkProzesseVon === 'function') ? lkProzesseVon(k, 'KONZERN') : [];
-      if (!modelle.length) continue;
-      const listen = [];
-      for (const p of modelle) {
-        if (!(p.itemId in _vwBahnenCache)) {
-          try { _vwBahnenCache[p.itemId] = vwBahnenAusXml(await spGetProcessXml(p.itemId, (typeof spProzessStand === 'function') ? spProzessStand(p) : '')); } catch (e) { _vwBahnenCache[p.itemId] = null; }
-          gelesen++;
-        }
-        if (_vwBahnenCache[p.itemId]) listen.push(_vwBahnenCache[p.itemId]);
-      }
+    const ketten = vwKetten(d)
+      .map(k => ({ k, modelle: (typeof lkProzesseVon === 'function') ? lkProzesseVon(k, 'KONZERN') : [] }))
+      .filter(x => x.modelle.length);
+    // Erst alle fehlenden Modelle aller Ketten, acht nebeneinander und jedes nur
+    // einmal, auch wenn es in mehreren Ketten hängt. Früher eins nach dem anderen
+    // (gemessen am 30.11.2026: 13 Modelle, 4,3 s).
+    const offen = [];
+    ketten.forEach(x => x.modelle.forEach(p => {
+      if (!(p.itemId in _vwBahnenCache) && !offen.some(o => o.itemId === p.itemId)) offen.push(p);
+    }));
+    for (let i = 0; i < offen.length; i += 8) {
+      await Promise.all(offen.slice(i, i + 8).map(async p => {
+        try { _vwBahnenCache[p.itemId] = vwBahnenAusXml(await spGetProcessXml(p.itemId, (typeof spProzessStand === 'function') ? spProzessStand(p) : '')); } catch (e) { _vwBahnenCache[p.itemId] = null; }
+      }));
+    }
+    const gelesen = offen.length;
+    for (const { k, modelle } of ketten) {
+      const listen = modelle.map(p => _vwBahnenCache[p.itemId]).filter(Boolean);
       // Ein Modell nicht lesbar: lieber nichts ändern als Rollen verlieren.
       if (listen.length !== modelle.length) continue;
       const neu = vwRollenAusBahnen(listen);
