@@ -82,7 +82,7 @@ ok(/kinder: \(typeof procGliederungKinder === 'function'\) \? procGliederungKind
 ok(/pzKarten\(pzEintraege\(daten, pbWerke\(\), undefined, pbModelle\(\)\)\)\.filter\(e => \{\s+if \(_pbWerk && e\.werk !== _pbWerk\) return false;/.test(bl), 'und alle Modelle, gefiltert wird danach');
 const P = lies('js/prozesse.js');
 ok(/kinder: procGliederungKinder\(p\.itemId\)\.map\(k => k\.id\)/.test(P) && /_procModellListe\(\{ \[id\]: _procPm \}\)/.test(P), 'Die Modellansicht rechnet über alle Modelle, mit den offenen Angaben');
-ok(/kinder = \(typeof pzKinderAusText === 'function'\) \? pzKinderAusText\(xml\) : \[\];/.test(lies('js/faelligkeit.js')), 'Die Fälligkeiten lesen die Gliederung aus den Dateien');
+ok(/kinder: a\.kinder/.test(lies('js/faelligkeit.js')) && /k: pzKinderAusText\(s\)/.test(lies('js/prozessmodell.js')), 'Die Fälligkeiten lesen die Gliederung aus den Dateien (über den Index der Modelle)');
 ok(/übernehmen den Review-Termin ihres Hauptprozesses/.test(lies('js/dokumentation.js')), 'Die Dokumentation sagt es');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);

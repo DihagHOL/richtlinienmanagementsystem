@@ -2160,6 +2160,92 @@ async function spGetProcessXml(itemId, stand) {
   return lauf;
 }
 
+/* ── Der Index der Modelle: prozessindex.json im Konfig-Ordner ──
+   Was drinsteht und wann ein Eintrag gilt, regelt js/prozessmodell.js
+   (pzIndex…). Hier nur Lesen und Schreiben. Gelesen wird einmal je Sitzung.
+   Was eine Ansicht neu aus den Dateien lesen musste, merkt sich die Sitzung
+   sofort und speichert es im Hintergrund. Gespeichert wird nur von Konten, die
+   Prozesse bearbeiten dürfen; die anderen lesen den Index und ergänzen nichts. */
+const PROZESSINDEX_DATEI = 'prozessindex.json';
+function _prozessIndexPfad() { return `${SP.configFolder}/${PROZESSINDEX_DATEI}`; }
+let _pzIndex = null;           // Promise auf den Index dieser Sitzung
+let _pzIndexSchreiben = null;  // laufendes Speichern: das nächste wartet darauf
+
+/** Den Index frisch lesen; leer, wenn es ihn noch nicht gibt oder er nicht lesbar ist. */
+async function spLoadProzessIndex() {
+  const leer = pzIndexNormal(null);
+  const token = await acquireToken(SP.scopes);
+  if (!token) return leer;
+  await spInit();
+  if (!_sp.appDriveId) return leer;
+  const resp = await _fetchRetry(`${SP.graphBase}/drives/${_sp.appDriveId}/root:/${_prozessIndexPfad()}:/content`,
+    { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  if (!resp.ok) return leer;   // 404: noch nie gespeichert
+  return pzIndexNormal(await resp.json().catch(() => null));
+}
+
+/** Neue Einträge speichern: frisch lesen, mischen, schreiben. Immer eins nach dem anderen. */
+function _spProzessIndexErgaenzen(neu) {
+  const lauf = (_pzIndexSchreiben || Promise.resolve()).catch(() => {}).then(async () => {
+    const token = await acquireToken(SP.scopes);
+    if (!token) return;
+    const daten = pzIndexMischen(await spLoadProzessIndex(), neu);
+    if (!_sp.appDriveId) return;
+    await _uploadFile(token, _prozessIndexPfad(), new TextEncoder().encode(JSON.stringify(daten)), 'application/json');
+  });
+  _pzIndexSchreiben = lauf;
+  return lauf;
+}
+
+/** Die Regeln des Index kommen mit js/prozessmodell.js; ohne sie gibt es keinen Index. */
+function _spPzIndexDa() {
+  return typeof pzIndexNormal === 'function' && typeof pzIndexAbgleich === 'function'
+    && typeof pzIndexEintrag === 'function' && typeof pzIndexMischen === 'function';
+}
+
+/** Darf dieses Konto den Index ergänzen? (wer Prozesse bearbeiten darf) */
+function _spProzessIndexSchreibbar() { return typeof canWriteTab !== 'function' || canWriteTab('prozesse'); }
+
+/**
+ * Die Angaben aller Modelle der Liste für Fälligkeiten und Kennzahlen:
+ * Prozessmanagement (pm) und Unter- und Nebenprozesse (kinder). Aus dem Index,
+ * was zum Stand der Datei passt; der Rest aus den Dateien, acht nebeneinander.
+ * Eine nicht lesbare Datei ergibt ein Modell ohne Angaben, wie bisher.
+ * @param {object[]} liste  aus spListProcesses
+ * @returns {Promise<Map<string,{pm:object|null, kinder:string[]}>>}
+ */
+async function spProzessAngaben(liste) {
+  if (!_spPzIndexDa()) throw new Error('Prozessmodell nicht geladen.');
+  if (!_pzIndex) _pzIndex = spLoadProzessIndex().catch(() => pzIndexNormal(null));
+  const { angaben, offen } = pzIndexAbgleich(await _pzIndex, liste, spProzessStand);
+  const neu = {};
+  for (let i = 0; i < offen.length; i += 8) {
+    await Promise.all(offen.slice(i, i + 8).map(async p => {
+      const stand = spProzessStand(p);
+      try {
+        const e = pzIndexEintrag(await spGetProcessXml(p.itemId, stand), stand);
+        angaben.set(String(p.itemId), { pm: e.m, kinder: e.k });
+        if (e.s) neu[String(p.itemId)] = e;
+      } catch (err) { angaben.set(String(p.itemId), { pm: null, kinder: [] }); }
+    }));
+  }
+  if (Object.keys(neu).length) {
+    _pzIndex = _pzIndex.then(ix => pzIndexMischen(ix, neu));
+    if (_spProzessIndexSchreibbar()) _spProzessIndexErgaenzen(neu).catch(e => console.warn('[sp] Prozessindex nicht gespeichert:', e.message));
+  }
+  return angaben;
+}
+
+/** Nach dem Speichern eines Modells: seinen Eintrag gleich mitschreiben, damit niemand die Datei dafür lesen muss. */
+function _spProzessIndexNachSpeichern(item, xml) {
+  if (!_spPzIndexDa() || !item || !item.id) return;
+  const e = pzIndexEintrag(xml, spProzessStand({ modified: item.lastModifiedDateTime, size: item.size }));
+  if (!e.s) return;
+  const neu = { [String(item.id)]: e };
+  if (_pzIndex) _pzIndex = _pzIndex.then(ix => pzIndexMischen(ix, neu));
+  if (_spProzessIndexSchreibbar()) _spProzessIndexErgaenzen(neu).catch(err => console.warn('[sp] Prozessindex nicht gespeichert:', err.message));
+}
+
 /** Prozess speichern (Upload .bpmn; legt „Prozesse" und den Werk-Ordner bei
  *  Bedarf automatisch an). Gleicher Pfad → neue Version derselben Datei.
  *  @param werk Werk-Kürzel; leer lässt die Datei direkt im Prozesse-Ordner.
@@ -2189,7 +2275,9 @@ async function spSaveProcess(name, xml, werk) {
     throw new Error(`Speichern fehlgeschlagen (${res.status}): ${String(t).slice(0, 200)}`);
   }
   _procXml.clear();   // der Stand ändert sich ohnehin, aber sicher ist sicher
-  return res.json();
+  const item = await res.json();
+  _spProzessIndexNachSpeichern(item, xml);
+  return item;
 }
 
 /**

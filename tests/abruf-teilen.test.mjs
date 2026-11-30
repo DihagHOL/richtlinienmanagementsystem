@@ -90,8 +90,9 @@ await lauf('spGetProcessXml("m4", "s")');
 ok(inhalte() === vorSpeichern + 1, 'Nach dem Speichern eines Modells ist der Speicher leer');
 
 /* ── 4) Die Aufrufer ── */
-ok(/spGetProcessXml\(p\.itemId, stand\(p\)\)/.test(lies('js/faelligkeit.js')) && /spGetProcessXml\(p\.itemId, stand\(p\)\)/.test(lies('js/kennzahlen.js')),
-  'Fälligkeiten und Kennzahlen geben den Stand aus der Liste mit');
+ok(/spProzessAngaben\(liste\)/.test(lies('js/faelligkeit.js')) && /spProzessAngaben\(liste\)/.test(lies('js/kennzahlen.js'))
+  && /const stand = spProzessStand\(p\);[\s\S]{0,80}spGetProcessXml\(p\.itemId, stand\)/.test(lies('js/sharepoint.js')),
+  'Fälligkeiten und Kennzahlen lesen über den Index, der den Stand aus der Liste mitgibt');
 ok(/spGetProcessXml\(p\.itemId, \(typeof spProzessStand === 'function'\) \? spProzessStand\(p\) : ''\)/.test(lies('js/verantwortung.js')), 'Die Verantwortung ebenso');
 ok(!/spGetProcessXml\([^)]*,/.test(lies('js/prozesse.js')) && !/spGetProcessXml\([^)]*,/.test(lies('js/prozessfreigabe.js')),
   'Editor und Freigabe lesen ohne Stand, also immer frisch');

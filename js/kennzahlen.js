@@ -227,7 +227,7 @@ async function _kzProzesseLaden(neu) {
     const g = await spLoadLandkarte();
     const daten = (g && g.daten && g.daten.karten) ? g.daten : { karten: {} };
     const modelle = [];
-    if (typeof spListProcesses === 'function' && typeof spGetProcessXml === 'function' && typeof pzPmAusText === 'function') {
+    if (typeof spListProcesses === 'function' && typeof spProzessAngaben === 'function' && typeof pzIndexEintrag === 'function') {
       const karten = daten.karten || {};
       const kachelnVon = (itemId) => {
         const out = [];
@@ -237,15 +237,12 @@ async function _kzProzesseLaden(neu) {
         return out;
       };
       const liste = await spListProcesses();
-      // Mit dem Stand aus der Liste: unveränderte Dateien kommen aus dem Speicher der Sitzung.
-      const stand = (p) => (typeof spProzessStand === 'function') ? spProzessStand(p) : '';
-      for (let i = 0; i < liste.length; i += 8) {
-        await Promise.all(liste.slice(i, i + 8).map(async p => {
-          let pm = null;
-          try { pm = pzPmAusText(String(await spGetProcessXml(p.itemId, stand(p))).split('&amp;').join('&')); } catch (e) { /* ohne Angaben */ }
-          modelle.push({ itemId: p.itemId, title: p.title, ordner: p.ordner || '', pm, kacheln: kachelnVon(p.itemId) });
-        }));
-      }
+      // Die Angaben aus dem Index der Modelle; nur neue und geänderte Dateien werden gelesen.
+      const angaben = await spProzessAngaben(liste);
+      liste.forEach(p => {
+        const a = angaben.get(String(p.itemId));
+        modelle.push({ itemId: p.itemId, title: p.title, ordner: p.ordner || '', pm: a ? a.pm : null, kacheln: kachelnVon(p.itemId) });
+      });
     }
     let werke = Object.keys(daten.karten || {});
     if (typeof trennungGreift === 'function' && trennungGreift() && typeof meineWerke === 'function') {

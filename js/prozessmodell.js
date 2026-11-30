@@ -1015,6 +1015,73 @@ function pzKinderAusText(text) {
   return [...new Set(ids.map(x => x.trim()).filter(Boolean))];
 }
 
+/* ── Der Index der Modelle (prozessindex.json im Konfig-Ordner) ──
+   Fälligkeiten und Kennzahlen brauchen aus jedem Modell nur zwei Dinge: die
+   Angaben zum Prozessmanagement und die Unter- und Nebenprozesse. Dafür lasen
+   sie bei jedem Öffnen alle Dateien (gemessen am 30.11.2026: 104 Dateien, gut
+   10 Sekunden je Ansicht, in jeder Sitzung). Der Index hält beides für alle
+   Modelle in einer Datei. Jeder Eintrag trägt den Stand seiner Datei
+   (spProzessStand: Änderungszeit und Größe). Passt der Stand nicht mehr, wird
+   die Datei gelesen und der Eintrag erneuert. Die .bpmn-Dateien bleiben die
+   Quelle, der Index ist nur gemerkt: Fehlt er oder ist er kaputt, wird wie
+   früher gelesen. */
+const PZ_INDEX_VERSION = 1;
+
+/** Der Index-Eintrag eines Modells aus seinem XML, in der Lesart von Fälligkeiten und Kennzahlen. */
+function pzIndexEintrag(xml, stand) {
+  const s = String(xml || '').split('&amp;').join('&');
+  return { s: String(stand || ''), m: pzPmAusText(s), k: pzKinderAusText(s) };
+}
+
+/** Den gespeicherten Index lesbar machen. Eine andere Version oder Unlesbares ergibt einen leeren. */
+function pzIndexNormal(d) {
+  const modelle = {};
+  const roh = (d && d.version === PZ_INDEX_VERSION && d.modelle && typeof d.modelle === 'object') ? d.modelle : {};
+  Object.keys(roh).forEach(id => {
+    const e = roh[id];
+    if (!e || typeof e !== 'object' || typeof e.s !== 'string' || !e.s) return;
+    modelle[id] = { s: e.s, m: (e.m && typeof e.m === 'object') ? e.m : null, k: Array.isArray(e.k) ? e.k.map(String) : [] };
+  });
+  return { version: PZ_INDEX_VERSION, modelle };
+}
+
+/**
+ * Was der Index zu den Modellen der Liste schon weiß und welche Dateien neu zu
+ * lesen sind. Ohne Stand in der Liste gilt kein Eintrag.
+ * @param {{modelle:object}} index  aus pzIndexNormal
+ * @param {object[]} liste          Modelle aus spListProcesses
+ * @param {(p:object)=>string} standVon
+ * @returns {{angaben: Map<string,{pm:object|null, kinder:string[]}>, offen: object[]}}
+ */
+function pzIndexAbgleich(index, liste, standVon) {
+  const modelle = (index && index.modelle) || {};
+  const angaben = new Map(), offen = [];
+  (Array.isArray(liste) ? liste : []).forEach(p => {
+    const id = String(p.itemId), e = modelle[id], st = standVon(p);
+    if (e && st && e.s === st) angaben.set(id, { pm: e.m, kinder: e.k });
+    else offen.push(p);
+  });
+  return { angaben, offen };
+}
+
+/**
+ * Neue Einträge in einen Index übernehmen, ohne ihn zu verändern. Ein Eintrag
+ * ersetzt nur einen älteren Stand: Hat jemand gleichzeitig eine jüngere
+ * Fassung eingetragen, bleibt die. Die Stände beginnen mit der Änderungszeit
+ * (ISO), der Textvergleich ist also ein Zeitvergleich.
+ * Einträge verschwundener Modelle bleiben stehen: Wer weniger Ordner sehen
+ * darf, soll den Index der anderen nicht ausdünnen. Sie kosten nur Platz.
+ */
+function pzIndexMischen(index, neu) {
+  const modelle = Object.assign({}, (index && index.modelle) || {});
+  Object.keys(neu || {}).forEach(id => {
+    const e = neu[id];
+    if (!e || !e.s) return;
+    if (!modelle[id] || String(modelle[id].s) <= String(e.s)) modelle[id] = e;
+  });
+  return { version: PZ_INDEX_VERSION, modelle };
+}
+
 /**
  * Die Hauptprozesse je Modell: wer über beliebig viele Stufen über ihm steht
  * und selbst unter keinem. modelle[].kinder sind die Kennungen seiner Unter-
@@ -1142,5 +1209,6 @@ if (typeof module !== 'undefined' && module.exports) {
     pzStatusSetzen, pzEintraege, pzSortieren, pzSpalten, pzKennzahlen, pzLuecken, pzFaellige,
     PZ_PM_TEXTZEILE, PZ_KPI_TEXTZEILE, pzPmNormal, pzPmLeer, pzPmMarker, pzPmKlartext, pzKpiMarker, pzPmZeilen,
     pzPmAusText, pzModellEintraege,
+    PZ_INDEX_VERSION, pzIndexEintrag, pzIndexNormal, pzIndexAbgleich, pzIndexMischen,
   };
 }

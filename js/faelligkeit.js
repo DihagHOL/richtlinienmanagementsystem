@@ -314,11 +314,11 @@ let _faelligPzModelle = null; // Modelle mit ihren Angaben aus den .bpmn-Dateien
 
 /**
  * Die Modelle samt Angaben. Ein Modell ist ein Prozess, auch ohne Kachel –
- * seine Überprüfung steht in der Datei. Gelesen wird direkt (fünf Dateien
- * nebeneinander), die Prozess-Ansicht wird dafür nicht geladen.
+ * seine Überprüfung steht in der Datei. Gelesen wird über den Index der Modelle,
+ * die Prozess-Ansicht wird dafür nicht geladen.
  */
 async function _faelligPzModelleLesen(daten) {
-  if (typeof spListProcesses !== 'function' || typeof spGetProcessXml !== 'function' || typeof pzPmAusText !== 'function') return [];
+  if (typeof spListProcesses !== 'function' || typeof spProzessAngaben !== 'function' || typeof pzIndexEintrag !== 'function') return [];
   const liste = await spListProcesses();
   const karten = (daten && daten.karten) || {};
   const kachelnVon = (itemId) => {
@@ -328,23 +328,14 @@ async function _faelligPzModelleLesen(daten) {
     }));
     return out;
   };
-  const modelle = [];
-  // Acht nebeneinander, und mit dem Stand aus der Liste: Eine unveränderte Datei
-  // kommt aus dem Speicher der Sitzung, wenn eine andere Ansicht sie schon gelesen hat.
-  const stand = (p) => (typeof spProzessStand === 'function') ? spProzessStand(p) : '';
-  for (let i = 0; i < liste.length; i += 8) {
-    await Promise.all(liste.slice(i, i + 8).map(async p => {
-      let pm = null, kinder = [];
-      try {
-        const xml = String(await spGetProcessXml(p.itemId, stand(p))).split('&amp;').join('&');
-        pm = pzPmAusText(xml);
-        // Unter- und Nebenprozesse: ohne eigenen Termin gehen sie über ihren Hauptprozess.
-        kinder = (typeof pzKinderAusText === 'function') ? pzKinderAusText(xml) : [];
-      } catch (e) { /* ohne Angaben */ }
-      modelle.push({ itemId: p.itemId, title: p.title, ordner: p.ordner || '', pm, kacheln: kachelnVon(p.itemId), kinder });
-    }));
-  }
-  return modelle;
+  // Angaben und Unter- und Nebenprozesse (ohne eigenen Termin gehen sie über
+  // ihren Hauptprozess) aus dem Index der Modelle. Nur neue und geänderte
+  // Dateien werden gelesen (js/sharepoint.js, spProzessAngaben).
+  const angaben = await spProzessAngaben(liste);
+  return liste.map(p => {
+    const a = angaben.get(String(p.itemId)) || { pm: null, kinder: [] };
+    return { itemId: p.itemId, title: p.title, ordner: p.ordner || '', pm: a.pm, kacheln: kachelnVon(p.itemId), kinder: a.kinder };
+  });
 }
 
 /** Karten, die man sehen darf – dieselbe Trennung wie in der Landkarte. */
