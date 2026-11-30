@@ -241,6 +241,8 @@ ctx.__kats = [];
   await new Promise(r => setTimeout(r, 10));
   const d = mounts['vorfaelle-mount'].innerHTML;
   ok(/Postfach übernommen/.test(d) && /Verdächtige Mail/.test(d) && /2 Tickets dieser Kategorien, alle Zeiträume/.test(d), 'Direkt gefiltert: beide erledigten Tickets stehen da, mit Hinweis „alle Zeiträume"');
+  ok(!/>nicht beurteilt<\/span>/.test(d) && /title="Sicherheitsvorfall, laut Kategorie des Tickets"/.test(d) && /title="kein Vorfall, laut Kategorie des Tickets"/.test(d),
+    'Die Kategorie ist die Beurteilung: Vorfall und Ereignis stehen da, mit Hinweis auf die Herkunft');
   ok(!/Änderungen mit Sicherheitsbezug/.test(d) && !/Dokumentation<\/div>/.test(d) && !/Ohne erkannte Art/.test(d), 'Abschnitte ohne ein einziges Ticket fallen weg');
   vm.runInContext("_vfFilter.status = 'offen'; renderVorfaelle()", ctx);
   ok(!/<b>#11<\/b>/.test(mounts['vorfaelle-mount'].innerHTML) && !/<b>#12<\/b>/.test(mounts['vorfaelle-mount'].innerHTML), 'Der Statusfilter „offen" nimmt die erledigten aus der Tabelle (unbeurteilt bleiben sie unter „Was drängt")');

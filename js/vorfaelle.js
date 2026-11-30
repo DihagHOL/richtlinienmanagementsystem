@@ -24,9 +24,10 @@ function vfDarfSchreiben() { return typeof canWriteTab !== 'function' || canWrit
 function _vfCfg() { return (typeof getAccessConfig === 'function') ? getAccessConfig() : {}; }
 function _vfWerke() { return (typeof nfSichtbareWerke === 'function') ? nfSichtbareWerke() : null; }
 function _vfJetzt() { return new Date().toISOString(); }
-function _vfBewertung(id) { return vfBewertungVon((_vfBew && _vfBew.bewertungen) ? _vfBew.bewertungen[String(id)] : null); }
+/** Die Beurteilung eines Tickets; ohne gespeicherte gilt die Einstufung aus seiner Kategorie. */
+function _vfBewertung(t) { return vfBewertungVon((_vfBew && _vfBew.bewertungen) ? _vfBew.bewertungen[String(t.id)] : null, t); }
 function _vfMassnahmenVon(id) { return (_vfMassnahmen || []).filter(m => String(m.herkunftId || '') === `ticket:${id}`); }
-function _vfLuecken(t) { return vfLuecken(t, _vfBewertung(t.id), { jetzt: _vfJetzt(), massnahmen: _vfMassnahmen || [] }); }
+function _vfLuecken(t) { return vfLuecken(t, _vfBewertung(t), { jetzt: _vfJetzt(), massnahmen: _vfMassnahmen || [] }); }
 function _vfDt(iso) { return iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '–'; }
 function _vfLokal(iso) { if (!iso) return ''; const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
 
@@ -76,7 +77,7 @@ function _vfGefiltert(art) {
   if (f.werk) rows = rows.filter(t => t.werke.includes(f.werk) || t.werke.includes('ALLE'));
   if (f.status === 'offen') rows = rows.filter(t => t.offen);
   else if (f.status === 'erledigt') rows = rows.filter(t => !t.offen);
-  if (art === 'incident' && f.einstufung) rows = rows.filter(t => (f.einstufung === 'luecke') ? _vfLuecken(t).fehler.length > 0 : _vfBewertung(t.id).einstufung === f.einstufung);
+  if (art === 'incident' && f.einstufung) rows = rows.filter(t => (f.einstufung === 'luecke') ? _vfLuecken(t).fehler.length > 0 : _vfBewertung(t).einstufung === f.einstufung);
   // Was drängt, steht oben: Lücken, dann Fristen, dann das Neueste.
   if (art === 'incident') {
     const rang = (t) => { const l = _vfLuecken(t); return l.fehler.length ? 0 : (t.offen ? 1 : 2); };
@@ -96,8 +97,9 @@ function _vfPrioHtml(p) {
 }
 function _vfEinstufungHtml(b) {
   if (!b.einstufung) return _vfBadge('nicht beurteilt', '#b45309', '#fef3c7', 'A.5.25: Ereignis oder Vorfall?');
-  if (b.einstufung === 'ereignis') return _vfBadge('Ereignis', '#374151', '#f3f4f6', 'kein Vorfall');
-  return _vfBadge(b.erheblich === true ? 'Vorfall · erheblich' : 'Vorfall', '#991b1b', '#fee2e2', b.erheblich === true ? 'NIS2-meldepflichtig' : 'Sicherheitsvorfall');
+  const herkunft = b.einstufungAusKategorie ? ', laut Kategorie des Tickets' : '';
+  if (b.einstufung === 'ereignis') return _vfBadge('Ereignis', '#374151', '#f3f4f6', 'kein Vorfall' + herkunft);
+  return _vfBadge(b.erheblich === true ? 'Vorfall · erheblich' : 'Vorfall', '#991b1b', '#fee2e2', (b.erheblich === true ? 'NIS2-meldepflichtig' : 'Sicherheitsvorfall') + herkunft);
 }
 function _vfFristenHtml(t, b) {
   const fr = vfFristen(t, b, _vfJetzt());
@@ -135,7 +137,7 @@ function renderVorfaelle() {
       <td style="white-space:nowrap">${esc(t.status) || '–'}</td>${extra || ''}</tr>`;
   const tabelle = (rows, kopfExtra, zeileExtra, leer) => rows.length ? `<div style="overflow-x:auto"><table class="tbl" style="font-size:.82rem"><thead><tr><th>Datum</th><th>Ticket</th><th>Werk</th><th>Kategorie</th><th>Prio</th><th>Status</th>${kopfExtra || ''}</tr></thead>
     <tbody>${rows.map(t => zeileAllg(t, zeileExtra ? zeileExtra(t) : '')).join('')}</tbody></table></div>` : `<div class="field-hint" style="padding:6px 0 10px">${leer}</div>`;
-  const incZeile = (t) => { const b = _vfBewertung(t.id); const l = _vfLuecken(t);
+  const incZeile = (t) => { const b = _vfBewertung(t); const l = _vfLuecken(t);
     return `<td>${_vfEinstufungHtml(b)}${b.stufe !== null && b.stufe >= 2 && typeof nfStufe === 'function' ? ` ${_vfBadge(nfStufe(b.stufe).label, '#fff', nfStufe(b.stufe).farbe, 'Eskalationsstufe')}` : ''}</td><td>${_vfFristenHtml(t, b)}</td>
       <td>${l.fehler.length ? `<span title="${esc(l.fehler.join(' · '))}" style="color:#b91c1c;font-weight:600">${l.fehler.length}</span>` : (l.hinweise.length ? `<span title="${esc(l.hinweise.join(' · '))}" style="color:#b45309">${l.hinweise.length} Hinweis(e)</span>` : '<span style="color:#15803d;font-weight:600">✓</span>')}</td>`; };
   const sek = (key, titel, norm, inhalt) => `<div style="margin-top:16px"><div style="display:flex;align-items:baseline;gap:8px;margin-bottom:6px"><div style="font-weight:700;font-size:.95rem">${VF_ARTEN[key] ? VF_ARTEN[key].icon + ' ' : ''}${titel}</div><span class="field-hint">${norm}</span></div>${inhalt}</div>`;
@@ -179,11 +181,16 @@ function renderVorfaelle() {
 function openVorfall(id) {
   const t = ((_vf && _vf.tickets) || []).find(x => String(x.id) === String(id));
   if (!t) return;
-  _vfEditing = { ticket: t, bewertung: _vfBewertung(t.id) };
+  _vfEditing = { ticket: t, bewertung: _vfBewertung(t) };
   renderVorfallEditor();
 }
 
-function vfSet(feld, wert) { if (_vfEditing) { _vfEditing.bewertung[feld] = wert; _vfDialogNeu(); } }
+function vfSet(feld, wert) {
+  if (!_vfEditing) return;
+  _vfEditing.bewertung[feld] = wert;
+  if (feld === 'einstufung') _vfEditing.bewertung.einstufungAusKategorie = false;   // jetzt beurteilt jemand selbst
+  _vfDialogNeu();
+}
 function vfSetMeldung(key, wert) { if (_vfEditing) { _vfEditing.bewertung.meldungen[key] = wert ? new Date(wert).toISOString() : ''; _vfDialogNeu(); } }
 function vfSetErheblich(v) { vfSet('erheblich', v === 'ja' ? true : v === 'nein' ? false : null); }
 function vfSetStufe(v) { vfSet('stufe', v === '' ? null : Number(v)); }
@@ -233,7 +240,7 @@ function renderVorfallEditor() {
       <div class="form-grid">
         <div class="form-group"><label>Einstufung</label>
           <select onchange="vfSet('einstufung',this.value)"${ro}>${VF_EINSTUFUNG.map(e => `<option value="${esc(e.key)}"${b.einstufung === e.key ? ' selected' : ''}>${esc(e.label)}</option>`).join('')}</select>
-          <span class="field-hint">Ereignis: nichts kompromittiert, kein Verstoß. Vorfall: Vertraulichkeit, Integrität oder Verfügbarkeit verletzt oder bedroht.</span></div>
+          <span class="field-hint">${b.einstufungAusKategorie ? `Aus der Kategorie des Tickets übernommen („${esc(t.kategorie)}“). Sieht es jemand anders, hier umstellen. ` : ''}Ereignis: nichts kompromittiert, kein Verstoß. Vorfall: Vertraulichkeit, Integrität oder Verfügbarkeit verletzt oder bedroht.</span></div>
         <div class="form-group"><label>Eskalationsstufe</label>
           <select onchange="vfSetStufe(this.value)"${ro}><option value=""${b.stufe === null ? ' selected' : ''}>– offen –</option>${stufen.map(s => `<option value="${s.nr}"${b.stufe === s.nr ? ' selected' : ''}>${s.nr} · ${esc(s.label)}</option>`).join('')}</select>
           <span class="field-hint">Ab Notfall ist der Krisenstab des Werks zuständig (Reiter Notfall).</span></div>
@@ -275,6 +282,7 @@ async function saveVorfall() {
   const { ticket: t, bewertung: b } = _vfEditing;
   const wer = (typeof State !== 'undefined' && State.user) ? (State.user.name || State.user.upn) : '';
   b.bewertetVon = wer; b.bewertetAm = _vfJetzt();
+  delete b.einstufungAusKategorie;   // gespeichert ist es eine eigene Beurteilung
   (b.historie = b.historie || []).push({ datum: b.bewertetAm, wer, aktion: `beurteilt: ${b.einstufung || 'offen'}${b.erheblich === true ? ', erheblich' : ''}` });
   const btn = document.getElementById('vf-save-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Speichere …'; }

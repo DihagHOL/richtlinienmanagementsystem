@@ -120,6 +120,26 @@ ok(/<title>Vorfallakte 4711: Phishing-Mail an Buchhaltung<\/title>/.test(html) &
   'Die Akte: Ticket, Beurteilung, Fristen mit Stand, Lehren, Maßnahme, Druckknopf – ohne Platzhalter');
 ok(/&lt;/.test(vfBerichtHtml({ ticket: Object.assign({}, t, { titel: '<b>x' }), bewertung: null })) , 'Titel werden escaped');
 
+/* ── 6b) Die Kategorie ist schon die Beurteilung (A.5.25) ── */
+ok(V.vfEinstufungAusKategorie('Informationssicherheitsvorfall') === 'vorfall' && V.vfEinstufungAusKategorie('Informationssicherheitsereignis') === 'ereignis'
+  && V.vfEinstufungAusKategorie('Sicherheitsvorfälle') === 'vorfall' && V.vfEinstufungAusKategorie('Sicherheit') === '' && V.vfEinstufungAusKategorie('') === '',
+  'Vorfall oder Ereignis steht im Namen der Kategorie; „Sicherheit“ allein sagt nichts');
+const katV = { id: 'k1', art: 'incident', kategorie: 'Informationssicherheitsvorfall', offen: false, erstellt: '2026-10-01T08:00:00Z', abgeschlossen: '2026-10-02T08:00:00Z' };
+const katE = { id: 'k2', art: 'incident', kategorie: 'Informationssicherheitsereignis', offen: false, erstellt: '2026-10-01T08:00:00Z', abgeschlossen: '2026-10-02T08:00:00Z' };
+const katS = { id: 'k3', art: 'incident', kategorie: 'Sicherheit', offen: false, erstellt: '2026-10-01T08:00:00Z' };
+const bv = V.vfBewertungVon(null, katV), be = V.vfBewertungVon({}, katE);
+ok(bv.einstufung === 'vorfall' && bv.einstufungAusKategorie && be.einstufung === 'ereignis' && be.einstufungAusKategorie,
+  'Ohne gespeicherte Beurteilung gilt die Kategorie, und es ist vermerkt, woher sie kommt');
+ok(V.vfBewertungVon({ einstufung: 'ereignis' }, katV).einstufung === 'ereignis' && !V.vfBewertungVon({ einstufung: 'ereignis' }, katV).einstufungAusKategorie,
+  'Eine im RMS gespeicherte Beurteilung geht vor');
+ok(V.vfBewertungVon(bv).einstufung === 'vorfall' && V.vfBewertungVon(bv).einstufungAusKategorie === true && V.vfBewertungVon(null).einstufung === '',
+  'Ein zweites Normalisieren ändert nichts, ohne Ticket bleibt es leer wie bisher');
+const zk = V.vfKennzahlen([katV, katE, katS], {}, { jetzt: '2026-11-30T08:00:00Z' });
+ok(zk.unbeurteilt === 1 && zk.vorfaelle === 1 && zk.ereignisse === 1, 'Gezählt: ein Vorfall, ein Ereignis, nur „Sicherheit“ bleibt unbeurteilt');
+const lv = V.vfLuecken(katV, null, { jetzt: '2026-11-30T08:00:00Z' }), le = V.vfLuecken(katE, null, { jetzt: '2026-11-30T08:00:00Z' });
+ok(!lv.fehler.some(f => /Nicht beurteilt/.test(f)) && lv.fehler.some(f => /Erheblichkeit/.test(f)) && lv.fehler.some(f => /keine Lehre/.test(f)) && le.fehler.length === 0,
+  'Ein Vorfall aus der Kategorie braucht weiter Erheblichkeit, Ursache und Lehre; ein Ereignis ist damit fertig');
+
 /* ── 7) Die Aliase kennen die Ticket-App ── */
 ok(VF_ALIASE.Kategorie.includes('Kategorie') && VF_ALIASE.Art.includes('Ticketart') && VF_ALIASE.Prioritaet.includes('Priorität') && VF_ALIASE.Zugewiesen.includes('AssignedTo') && VF_MONATE === 24, 'Dieselben Spaltennamen wie die Ticket-App; 24 Monate zurück');
 

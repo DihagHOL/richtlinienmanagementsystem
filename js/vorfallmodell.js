@@ -231,12 +231,36 @@ function _vfKeyOhneModell(f, erwartet) {
 }
 
 /** Die Bewertung zu einem Ticket – immer vollständig. */
-function vfBewertungVon(b) {
+/**
+ * Die Einstufung, die schon im Namen der Kategorie steckt: Wer im
+ * Ticketsystem „Informationssicherheitsvorfall“ oder
+ * „Informationssicherheitsereignis“ wählt, hat nach A.5.25 beurteilt. Das alte
+ * „Sicherheitsvorfälle“ zählt als Vorfall. Andere Kategorien sagen nichts: ''.
+ */
+function vfEinstufungAusKategorie(kategorie) {
+  const k = String(kategorie || '').toLowerCase();
+  if (/ereignis/.test(k)) return 'ereignis';
+  if (/vorf(a|ä|ae)ll/.test(k)) return 'vorfall';
+  return '';
+}
+
+/**
+ * Die Beurteilung eines Tickets, normalisiert. Ist im RMS keine Einstufung
+ * gespeichert, gilt die aus der Kategorie des Tickets (einstufungAusKategorie).
+ * Eine gespeicherte Einstufung geht immer vor.
+ * @param {object} b         gespeicherte Beurteilung (roh) oder schon normalisiert
+ * @param {object} [ticket]  das Ticket, für die Kategorie
+ */
+function vfBewertungVon(b, ticket) {
   const r = (b && typeof b === 'object') ? b : {};
   const m = (r.meldungen && typeof r.meldungen === 'object') ? r.meldungen : {};
   const stufe = (r.stufe === null || r.stufe === undefined || r.stufe === '') ? null : Number(r.stufe);
+  const gespeichert = ['ereignis', 'vorfall'].includes(r.einstufung) ? r.einstufung : '';
+  const ausKategorie = (!gespeichert && ticket) ? vfEinstufungAusKategorie(ticket.kategorie) : '';
   return {
-    einstufung: ['ereignis', 'vorfall'].includes(r.einstufung) ? r.einstufung : '',
+    einstufung: gespeichert || ausKategorie,
+    // Schon normalisiert und aus der Kategorie: bleibt so, bis jemand im RMS beurteilt.
+    einstufungAusKategorie: !!ausKategorie || (!!gespeichert && r.einstufungAusKategorie === true),
     erheblich: r.erheblich === true ? true : r.erheblich === false ? false : null,   // null = nicht entschieden
     personendaten: r.personendaten === true,
     stufe: Number.isFinite(stufe) && stufe >= 0 && stufe <= 3 ? stufe : null,
@@ -262,7 +286,7 @@ function vfBewertungVon(b) {
  * @returns {{key, label, text, faellig: string, erledigt: string, stand: 'erledigt'|'offen'|'ueberfaellig', restStunden: number}[]}
  */
 function vfFristen(ticket, bewertung, jetzt) {
-  const t = ticket || {}, b = vfBewertungVon(bewertung);
+  const t = ticket || {}, b = vfBewertungVon(bewertung, t);
   const now = jetzt ? new Date(jetzt).getTime() : Date.now();
   const kenntnis = b.kenntnisAm || t.erstellt || '';
   if (!kenntnis || b.einstufung !== 'vorfall') return [];
@@ -300,7 +324,7 @@ function _vfTage(iso, jetzt) { if (!iso) return null; const a = new Date(iso).ge
  */
 function vfLuecken(ticket, bewertung, opt) {
   const o = opt || {};
-  const t = ticket || {}, b = vfBewertungVon(bewertung);
+  const t = ticket || {}, b = vfBewertungVon(bewertung, t);
   const fehler = [], hinweise = [];
   if (t.art !== 'incident') return { fehler, hinweise };
   const alter = _vfTage(t.erstellt, o.jetzt);
@@ -360,7 +384,7 @@ function vfKennzahlen(tickets, bewertungen, opt) {
     if (t.offen) z.offen++;
     z.kategorien[t.kategorie || ''] = (z.kategorien[t.kategorie || ''] || 0) + 1;
     if (t.art !== 'incident') continue;
-    const b = vfBewertungVon(bw[t.id]);
+    const b = vfBewertungVon(bw[t.id], t);
     if (t.offen) z.offeneIncidents++;
     if (t.erstellt && jetzt - new Date(t.erstellt).getTime() <= 365 * 86400000) z.letzte12Monate++;
     if (!b.einstufung) z.unbeurteilt++;
@@ -386,7 +410,7 @@ function vfKennzahlen(tickets, bewertungen, opt) {
 /* ── Der Ausdruck: die Vorfallakte (A.5.28 will sie vorzeigbar) ── */
 
 function vfBerichtHtml(o) {
-  const t = o.ticket || {}, b = vfBewertungVon(o.bewertung);
+  const t = o.ticket || {}, b = vfBewertungVon(o.bewertung, t);
   const fristen = vfFristen(t, b, o.jetzt);
   const massnahmen = (Array.isArray(o.massnahmen) ? o.massnahmen : []).filter(m => String(m.herkunftId || '') === `ticket:${t.id}`);
   const dt = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : '–');
@@ -426,5 +450,5 @@ function vfBerichtHtml(o) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { VF_ARTEN, VF_EINSTUFUNG, VF_FRISTEN, VF_BEURTEILUNG_TAGE, VF_OFFEN_TAGE, VF_MONATE, VF_SICHERHEIT_MUSTER, VF_ALIASE,
-    vfFeldText, vfHtmlText, vfArtVon, vfOffen, vfPrioRang, vfIstSicherheit, vfAusFeldern, vfBewertungVon, vfFristen, vfRestText, vfLuecken, vfSichtbar, vfKennzahlen, vfBerichtHtml };
+    vfFeldText, vfHtmlText, vfArtVon, vfOffen, vfPrioRang, vfIstSicherheit, vfAusFeldern, vfEinstufungAusKategorie, vfBewertungVon, vfFristen, vfRestText, vfLuecken, vfSichtbar, vfKennzahlen, vfBerichtHtml };
 }
