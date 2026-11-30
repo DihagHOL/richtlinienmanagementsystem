@@ -33,8 +33,9 @@ function procLinksLaden() {
   } catch (e) { /* gesperrt oder defekt – dann eben ohne */ }
 }
 
-function procLinksMerken(key, ids) {
-  _procLinkCache[key] = ids;
+function procLinksMerken(key, ids, ohneSpeichern) {
+  if (key !== null) _procLinkCache[key] = ids;
+  if (ohneSpeichern) return;   // wer viele auf einmal merkt, speichert danach einmal (procLinksMerken(null))
   try {
     const keys = Object.keys(_procLinkCache);
     const knapp = {};
@@ -1424,8 +1425,10 @@ async function procEintragLaden(p) {
     try {
       // Die Datei wird ohnehin gelesen – dann sagt sie auch gleich, ob sie
       // überhaupt ein Diagramm enthält. Sonst merkt man es erst beim Öffnen.
-      const eintrag = procEintragAusXml(await spGetProcessXml(p.itemId));
+      const xml = await spGetProcessXml(p.itemId);
+      const eintrag = procEintragAusXml(xml);
       procLinksMerken(p.itemId + '|' + p.modified, eintrag);
+      _procIndexVormerken(p, xml, eintrag);
       return procLinkEintrag(eintrag);
     } catch (err) { return e || null; }          // ein alter Eintrag ist besser als keiner
     finally { _procLesend.delete(p.itemId); }
@@ -1434,22 +1437,69 @@ async function procEintragLaden(p) {
   return lauf;
 }
 
+/* ── Der gemeinsame Index der Modelle (prozessindex.json, js/sharepoint.js) ──
+   Der Speicher im Browser hilft erst ab dem zweiten Besuch. Der Index gilt für
+   alle: Was dort zum Stand der Datei passt, braucht keinen Download. Was die
+   Liste doch aus einer Datei lesen musste, trägt sie gesammelt nach. */
+let _procIndexNeu = {};          // itemId → Index-Eintrag, noch nicht übergeben
+let _procIndexUhr = null;
+
+/** Ein aus der Datei gelesenes Modell für den Index vormerken (übergeben wird gesammelt). */
+function _procIndexVormerken(p, xml, eintrag) {
+  if (typeof pzIndexEintrag !== 'function' || typeof spProzessStand !== 'function' || typeof spProzessIndexEintragen !== 'function') return;
+  const x = pzIndexEintrag(xml, spProzessStand(p));
+  if (!x.s) return;
+  x.e = eintrag;
+  _procIndexNeu[String(p.itemId)] = x;
+  if (!_procIndexUhr && typeof setTimeout === 'function') _procIndexUhr = setTimeout(_procIndexUebergeben, 1500);
+}
+function _procIndexUebergeben() {
+  if (_procIndexUhr && typeof clearTimeout === 'function') clearTimeout(_procIndexUhr);
+  _procIndexUhr = null;
+  const neu = _procIndexNeu;
+  _procIndexNeu = {};
+  if (Object.keys(neu).length && typeof spProzessIndexEintragen === 'function') spProzessIndexEintragen(neu);
+}
+
+/** Einträge aus dem Index übernehmen, wo sein Stand zur Datei passt. @returns die Modelle, die damit da sind */
+async function _procAusIndex(liste) {
+  if (!liste.length || typeof spProzessIndexHolen !== 'function' || typeof spProzessStand !== 'function') return [];
+  let ix;
+  try { ix = await spProzessIndexHolen(); } catch (e) { return []; }
+  const modelle = (ix && ix.modelle) || {};
+  const treffer = liste.filter(p => {
+    const x = modelle[String(p.itemId)], st = spProzessStand(p);
+    if (!x || !st || x.s !== st || !x.e) return false;
+    const e = procLinkEintrag(x.e);
+    if (!e || e.alt) return false;           // ältere Form: Die Datei weiß mehr
+    procLinksMerken(p.itemId + '|' + p.modified, x.e, true);
+    return true;
+  });
+  if (treffer.length) procLinksMerken(null);   // einmal in den Speicher des Browsers, nicht je Modell
+  return treffer;
+}
+
 /**
  * Die Einträge vieler Modelle sicherstellen – für Karten, Kreisprüfung und
- * „eingebunden in". Fünf nebeneinander: bei fünfzig Modellen Sekunden, nicht
- * Minuten – und keine Drosselung durch SharePoint, die alle auf einmal
- * auslösten. `fertig(p, eintrag)` wird je Modell gerufen, sobald es da ist.
- * @returns {Promise<number>} wie viele Dateien gelesen werden mussten
+ * „eingebunden in". Erst aus dem gemeinsamen Index, dann der Rest aus den
+ * Dateien, fünf nebeneinander: keine Drosselung durch SharePoint, die alle
+ * auf einmal auslösten. `fertig(p, eintrag)` wird je Modell gerufen, sobald
+ * es da ist.
+ * @returns {Promise<number>} wie viele Einträge neu dazukamen (aus Index oder Datei)
  */
 async function procEintraegeLaden(liste, fertig) {
-  const offen = (liste || _processes || []).filter(p => { const e = procEintragVon(p); return !e || e.alt; });
+  const fehlt = (liste || _processes || []).filter(p => { const e = procEintragVon(p); return !e || e.alt; });
+  const ausIndex = await _procAusIndex(fehlt);
+  if (typeof fertig === 'function') ausIndex.forEach(p => fertig(p, procEintragVon(p)));
+  const offen = fehlt.filter(p => !ausIndex.includes(p));
   for (let i = 0; i < offen.length; i += 5) {
     await Promise.all(offen.slice(i, i + 5).map(async p => {
       const e = await procEintragLaden(p);
       if (typeof fertig === 'function') fertig(p, e);
     }));
   }
-  return offen.length;
+  if (offen.length) _procIndexUebergeben();
+  return fehlt.length;
 }
 let _procLadeLauf = null;   // das Hintergrund-Lesen des Editors – das Speichern wartet darauf
 

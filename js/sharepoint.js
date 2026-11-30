@@ -2206,6 +2206,23 @@ function _spPzIndexDa() {
 /** Darf dieses Konto den Index ergänzen? (wer Prozesse bearbeiten darf) */
 function _spProzessIndexSchreibbar() { return typeof canWriteTab !== 'function' || canWriteTab('prozesse'); }
 
+/** Der Index dieser Sitzung (einmal gelesen, danach gemerkt und ergänzt). */
+function spProzessIndexHolen() {
+  if (!_spPzIndexDa()) return Promise.resolve({ version: 1, modelle: {} });
+  if (!_pzIndex) _pzIndex = spLoadProzessIndex().catch(() => pzIndexNormal(null));
+  return _pzIndex;
+}
+
+/**
+ * Neue Einträge {itemId → Eintrag} übernehmen: die Sitzung merkt sie sofort,
+ * gespeichert wird im Hintergrund (nur mit Schreibrecht auf Prozesse).
+ */
+function spProzessIndexEintragen(neu) {
+  if (!_spPzIndexDa() || !neu || !Object.keys(neu).length) return;
+  _pzIndex = spProzessIndexHolen().then(ix => pzIndexMischen(ix, neu));
+  if (_spProzessIndexSchreibbar()) _spProzessIndexErgaenzen(neu).catch(e => console.warn('[sp] Prozessindex nicht gespeichert:', e.message));
+}
+
 /**
  * Die Angaben aller Modelle der Liste für Fälligkeiten und Kennzahlen:
  * Prozessmanagement (pm) und Unter- und Nebenprozesse (kinder). Aus dem Index,
@@ -2216,8 +2233,7 @@ function _spProzessIndexSchreibbar() { return typeof canWriteTab !== 'function' 
  */
 async function spProzessAngaben(liste) {
   if (!_spPzIndexDa()) throw new Error('Prozessmodell nicht geladen.');
-  if (!_pzIndex) _pzIndex = spLoadProzessIndex().catch(() => pzIndexNormal(null));
-  const { angaben, offen } = pzIndexAbgleich(await _pzIndex, liste, spProzessStand);
+  const { angaben, offen } = pzIndexAbgleich(await spProzessIndexHolen(), liste, spProzessStand);
   const neu = {};
   for (let i = 0; i < offen.length; i += 8) {
     await Promise.all(offen.slice(i, i + 8).map(async p => {
@@ -2229,10 +2245,7 @@ async function spProzessAngaben(liste) {
       } catch (err) { angaben.set(String(p.itemId), { pm: null, kinder: [] }); }
     }));
   }
-  if (Object.keys(neu).length) {
-    _pzIndex = _pzIndex.then(ix => pzIndexMischen(ix, neu));
-    if (_spProzessIndexSchreibbar()) _spProzessIndexErgaenzen(neu).catch(e => console.warn('[sp] Prozessindex nicht gespeichert:', e.message));
-  }
+  spProzessIndexEintragen(neu);
   return angaben;
 }
 
@@ -2241,9 +2254,9 @@ function _spProzessIndexNachSpeichern(item, xml) {
   if (!_spPzIndexDa() || !item || !item.id) return;
   const e = pzIndexEintrag(xml, spProzessStand({ modified: item.lastModifiedDateTime, size: item.size }));
   if (!e.s) return;
-  const neu = { [String(item.id)]: e };
-  if (_pzIndex) _pzIndex = _pzIndex.then(ix => pzIndexMischen(ix, neu));
-  if (_spProzessIndexSchreibbar()) _spProzessIndexErgaenzen(neu).catch(err => console.warn('[sp] Prozessindex nicht gespeichert:', err.message));
+  // Im Reiter Prozesse ist auch der Eintrag der Modellliste zur Hand.
+  if (typeof procEintragAusXml === 'function') { try { e.e = procEintragAusXml(xml); } catch (err) { /* dann ohne */ } }
+  spProzessIndexEintragen({ [String(item.id)]: e });
 }
 
 /** Prozess speichern (Upload .bpmn; legt „Prozesse" und den Werk-Ordner bei

@@ -1024,7 +1024,12 @@ function pzKinderAusText(text) {
    (spProzessStand: Änderungszeit und Größe). Passt der Stand nicht mehr, wird
    die Datei gelesen und der Eintrag erneuert. Die .bpmn-Dateien bleiben die
    Quelle, der Index ist nur gemerkt: Fehlt er oder ist er kaputt, wird wie
-   früher gelesen. */
+   früher gelesen.
+   Die Modellliste des Reiters Prozesse (auch Backlog, Verknüpfungen,
+   Gesamtkarte, Freigabe) legt ihren Eintrag dazu (e, procEintragAusXml):
+   Regelwerke, Anlagen, Kennung, Gliederung, Fingerabdruck. Ein neuer Browser
+   muss dafür nicht mehr jede Datei lesen (gemessen am 30.11.2026: 104 Dateien,
+   8,5 s beim ersten Besuch). */
 const PZ_INDEX_VERSION = 1;
 
 /** Der Index-Eintrag eines Modells aus seinem XML, in der Lesart von Fälligkeiten und Kennzahlen. */
@@ -1041,6 +1046,7 @@ function pzIndexNormal(d) {
     const e = roh[id];
     if (!e || typeof e !== 'object' || typeof e.s !== 'string' || !e.s) return;
     modelle[id] = { s: e.s, m: (e.m && typeof e.m === 'object') ? e.m : null, k: Array.isArray(e.k) ? e.k.map(String) : [] };
+    if (e.e && typeof e.e === 'object') modelle[id].e = e.e;
   });
   return { version: PZ_INDEX_VERSION, modelle };
 }
@@ -1068,7 +1074,9 @@ function pzIndexAbgleich(index, liste, standVon) {
  * Neue Einträge in einen Index übernehmen, ohne ihn zu verändern. Ein Eintrag
  * ersetzt nur einen älteren Stand: Hat jemand gleichzeitig eine jüngere
  * Fassung eingetragen, bleibt die. Die Stände beginnen mit der Änderungszeit
- * (ISO), der Textvergleich ist also ein Zeitvergleich.
+ * (ISO), der Textvergleich ist also ein Zeitvergleich. Bei gleichem Stand
+ * ergänzen sich die Einträge: Was Fälligkeiten schreiben (ohne e), nimmt der
+ * Modellliste ihren Eintrag nicht weg.
  * Einträge verschwundener Modelle bleiben stehen: Wer weniger Ordner sehen
  * darf, soll den Index der anderen nicht ausdünnen. Sie kosten nur Platz.
  */
@@ -1077,7 +1085,9 @@ function pzIndexMischen(index, neu) {
   Object.keys(neu || {}).forEach(id => {
     const e = neu[id];
     if (!e || !e.s) return;
-    if (!modelle[id] || String(modelle[id].s) <= String(e.s)) modelle[id] = e;
+    const alt = modelle[id];
+    if (alt && String(alt.s) === String(e.s)) modelle[id] = Object.assign({}, alt, e, (e.e || !alt.e) ? {} : { e: alt.e });
+    else if (!alt || String(alt.s) < String(e.s)) modelle[id] = e;
   });
   return { version: PZ_INDEX_VERSION, modelle };
 }

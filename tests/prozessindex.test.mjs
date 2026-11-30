@@ -164,6 +164,57 @@ const vorM9 = modellAbrufe();
 ang = await lauf('spProzessAngaben([{ itemId: "m9", title: "Neu", modified: "2026-11-30T11:00:00Z", size: 77 }])');
 ok(modellAbrufe() === vorM9 && ang.get('m9').pm.status === 'freigegeben', 'und keine Ansicht muss die Datei dafür lesen');
 
+/* ── 8b) Der Eintrag der Modellliste (e) ── */
+ctx.ix2 = { version: 1, modelle: { m1: { s: 'st1', m: null, k: [], e: { p: ['7'], d: 0, k: false, i: '', u: [], m: null, g: { u: [], n: [] }, h: 'abc' } } } };
+const mit = lauf('pzIndexMischen(ix2, { m1: { s: "st1", m: { status: "x" }, k: ["m2"] } })').modelle.m1;
+ok(mit.e && mit.e.h === 'abc' && mit.m.status === 'x' && mit.k.join() === 'm2', 'Gleicher Stand ohne e (aus Fälligkeiten): Der Eintrag der Modellliste bleibt');
+const ersetzt = lauf('pzIndexMischen(ix2, { m1: { s: "st2", m: null, k: [] } })').modelle.m1;
+ok(ersetzt.s === 'st2' && !ersetzt.e, 'Neuer Stand: Der alte Eintrag der Modellliste gilt nicht mehr');
+ok(lauf('pzIndexNormal(ix2).modelle.m1.e.h') === 'abc' && lauf('pzIndexNormal({ version: 1, modelle: { a: { s: "x", e: "kaputt" } } }).modelle.a.e') === undefined,
+  'Der Eintrag der Modellliste wird mitgelesen, Unlesbares nicht');
+lauf('procEintragAusXml = (x) => ({ p: ["42"], d: 0, k: false, i: "", u: [], m: null, g: { u: [], n: [] }, h: "h1" })');
+neueSitzung();
+await lauf('spSaveProcess("Neu", ' + JSON.stringify(xml('freigegeben')) + ', "")');
+await fertigGespeichert();
+ok(JSON.parse(indexDatei).modelle.m9.e && JSON.parse(indexDatei).modelle.m9.e.p.join() === '42', 'Speichern im Reiter Prozesse legt den Eintrag der Modellliste gleich mit ab');
+lauf('delete globalThis.procEintragAusXml');
+
+/* ── 8c) Die Modellliste liest zuerst im Index ── */
+{
+  const pctx = { console, setTimeout, clearTimeout, esc: (s) => String(s), module: { exports: {} },
+    document: { getElementById: () => null, querySelectorAll: () => [], addEventListener() {} }, location: { search: '' } };
+  let speicherSchreiben = 0;
+  pctx.localStorage = { _s: {}, getItem(k) { return this._s[k] || null; }, setItem(k, v) { speicherSchreiben++; this._s[k] = v; } };
+  pctx.window = pctx; pctx.globalThis = pctx;
+  vm.createContext(pctx);
+  for (const f of ['js/util.js', 'js/prozessmodell.js', 'js/prozessschema.js', 'js/prozesse.js']) vm.runInContext(lies(f), pctx);
+  const plauf = (code) => vm.runInContext(code, pctx);
+  const dateien = { a: xml('freigegeben', 'b'), b: xml('identifiziert'), c: xml('ausgerollt'), d: xml('freigegeben') };
+  const eA = plauf('procEintragAusXml(' + JSON.stringify(dateien.a) + ')');
+  const pIndex = { version: 1, modelle: {
+    a: { s: 'A|1', m: null, k: [], e: eA },                       // passt
+    c: { s: 'C-alt|1', m: null, k: [], e: eA },                   // anderer Stand
+    d: { s: 'D|1', m: null, k: [], e: ['7'] },                    // ältere Form
+  } };
+  const gelesen = [], eingetragen = [];
+  pctx.spProzessIndexHolen = async () => pIndex;
+  pctx.spProzessStand = (p) => `${p.modified}|${p.size}`;
+  pctx.spProzessIndexEintragen = (neu) => eingetragen.push(neu);
+  pctx.spGetProcessXml = async (id) => { gelesen.push(id); return dateien[id]; };
+  pctx.liste = [{ itemId: 'a', modified: 'A', size: 1 }, { itemId: 'b', modified: 'B', size: 1 }, { itemId: 'c', modified: 'C', size: 1 }, { itemId: 'd', modified: 'D', size: 1 }];
+  const fertigFuer = [];
+  pctx.fertig = (p, e) => fertigFuer.push(p.itemId + ':' + (e && e.p ? 'ja' : 'nein'));
+  const n1 = await plauf('procEintraegeLaden(liste, fertig)');
+  ok(gelesen.sort().join() === 'b,c,d' && n1 === 4, 'Aus dem Index kommt, was zum Stand passt; gelesen werden nur das neue, das geänderte und das in alter Form');
+  ok(fertigFuer.sort().join() === 'a:ja,b:ja,c:ja,d:ja', 'Jedes Modell meldet sich fertig, auch das aus dem Index');
+  ok(plauf('procEintragVon(liste[0]).p.join()') === eA.p.join() && plauf('procEintragVon(liste[0]).h') === eA.h, 'Der Eintrag aus dem Index steht in der Liste wie gelesen');
+  ok(eingetragen.length === 1 && Object.keys(eingetragen[0]).sort().join() === 'b,c,d' && eingetragen[0].b.e && eingetragen[0].b.s === 'B|1' && eingetragen[0].b.m.status === 'identifiziert',
+    'Was gelesen werden musste, geht gesammelt in den Index, mit Stand, Angaben und dem Eintrag der Liste');
+  ok(speicherSchreiben === 4, `Der Speicher des Browsers wird für die Treffer aus dem Index einmal geschrieben, nicht je Modell (${speicherSchreiben} Schreibvorgänge: 1 + 3 gelesene)`);
+  const n2 = await plauf('procEintraegeLaden(liste, fertig)');
+  ok(n2 === 0 && gelesen.length === 3 && eingetragen.length === 1, 'Ein zweiter Aufruf findet alles schon vor');
+}
+
 /* ── 9) Die Ansichten ── */
 const F = lies('js/faelligkeit.js'), K = lies('js/kennzahlen.js');
 ok(/const angaben = await spProzessAngaben\(liste\);/.test(F) && /const angaben = await spProzessAngaben\(liste\);/.test(K)
