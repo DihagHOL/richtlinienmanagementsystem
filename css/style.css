@@ -1617,6 +1617,8 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-thema-ampel .gk-ampel { display: inline; margin-right: .8em; }
 /* In der Kachel darf ein Punkt auf zwei Zeilen umbrechen, sonst bliebe von weitem nur „7 hohe …“. */
 .gk-kachel-ampel .gk-ampel { white-space: normal; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex: none; }
+/* Ganz von weitem ist neben einem zweizeiligen Titel nur Platz für eine Zeile: lieber ganz mit „…“ als halb abgeschnitten. */
+.gk-sehr-fern .gk-kachel-ampel .gk-ampel { -webkit-line-clamp: 1; }
 .gk-thema-ampel:not(:empty) { margin-right: .2em; }
 .gk-mittel .gk-karte-mehr { display: none; }
 .gk-mittel .gk-karte { justify-content: center; }
