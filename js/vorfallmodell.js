@@ -169,14 +169,17 @@ function vfAusFeldern(it, opt) {
   const w = (typeof amWerkeVon === 'function') ? amWerkeVon(wk ? f[wk] : null, o.standorte) : { werke: [], text: wk ? vfFeldText(f[wk]) : '' };
   const id = String((it && it.id) || f.id || f.ID || '');
   const artRoh = text('Art');
+  const kategorie = text('Kategorie');
   const t = {
     id,
     titel: _vfText(f.Title || f.LinkTitle),
     status: text('Status'),
     prio: text('Prioritaet'),
-    kategorie: text('Kategorie'),
+    kategorie,
     artRoh,
-    art: vfArtVon(artRoh, o.zuordnung),
+    // Ohne Spalte „Art" (so im Ticketsystem des Hauses) sagt es die Kategorie:
+    // „Informationssicherheitsvorfall" und „…ereignis" sind Vorfälle & Ereignisse.
+    art: artRoh ? vfArtVon(artRoh, o.zuordnung) : vfArtVon(kategorie),
     werke: w.werke,
     werkText: w.text,
     beschreibung: text('Beschreibung'),

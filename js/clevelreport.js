@@ -43,8 +43,8 @@ async function _clevelGather() {
 
   // Die Tickets sind der längste Abruf des Berichts. Sie laufen schon los, während
   // die Register der Reihe nach gelesen werden. Weiter unten wartet der Bericht
-  // dann nur noch auf den Rest: spGetTickets teilt einen laufenden Abruf.
-  if (typeof spGetTicketsLeise === 'function' && typeof vfKennzahlen === 'function') spGetTicketsLeise();
+  // dann nur noch auf den Rest: spGetSicherheitsTickets teilt einen laufenden Abruf.
+  if (typeof spGetSicherheitsTicketsLeise === 'function' && typeof vfKennzahlen === 'function') spGetSicherheitsTicketsLeise();
 
   // Richtlinien (aus dem State – immer vorhanden)
   const pols = (typeof berichtsPolicies === 'function' ? berichtsPolicies() : (State.policies || []));
@@ -218,9 +218,9 @@ async function _clevelGather() {
 
   // Vorfälle (A.5.24–A.5.28, A.8.32, NIS2 Art. 23): aus dem Ticketsystem, mit der Beurteilung aus vorfaelle.json.
   try {
-    if (typeof vfKennzahlen !== 'function' || typeof spGetTicketsLeise !== 'function') { m.vorfaelle = null; }
+    if (typeof vfKennzahlen !== 'function' || typeof spGetSicherheitsTicketsLeise !== 'function') { m.vorfaelle = null; }
     else {
-      const [tk, bw] = await Promise.all([spGetTicketsLeise(), (typeof spLoadVorfaelle === 'function') ? spLoadVorfaelle() : { daten: { bewertungen: {} } }]);
+      const [tk, bw] = await Promise.all([spGetSicherheitsTicketsLeise(), (typeof spLoadVorfaelle === 'function') ? spLoadVorfaelle() : { daten: { bewertungen: {} } }]);
       if (!tk) m.vorfaelle = null;
       else {
         const cfg = (typeof getAccessConfig === 'function') ? getAccessConfig() : {};

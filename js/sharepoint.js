@@ -3964,7 +3964,11 @@ async function _ticketListeSuchen(token) {
    Zeitfenstern gleichzeitig sind es 7 Sekunden, mit demselben Ergebnis.
    Ein Filter auf die Kategorien wäre noch schneller, ließe aber Tickets aus,
    deren Kategorie nicht mehr zur Auswahl der Spalte gehört. Das war in der
-   Messung eines von 95 Sicherheitstickets. Deshalb wird weiter alles gelesen. */
+   Messung eines von 95 Sicherheitstickets. Deshalb liest spGetTickets weiter
+   alles; die Einstellungen brauchen ohnehin alle Kategorien. Wer nur die
+   Sicherheitstickets braucht, nimmt spGetSicherheitsTickets: Sind die
+   Kategorien in den Einstellungen genannt (alte Werte von Hand dazu), filtert
+   SharePoint genau nach ihnen. */
 const TICKET_FENSTER = 8;
 /* So lange gilt ein gelesener Stand für alle Ansichten. „Aktualisieren" liest sofort neu. */
 const TICKET_TTL = 5 * 60 * 1000;
@@ -4048,11 +4052,7 @@ async function spGetTickets(opt) {
     eintrag = neu;
   }
   const { items, seit } = await eintrag.lauf;
-  const cfg = (typeof getAccessConfig === 'function') ? getAccessConfig() : {};
-  const standorte = (typeof STANDORTE !== 'undefined' && Array.isArray(STANDORTE)) ? STANDORTE : [];
-  const tickets = items.map(it => vfAusFeldern(it, { feld: _tk.cols ? _tkFeld : undefined, standorte, zuordnung: cfg.vorfallArtZuordnung, urlVon: spTicketUrl }))
-    .filter(t => !t.erstellt || t.erstellt >= seit);
-  tickets.sort((a, b) => (b.erstellt || '').localeCompare(a.erstellt || ''));
+  const tickets = _ticketsAbbilden(items, seit);
   const werte = (feld) => { const s = new Set(); for (const t of tickets) if (t[feld]) s.add(t[feld]); return [...s].sort((a, b) => a.localeCompare(b, 'de')); };
   const spalte = (e) => { const n = _tkFeld(e); const c = n && _tk.cols ? _tk.cols.find(x => x.name === n) : null; return c ? c.choices : []; };
   return {
@@ -4060,6 +4060,82 @@ async function spGetTickets(opt) {
     kategorien: [...new Set(spalte('Kategorie').concat(werte('kategorie')))].sort((a, b) => a.localeCompare(b, 'de')),
     arten: [...new Set(spalte('Art').concat(werte('artRoh')))].sort((a, b) => a.localeCompare(b, 'de')),
   };
+}
+
+/** Rohe Einträge auf Tickets abbilden (Zuordnung aus den Einstellungen greift bei jedem Aufruf), neueste zuerst. */
+function _ticketsAbbilden(items, seit) {
+  const cfg = (typeof getAccessConfig === 'function') ? getAccessConfig() : {};
+  const standorte = (typeof STANDORTE !== 'undefined' && Array.isArray(STANDORTE)) ? STANDORTE : [];
+  const tickets = items.map(it => vfAusFeldern(it, { feld: _tk.cols ? _tkFeld : undefined, standorte, zuordnung: cfg.vorfallArtZuordnung, urlVon: spTicketUrl }))
+    .filter(t => !seit || !t.erstellt || t.erstellt >= seit);
+  tickets.sort((a, b) => (b.erstellt || '').localeCompare(a.erstellt || ''));
+  return tickets;
+}
+
+/* Nur die Tickets bestimmter Kategorien, über alle Zeiträume. Gemessen am
+   30.11.2026: 52 Tickets in 1,1 s statt 8.131 in rund 7 s. */
+async function _ticketsRohKategorien(token, kategorien) {
+  const spalte = _tkFeld('Kategorie');
+  if (!spalte) throw new Error('Die Ticketliste hat keine Kategorie-Spalte.');
+  const select = (_tk.cols && typeof amSelectVon === 'function') ? amSelectVon(_tk.cols, _tkFeld, VF_ALIASE) + ',Created,Modified' : '';
+  const filter = kategorien.map(k => `fields/${spalte} eq '${String(k).replace(/'/g, "''")}'`).join(' or ');
+  let url = `${SP.graphBase}/sites/${_tk.siteId}/lists/${_tk.listId}/items?$expand=fields${select ? `($select=${select})` : ''}&$filter=${encodeURIComponent(filter)}&$top=500`;
+  const items = [];
+  while (url) {
+    const resp = await _get(url, token, { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' });
+    for (const it of (resp.value || [])) items.push(it);
+    url = resp['@odata.nextLink'] || null;
+    if (items.length >= 10000) break;
+  }
+  return { items, seit: '' };
+}
+
+/**
+ * Nur die Tickets, die Informationssicherheit sind (vfIstSicherheit): für
+ * Vorfälle, Cockpit und Audit Report. Nennen die Einstellungen Kategorien,
+ * filtert SharePoint direkt danach, über alle Zeiträume (direkt: true). Ohne
+ * Kategorien gilt das Muster, das sich nicht als Filter schreiben lässt; dann
+ * und wenn Graph den Filter ablehnt, wird gelesen wie bei spGetTickets
+ * (die letzten VF_MONATE Monate) und hier gefiltert.
+ * @param {object} [opt] { frisch }
+ * @returns {Promise<{tickets: object[], kategorien: string[], arten: string[], direkt: boolean, gesamt: number}>}
+ */
+async function spGetSicherheitsTickets(opt) {
+  const cfg = (typeof getAccessConfig === 'function') ? getAccessConfig() : {};
+  const kats = [...new Set((Array.isArray(cfg.vorfallKategorien) ? cfg.vorfallKategorien : []).map(k => String(k || '').trim()).filter(Boolean))];
+  const ueberAlle = async () => {
+    const r = await spGetTickets(opt);
+    const sicher = (typeof vfIstSicherheit === 'function') ? r.tickets.filter(t => vfIstSicherheit(t.kategorie, cfg)) : r.tickets;
+    return Object.assign({}, r, { tickets: sicher, direkt: false, gesamt: r.tickets.length });
+  };
+  if (!kats.length) return ueberAlle();
+  const token = await acquireToken(SP.scopes);
+  if (!token) return { tickets: [], kategorien: [], arten: [], direkt: true, gesamt: 0 };
+  if (typeof modulLaden === 'function') {
+    if (typeof amFeldKey !== 'function') await modulLaden('assetmodell');
+    if (typeof vfAusFeldern !== 'function') await modulLaden('vorfallmodell');
+  }
+  if (typeof vfAusFeldern !== 'function' || typeof vfIstSicherheit !== 'function') throw new Error('Vorfallmodell nicht geladen.');
+  await _ticketListe(token);
+  const schluessel = 'kat:' + kats.map(k => k.toLowerCase()).sort().join('|');
+  let eintrag = _tkLesen.get(schluessel);
+  if (!eintrag || (opt && opt.frisch) || Date.now() - eintrag.am > TICKET_TTL) {
+    const neu = { am: Date.now(), lauf: _ticketsRohKategorien(token, kats) };
+    _tkLesen.set(schluessel, neu);
+    neu.lauf.catch(() => { if (_tkLesen.get(schluessel) === neu) _tkLesen.delete(schluessel); });
+    eintrag = neu;
+  }
+  let roh;
+  try { roh = await eintrag.lauf; }
+  catch (e) { console.warn('[sp] Filter nach Kategorie abgelehnt, lese alles:', e.message); return ueberAlle(); }
+  const tickets = _ticketsAbbilden(roh.items, '').filter(t => vfIstSicherheit(t.kategorie, cfg));
+  return { tickets, kategorien: kats.slice().sort((a, b) => a.localeCompare(b, 'de')),
+    arten: [...new Set(tickets.map(t => t.artRoh).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), direkt: true, gesamt: tickets.length };
+}
+
+/** Wie spGetSicherheitsTickets, aber null statt Fehler – fürs Cockpit und den Audit Report. */
+async function spGetSicherheitsTicketsLeise(opt) {
+  try { return await spGetSicherheitsTickets(opt); } catch (e) { console.warn('[sp] Sicherheitstickets nicht ladbar:', e.message); return null; }
 }
 
 /** Wie spGetTickets, aber null statt Fehler – fürs Cockpit und den Audit Report. */

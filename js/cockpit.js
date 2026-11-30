@@ -224,8 +224,8 @@ async function _ckLoadAssets(seq) {
 
 async function _ckLoadVorfaelle(seq) {
   try {
-    if (typeof vfKennzahlen !== 'function' || typeof spGetTicketsLeise !== 'function') { _ckErr('vorfaelle', 'Modul nicht geladen.'); return; }
-    const [tk, bw] = await Promise.all([spGetTicketsLeise(), (typeof spLoadVorfaelle === 'function') ? spLoadVorfaelle() : { daten: { bewertungen: {} } }]);
+    if (typeof vfKennzahlen !== 'function' || typeof spGetSicherheitsTicketsLeise !== 'function') { _ckErr('vorfaelle', 'Modul nicht geladen.'); return; }
+    const [tk, bw] = await Promise.all([spGetSicherheitsTicketsLeise(), (typeof spLoadVorfaelle === 'function') ? spLoadVorfaelle() : { daten: { bewertungen: {} } }]);
     if (seq !== _cockpitSeq) return;
     if (!tk) { _ckErr('vorfaelle', 'Ticketsystem nicht erreichbar.'); return; }
     const cfg = (typeof getAccessConfig === 'function') ? getAccessConfig() : {};

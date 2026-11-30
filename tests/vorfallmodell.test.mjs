@@ -46,6 +46,11 @@ ok(t.id === '4711' && t.titel === 'Phishing-Mail an Buchhaltung' && t.status ===
 ok(t.werke.join() === 'WGC' && t.zugewiesen === 'it@x' && t.melder === 'Max Melder' && t.erstellt === vor(30) && t.offen && t.url === 'https://t/4711', 'Werk (Kürzel im Text), Bearbeiter (Person), Melder, Zeit, offen, Link');
 const ohne = vfAusFeldern({ id: 5, Title: 'x', Status: 'Erledigt', Ticketart: 'Change', Category: 'Security', Created: vor(100), Modified: vor(2) }, { urlVon: (id) => `u/${id}` });
 ok(ohne.art === 'change' && ohne.kategorie === 'Security' && !ohne.offen && ohne.erstellt === vor(100) && ohne.geaendert === vor(2) && ohne.url === 'u/5', 'Auch aus nackten Feldern (Cron): Ticketart, Category, Created/Modified, Link aus der Vorlage');
+const ausKat = vfAusFeldern({ id: 9, fields: { Title: 'Mail', Kategorie: 'Informationssicherheitsereignis', Status: 'Erledigt' } });
+const ausKat2 = vfAusFeldern({ id: 10, fields: { Title: 'Konto', Kategorie: 'Informationssicherheitsvorfall' } });
+const mitArt = vfAusFeldern({ id: 11, fields: { Title: 'x', Kategorie: 'Informationssicherheitsvorfall', Art: 'Change' } });
+ok(ausKat.art === 'incident' && ausKat2.art === 'incident' && mitArt.art === 'change' && vfAusFeldern({ id: 12, fields: { Kategorie: 'Sicherheit' } }).art === '',
+  'Ohne Spalte „Art" gibt die Kategorie die Gruppe vor (Vorfall, Ereignis); steht eine Art da, gilt sie');
 ok(vfAusFeldern({ id: 6, fields: { Title: 'y', Typ: 'Sicherheit', Art: 'Störung' } }, { feld: (e) => (e === 'Kategorie' ? 'Typ' : e === 'Art' ? 'Art' : null) }).kategorie === 'Sicherheit', 'Mit Spaltenmeta zählt, was die Meta sagt');
 
 /* ── 3) Bewertung und Fristen ── */

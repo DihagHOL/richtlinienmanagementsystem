@@ -96,8 +96,8 @@ ok(/spProzessAngaben\(liste\)/.test(lies('js/faelligkeit.js')) && /spProzessAnga
 ok(/spGetProcessXml\(p\.itemId, \(typeof spProzessStand === 'function'\) \? spProzessStand\(p\) : ''\)/.test(lies('js/verantwortung.js')), 'Die Verantwortung ebenso');
 ok(!/spGetProcessXml\([^)]*,/.test(lies('js/prozesse.js')) && !/spGetProcessXml\([^)]*,/.test(lies('js/prozessfreigabe.js')),
   'Editor und Freigabe lesen ohne Stand, also immer frisch');
-ok(/if \(typeof spGetTicketsLeise === 'function' && typeof vfKennzahlen === 'function'\) spGetTicketsLeise\(\);/.test(lies('js/clevelreport.js')),
-  'Der Audit Report stößt die Tickets an, bevor er die Register der Reihe nach liest');
+ok(/if \(typeof spGetSicherheitsTicketsLeise === 'function' && typeof vfKennzahlen === 'function'\) spGetSicherheitsTicketsLeise\(\);/.test(lies('js/clevelreport.js')),
+  'Der Audit Report stößt die Sicherheitstickets an, bevor er die Register der Reihe nach liest');
 
 /* ── 5) Spalten suchen: einmal je Liste, nicht einmal je Feld und Eintrag ──
    Gemessen am 16.11.2026: 8.162 Tickets, 44 Spalten. Die Suche nach dem

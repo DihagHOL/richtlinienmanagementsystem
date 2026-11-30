@@ -17,7 +17,8 @@ let _vfBew = null;           // { bewertungen: {id → …} } aus vorfaelle.json
 let _vfMassnahmen = null;    // Wirksamkeits-Register (leise) – Korrekturmaßnahmen zu Tickets
 let _vfLoading = false;
 let _vfEditing = null;       // { ticket, bewertung }
-let _vfFilter = { q: '', werk: '', art: 'incident', status: 'offen', einstufung: '' };
+// Status „alle": Fast jedes Sicherheitsticket ist erledigt, die Akte gehört trotzdem in den Blick.
+let _vfFilter = { q: '', werk: '', art: 'incident', status: '', einstufung: '' };
 
 function vfDarfSchreiben() { return typeof canWriteTab !== 'function' || canWriteTab('vorfaelle'); }
 function _vfCfg() { return (typeof getAccessConfig === 'function') ? getAccessConfig() : {}; }
@@ -44,7 +45,7 @@ async function initVorfaelle() {
   mount.innerHTML = '<div class="doc-loading">Lade Tickets …</div>';
   _vfLoading = true;
   try {
-    const [tk, bw] = await Promise.all([spGetTickets(), spLoadVorfaelle()]);
+    const [tk, bw] = await Promise.all([spGetSicherheitsTickets(), spLoadVorfaelle()]);
     _vf = tk; _vfBew = bw.daten;
   } catch (e) {
     _vf = null; _vfLoading = false;
@@ -123,6 +124,8 @@ function renderVorfaelle() {
     <div style="font-size:1.45rem;font-weight:800;color:${col}">${n}</div><div style="font-size:.78rem;color:var(--c-muted)">${label}</div></div>`;
 
   const incidents = _vfGefiltert('incident'), changes = _vfGefiltert('change'), dokus = _vfGefiltert('doku'), sonstige = _vfGefiltert('sonstig');
+  // Änderungen und Dokumentation nur, wenn es solche Tickets überhaupt gibt (unabhängig vom Filter).
+  const gibt = (art) => sicher.some(t => (t.art || 'sonstig') === art);
   const zeileAllg = (t, extra) => `<tr onclick="openVorfall(${jsArg(t.id)})" style="cursor:pointer${t.offen ? '' : ';opacity:.7'}">
       <td style="white-space:nowrap;color:var(--c-muted)">${esc((t.erstellt || '').slice(0, 10))}</td>
       <td><b>#${esc(t.id)}</b> ${esc(t.titel)}${t.beschreibung ? `<div style="font-size:.7rem;color:var(--c-faint)">${esc(t.beschreibung.slice(0, 110))}${t.beschreibung.length > 110 ? ' …' : ''}</div>` : ''}</td>
@@ -155,19 +158,19 @@ function renderVorfaelle() {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
       <input type="text" class="sort-select" placeholder="Suchen …" value="${esc(_vfFilter.q)}" id="vf-suche" oninput="_vfFilter.q=this.value;mitFokus('vf-suche',renderVorfaelle)" style="width:200px">
       <select class="sort-select" onchange="_vfFilter.werk=this.value;renderVorfaelle()"><option value="">alle Werke</option>${werke.filter(w => !sichtbar || sichtbar.includes(w)).map(w => `<option value="${esc(w)}"${_vfFilter.werk === w ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select>
-      <select class="sort-select" onchange="_vfFilter.status=this.value;renderVorfaelle()"><option value="offen"${_vfFilter.status === 'offen' ? ' selected' : ''}>Status: offen</option><option value="erledigt"${_vfFilter.status === 'erledigt' ? ' selected' : ''}>erledigt</option><option value=""${_vfFilter.status === '' ? ' selected' : ''}>alle</option></select>
+      <select class="sort-select" onchange="_vfFilter.status=this.value;renderVorfaelle()"><option value=""${_vfFilter.status === '' ? ' selected' : ''}>Status: alle</option><option value="offen"${_vfFilter.status === 'offen' ? ' selected' : ''}>offen</option><option value="erledigt"${_vfFilter.status === 'erledigt' ? ' selected' : ''}>erledigt</option></select>
       <select class="sort-select" onchange="_vfFilter.einstufung=this.value;renderVorfaelle()"><option value="">Beurteilung: alle</option><option value="luecke"${_vfFilter.einstufung === 'luecke' ? ' selected' : ''}>mit Lücken</option>${VF_EINSTUFUNG.map(e => `<option value="${esc(e.key)}"${_vfFilter.einstufung === e.key && e.key ? ' selected' : ''}>${esc(e.label)}</option>`).join('')}</select>
       <div style="flex:1"></div>
       <a href="${esc(sichereUrl((typeof spTicketListUrl === 'function') ? spTicketListUrl() : '#'))}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" title="Die Liste im Ticketsystem">↗ Ticketsystem</a>
-      <span class="field-hint">${sicher.length} von ${(_vf.tickets || []).length} Tickets der letzten ${typeof VF_MONATE !== 'undefined' ? VF_MONATE : 24} Monate</span>
+      <span class="field-hint">${_vf.direkt ? `${sicher.length} Tickets dieser Kategorien, alle Zeiträume` : `${sicher.length} von ${_vf.gesamt || (_vf.tickets || []).length} Tickets der letzten ${typeof VF_MONATE !== 'undefined' ? VF_MONATE : 24} Monate`}</span>
     </div>
     ${canWrite ? '' : '<div class="col-warning" style="display:block;margin-bottom:12px">👁 <b>Nur-Lese-Zugriff</b>. Beurteilungen kann hier niemand eintragen.</div>'}
     ${sek('incident', 'Vorfälle &amp; Ereignisse', 'ISO 27001 A.5.24 bis A.5.28 · NIS2 Art. 23',
       tabelle(incidents, '<th>Beurteilung</th><th>Fristen</th><th>Lücken</th>', incZeile, 'Keine Tickets dieser Art in der Auswahl.'))}
-    ${sek('change', 'Änderungen mit Sicherheitsbezug', 'ISO 27001 A.8.32: geplant, geprüft, freigegeben, dokumentiert',
-      tabelle(changes, '', null, 'Keine Änderungen in der Auswahl.'))}
-    ${sek('doku', 'Dokumentation', 'ISO 27001 A.5.37: dokumentierte Betriebsabläufe',
-      tabelle(dokus, '', null, 'Keine Dokumentationsaufträge in der Auswahl.'))}
+    ${gibt('change') ? sek('change', 'Änderungen mit Sicherheitsbezug', 'ISO 27001 A.8.32: geplant, geprüft, freigegeben, dokumentiert',
+      tabelle(changes, '', null, 'Keine Änderungen in der Auswahl.')) : ''}
+    ${gibt('doku') ? sek('doku', 'Dokumentation', 'ISO 27001 A.5.37: dokumentierte Betriebsabläufe',
+      tabelle(dokus, '', null, 'Keine Dokumentationsaufträge in der Auswahl.')) : ''}
     ${sonstige.length ? sek('', 'Ohne erkannte Art', 'Die Art des Tickets ist keiner Gruppe zugeordnet. In den Einstellungen zuordnen', tabelle(sonstige, '', null, '')) : ''}`;
 }
 

@@ -630,7 +630,7 @@ function _dokuSections() {
         ['🖨 Vorfallakte', 'Ticket, Beurteilung, Meldungen, Ursache, Lehren, Beweise auf einer Seite, als PDF der Nachweis, den ein Auditor sehen will.'],
       ])}
       <div style="${h3}">Einstellungen</div>
-      <p style="margin:0 0 8px;line-height:1.55">Unter <b>Einstellungen → Vorfälle</b> stehen die Kategorien der Ticketliste mit Anzahl; angehakt wird, was Informationssicherheit ist. Bis dahin gilt ein Muster (Sicherheit, Phishing, Malware, Datenschutz …). Ebenso lässt sich jede Art des Tickets einer Gruppe zuordnen, wenn das Haus andere Worte nutzt als Incident, Change, Doku. Gelesen werden die letzten ${typeof VF_MONATE !== 'undefined' ? VF_MONATE : 24} Monate.</p>
+      <p style="margin:0 0 8px;line-height:1.55">Unter <b>Einstellungen → Vorfälle</b> stehen die Kategorien der Ticketliste mit Anzahl; angehakt wird, was Informationssicherheit ist. Bis dahin gilt ein Muster (Sicherheit, Phishing, Malware, Datenschutz …). Ebenso lässt sich jede Art des Tickets einer Gruppe zuordnen, wenn das Haus andere Worte nutzt als Incident, Change, Doku. Mit Auswahl filtert SharePoint direkt nach diesen Kategorien, über alle Zeiträume (ein Abruf mit rund 50 Tickets statt über 8.000). Ohne Auswahl werden die letzten ${typeof VF_MONATE !== 'undefined' ? VF_MONATE : 24} Monate gelesen und hier gefiltert. Hat die Liste keine Spalte „Art", gibt die Kategorie die Gruppe vor: „Informationssicherheitsvorfall" und „…ereignis" stehen unter Vorfälle &amp; Ereignisse. Der Reiter zeigt offene und erledigte Tickets, der Status lässt sich filtern.</p>
       <div style="${h3}">Was daraus folgt</div>
       <ul style="${ol}">
         <li style="${li}"><b>Cockpit:</b> offene Vorfälle, nicht beurteilte, überfällige Meldefristen.</li>

@@ -1330,7 +1330,7 @@ function _vorfaelleBereichHtml() {
   return `
     <div class="item-card" style="margin-bottom:14px">
       <div style="font-weight:700;margin-bottom:4px">Welche Tickets sind Informationssicherheit?</div>
-      <div class="field-hint" style="margin-bottom:8px">Die Kategorien der Liste „Tickets" (Site „ticket") der letzten ${typeof VF_MONATE !== 'undefined' ? VF_MONATE : 24} Monate, mit Anzahl. Angehakt wird, was in den Reiter „Vorfälle" gehört: Störungen, Änderungen und Dokumentationsaufträge dieser Kategorien. Ohne Auswahl gilt ein Muster (Sicherheit, Phishing, Malware, Datenschutz …).</div>
+      <div class="field-hint" style="margin-bottom:8px">Die Kategorien der Liste „Tickets" (Site „ticket") der letzten ${typeof VF_MONATE !== 'undefined' ? VF_MONATE : 24} Monate, mit Anzahl. Angehakt wird, was in den Reiter „Vorfälle" gehört: Störungen, Änderungen und Dokumentationsaufträge dieser Kategorien. Mit Auswahl lesen Vorfälle, Cockpit und Audit Report nur diese Kategorien, direkt gefiltert und über alle Zeiträume. Eine alte, nicht mehr wählbare Kategorie unten von Hand dazuschreiben. Ohne Auswahl gilt ein Muster (Sicherheit, Phishing, Malware, Datenschutz …).</div>
       ${!tk ? '<div class="doc-loading">Lade Tickets …</div>' : tk.fehler ? '<div class="col-warning" style="display:block">Ticketsystem nicht erreichbar. Kategorien lassen sich trotzdem frei eintragen.</div>' : ''}
       <div style="overflow-x:auto"><table class="tbl" style="font-size:.82rem;width:100%"><thead><tr><th style="width:40px">zählt</th><th>Kategorie</th><th style="text-align:right">Tickets</th></tr></thead>
         <tbody>${katRows || '<tr><td colspan="3" style="color:var(--c-muted)">Noch keine Kategorien bekannt.</td></tr>'}</tbody></table></div>

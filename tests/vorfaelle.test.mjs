@@ -118,6 +118,33 @@ ok(r2.tickets.length === 3 && abrufe2.length === 10 && abrufe2.slice(0, 9).every
 sctx.__filterKaputt = false;
 ok(vm.runInContext('spTicketListUrl()', sctx) === 'https://dihag.sharepoint.com/sites/ticket/Lists/Tickets/AllItems.aspx', 'Die Liste im Browser');
 
+// Nur die Sicherheitstickets: mit Kategorien aus den Einstellungen direkt gefiltert, über alle Zeiträume
+urls.length = 0;
+sctx.__kats = ['IT-Sicherheit', "Alte 'Sicherheit'"];
+vm.runInContext('spTicketsVergessen(); getAccessConfig = () => ({ vorfallKategorien: globalThis.__kats, vorfallArtZuordnung: { "Service Request": "change" } });', sctx);
+const s1 = await vm.runInContext('spGetSicherheitsTickets()', sctx);
+const katAbrufe = urls.filter(u => /\/lists\/tl\/items/.test(u.url));
+const katFilter = decodeURIComponent(katAbrufe[0].url);
+ok(katAbrufe.length === 1 && katFilter.includes("$filter=fields/Kategorie eq 'IT-Sicherheit' or fields/Kategorie eq 'Alte ''Sicherheit'''") && !/Created/.test(katFilter.split('$filter=')[1]) && katAbrufe[0].prefer === 'HonorNonIndexedQueriesWarningMayFailRandomly',
+  'Mit Kategorien: ein Abruf, gefiltert genau nach ihnen (Apostroph verdoppelt), ohne Zeitfilter, mit Prefer-Header');
+ok(s1.direkt === true && s1.tickets.map(t => t.id).join() === '1,3,4' && s1.tickets.every(t => t.kategorie === 'IT-Sicherheit'),
+  'Zurück kommen nur Sicherheitstickets, auch das von 2020: über alle Zeiträume (die Probe liefert alles, die App filtert nach)');
+urls.length = 0;
+await vm.runInContext('spGetSicherheitsTickets()', sctx);
+ok(urls.filter(u => /\/lists\/tl\/items/.test(u.url)).length === 0, 'Ein zweiter Aufruf liest nicht neu');
+sctx.__filterKaputt = true; urls.length = 0;
+const s2 = await vm.runInContext('spGetSicherheitsTickets({ frisch: true })', sctx);
+ok(s2.direkt === false && s2.tickets.map(t => t.id).join() === '1,3' && s2.gesamt === 3, 'Lehnt Graph den Filter ab: alles lesen wie bisher (24 Monate) und hier filtern');
+sctx.__filterKaputt = false;
+vm.runInContext('spTicketsVergessen(); getAccessConfig = () => ({ vorfallArtZuordnung: { "Service Request": "change" } });', sctx);
+urls.length = 0;
+const s3 = await vm.runInContext('spGetSicherheitsTickets()', sctx);
+ok(s3.direkt === false && s3.tickets.map(t => t.id).join() === '1,3' && urls.filter(u => /\/lists\/tl\/items/.test(u.url)).length === 8, 'Ohne Kategorien gilt das Muster: alles der letzten 24 Monate, hier gefiltert');
+const cockpitJs = lies('js/cockpit.js'), reportJs = lies('js/clevelreport.js');
+ok(/Promise\.all\(\[spGetSicherheitsTicketsLeise\(\)/.test(cockpitJs) && /Promise\.all\(\[spGetSicherheitsTicketsLeise\(\)/.test(reportJs) && !/spGetTicketsLeise/.test(cockpitJs + reportJs),
+  'Cockpit und Audit Report lesen nur die Sicherheitstickets');
+ok(/_cfgTickets = await spGetTicketsLeise\(\)/.test(lies('js/einstellungen.js')), 'Die Einstellungen lesen weiter alle Kategorien, um wählen zu können');
+
 /* ── 3) Cockpit, Report, Einstellungen, Doku, Cron, Wirksamkeit ── */
 ok(/tile\('vorfaelle', '🎫', 'Vorfälle & Ereignisse',\s*'vorfaelle'\)/.test(lies('js/cockpit.js')) && /async function _ckLoadVorfaelle/.test(lies('js/cockpit.js')), 'Cockpit-Kachel');
 const cl = lies('js/clevelreport.js');
@@ -168,7 +195,9 @@ const ctx = {
   document: { getElementById: (id) => mounts[id] || null },
   window: { open: () => ({ document: { open() {}, write() {}, close() {} } }) },
   SP: { ticketList: 'Tickets' },
-  spGetTickets: async () => ({ tickets: JSON.parse(JSON.stringify(tickets)), kategorien: ['IT-Sicherheit', 'Datenschutz', 'Drucker'], arten: ['Incident', 'Change', 'Doku'] }),
+  spGetSicherheitsTickets: async () => (ctx.__direkt
+    ? { tickets: JSON.parse(JSON.stringify(ctx.__direkt)), kategorien: ['Informationssicherheitsvorfall'], arten: [], direkt: true, gesamt: ctx.__direkt.length }
+    : { tickets: JSON.parse(JSON.stringify(tickets)), kategorien: ['IT-Sicherheit', 'Datenschutz', 'Drucker'], arten: ['Incident', 'Change', 'Doku'], direkt: false, gesamt: tickets.length }),
   spLoadVorfaelle: async () => ({ daten: { version: 1, bewertungen: JSON.parse(JSON.stringify(ctx.__bew || {})) }, geaendertAm: '' }),
   spSaveVorfallBewertung: async (id, b) => { gespeichert.push([id, b]); ctx.__bew = Object.assign({}, ctx.__bew || {}, { [id]: b }); return { daten: { version: 1, bewertungen: ctx.__bew }, geaendertAm: 'x' }; },
   spGetWirkLeise: async () => [{ id: 'w1', herkunftId: 'ticket:1', titel: 'Makros sperren', status: 'offen', verantwortlich: 'anna@dihag.com' }],
@@ -193,11 +222,33 @@ ok(/nicht beurteilt<\/span>/.test(out) && /<div[^>]*color:#b91c1c">2<\/div>[\s\S
 const reihen = [...out.matchAll(/openVorfall\(&quot;(\d+)&quot;\)/g)].map(m => m[1]);
 ok(reihen[0] === '2', `Was drängt, steht oben: der USB-Stick ist seit 5 Tagen unbeurteilt (${reihen.join()})`);
 ok(/↗ Ticketsystem/.test(out) && /4 von 5 Tickets der letzten 24 Monate/.test(out), 'Link ins Ticketsystem, Zählung');
+ok(/<option value="" selected>Status: alle<\/option>/.test(out) && vm.runInContext('_vfFilter.status', ctx) === '', 'Der Status steht anfangs auf „alle": auch erledigte Tickets stehen da');
+ok(/spGetSicherheitsTickets\(\)/.test(lies('js/vorfaelle.js')) && !/spGetTickets\(/.test(lies('js/vorfaelle.js')), 'Der Reiter liest nur die Sicherheitstickets');
 ctx.__kats = ['Drucker'];
 vm.runInContext('renderVorfaelle()', ctx);
 out = mounts['vorfaelle-mount'].innerHTML;
 ok(/Toner leer/.test(out) && !/Phishing/.test(out) && /<b>Drucker<\/b>/.test(out), 'Mit Kategorien aus den Einstellungen: genau die – und sie stehen oben');
 ctx.__kats = [];
+{
+  // Direkt gefiltert, wie im Haus: zwei Kategorien, keine Spalte „Art", fast alles erledigt
+  ctx.__kats = ['Informationssicherheitsvorfall', 'Informationssicherheitsereignis'];
+  ctx.__direkt = [
+    { id: '11', titel: 'Postfach übernommen', status: 'Erledigt', prio: 'Kritisch', kategorie: 'Informationssicherheitsvorfall', artRoh: '', art: 'incident', werke: ['WGC'], werkText: 'WGC', beschreibung: '', zugewiesen: '', melder: '', erstellt: vor(24 * 400), geaendert: '', abgeschlossen: '', url: 'https://t/11', offen: false },
+    { id: '12', titel: 'Verdächtige Mail', status: 'Erledigt', prio: 'normal', kategorie: 'Informationssicherheitsereignis', artRoh: '', art: 'incident', werke: ['HOL'], werkText: 'HOL', beschreibung: '', zugewiesen: '', melder: '', erstellt: vor(24 * 20), geaendert: '', abgeschlossen: '', url: 'https://t/12', offen: false },
+  ];
+  vm.runInContext('_vf = null; _vfBew = null', ctx);
+  await vm.runInContext('initVorfaelle()', ctx);
+  await new Promise(r => setTimeout(r, 10));
+  const d = mounts['vorfaelle-mount'].innerHTML;
+  ok(/Postfach übernommen/.test(d) && /Verdächtige Mail/.test(d) && /2 Tickets dieser Kategorien, alle Zeiträume/.test(d), 'Direkt gefiltert: beide erledigten Tickets stehen da, mit Hinweis „alle Zeiträume"');
+  ok(!/Änderungen mit Sicherheitsbezug/.test(d) && !/Dokumentation<\/div>/.test(d) && !/Ohne erkannte Art/.test(d), 'Abschnitte ohne ein einziges Ticket fallen weg');
+  vm.runInContext("_vfFilter.status = 'offen'; renderVorfaelle()", ctx);
+  ok(!/<b>#11<\/b>/.test(mounts['vorfaelle-mount'].innerHTML) && !/<b>#12<\/b>/.test(mounts['vorfaelle-mount'].innerHTML), 'Der Statusfilter „offen" nimmt die erledigten aus der Tabelle (unbeurteilt bleiben sie unter „Was drängt")');
+  vm.runInContext("_vfFilter.status = ''; _vf = null; _vfBew = null", ctx);
+  ctx.__kats = []; ctx.__direkt = null;
+  await vm.runInContext('initVorfaelle()', ctx);
+  await new Promise(r => setTimeout(r, 10));
+}
 
 // Der Dialog
 vm.runInContext("openVorfall('1')", ctx);
