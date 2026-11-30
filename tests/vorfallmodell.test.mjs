@@ -16,7 +16,7 @@ const AM = require(path.join(ROOT, 'js/assetmodell.js'));
 globalThis.amFeldKey = AM.amFeldKey; globalThis.amWerkeVon = AM.amWerkeVon;
 const V = require(path.join(ROOT, 'js/vorfallmodell.js'));
 const { VF_ARTEN, VF_EINSTUFUNG, VF_FRISTEN, VF_BEURTEILUNG_TAGE, VF_MONATE, VF_ALIASE,
-  vfArtVon, vfOffen, vfPrioRang, vfIstSicherheit, vfAusFeldern, vfBewertungVon, vfFristen, vfRestText, vfLuecken, vfSichtbar, vfKennzahlen, vfBerichtHtml } = V;
+  vfHtmlText, vfArtVon, vfOffen, vfPrioRang, vfIstSicherheit, vfAusFeldern, vfBewertungVon, vfFristen, vfRestText, vfLuecken, vfSichtbar, vfKennzahlen, vfBerichtHtml } = V;
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
@@ -51,6 +51,12 @@ const ausKat2 = vfAusFeldern({ id: 10, fields: { Title: 'Konto', Kategorie: 'Inf
 const mitArt = vfAusFeldern({ id: 11, fields: { Title: 'x', Kategorie: 'Informationssicherheitsvorfall', Art: 'Change' } });
 ok(ausKat.art === 'incident' && ausKat2.art === 'incident' && mitArt.art === 'change' && vfAusFeldern({ id: 12, fields: { Kategorie: 'Sicherheit' } }).art === '' && vfAusFeldern({ id: 13, fields: { Kategorie: 'Sicherheitsvorfälle' } }).art === 'incident' && vfArtVon('Vorfaelle') === 'incident',
   'Ohne Spalte „Art" gibt die Kategorie die Gruppe vor (Vorfall, Ereignis); steht eine Art da, gilt sie');
+const mailHtml = '<div class="ExternalClassAB"><style>p.x { color: red; }</style>ABC123 p.MsoNormal, ABC123 li.MsoNormal { margin:0cm; font-size:11.0pt; }\nABC123 div.WordSection1 {\n}\n<p>Hallo&nbsp;zusammen,</p><p>Tom &amp; Jerry: Passwort ge&auml;ndert &#8211; erledigt.<br>Von: A &lt;a@x.de&gt;</p></div>';
+const klar = vfHtmlText(mailHtml);
+ok(klar.startsWith('Hallo zusammen,') && klar.includes('Passwort ge' + String.fromCharCode(228) + 'ndert ' + String.fromCharCode(8211) + ' erledigt') && !/[{}]|MsoNormal|<div|<p|&amp;|&nbsp;/.test(klar) && /Tom & Jerry/.test(klar) && /Von: A <a@x\.de>/.test(klar) && klar.split('\n').length === 3,
+  `Beschreibung aus einer Mail: Stilangaben und Tags weg, Zeilen bleiben (${JSON.stringify(klar)})`);
+ok(vfHtmlText('Drucker {Raum 2} defekt') === 'Drucker {Raum 2} defekt' && vfHtmlText('  nur Text ') === 'nur Text', 'Reiner Text bleibt, wie er ist (auch mit Klammern)');
+ok(vfAusFeldern({ id: 20, fields: { Title: 't', Kategorie: 'x', Description: '<p>Ein&nbsp;Satz</p>' } }).beschreibung === 'Ein Satz', 'Das Ticket trägt die Beschreibung als Text');
 ok(vfAusFeldern({ id: 6, fields: { Title: 'y', Typ: 'Sicherheit', Art: 'Störung' } }, { feld: (e) => (e === 'Kategorie' ? 'Typ' : e === 'Art' ? 'Art' : null) }).kategorie === 'Sicherheit', 'Mit Spaltenmeta zählt, was die Meta sagt');
 
 /* ── 3) Bewertung und Fristen ── */

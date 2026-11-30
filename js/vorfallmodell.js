@@ -101,6 +101,34 @@ function _vfText(v) { return String(v == null ? '' : v).trim(); }
 function _vfIso(v) { const s = _vfText(v); if (!s) return ''; const t = new Date(s).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ''; }
 function _vfEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 
+/* Benannte Zeichen, wie Outlook sie schreibt (Zeichencodes, damit die Datei nur einfache Zeichen braucht). */
+const VF_ZEICHEN = { auml: 228, ouml: 246, uuml: 252, Auml: 196, Ouml: 214, Uuml: 220, szlig: 223, euro: 8364,
+  ndash: 8211, mdash: 8212, bdquo: 8222, ldquo: 8220, rdquo: 8221, sbquo: 8218, lsquo: 8216, rsquo: 8217, hellip: 8230 };
+
+/**
+ * Lesbarer Text aus einer Ticketbeschreibung. Mails kommen als HTML ins
+ * Ticketsystem, samt Stilangaben aus Outlook („p.MsoNormal { margin:0cm; … }").
+ * Reiner Text bleibt, wie er ist.
+ */
+function vfHtmlText(s) {
+  const roh = String(s == null ? '' : s);
+  if (!/<[a-z!/]/i.test(roh)) return roh.trim();
+  return roh
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<(br|\/p|\/div|\/li|\/tr|\/h\d)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&([a-z]+);/gi, (m, n) => (VF_ZEICHEN[n] ? String.fromCharCode(VF_ZEICHEN[n]) : m))
+    .replace(/&amp;/g, '&')
+    .split(String.fromCharCode(160)).join(' ')
+    .replace(/[^\n{}]*\{[^{}]*\}/g, ' ')        // Stilregeln, die als Text stehen geblieben sind
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n[\s]*/g, '\n')
+    .trim();
+}
+
 /** Ein Feld der Liste als Text – Person, Nachschlagen, Mehrfachauswahl inbegriffen. */
 function vfFeldText(v) {
   if (v === null || v === undefined) return '';
@@ -182,7 +210,7 @@ function vfAusFeldern(it, opt) {
     art: artRoh ? vfArtVon(artRoh, o.zuordnung) : vfArtVon(kategorie),
     werke: w.werke,
     werkText: w.text,
-    beschreibung: text('Beschreibung'),
+    beschreibung: vfHtmlText(text('Beschreibung')),
     zugewiesen: text('Zugewiesen'),
     melder: text('Melder') || vfFeldText(f.Author || (it && it.createdBy && it.createdBy.user) || '').trim(),
     erstellt: _vfIso((it && it.createdDateTime) || f.Created || f.created || ''),
@@ -398,5 +426,5 @@ function vfBerichtHtml(o) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { VF_ARTEN, VF_EINSTUFUNG, VF_FRISTEN, VF_BEURTEILUNG_TAGE, VF_OFFEN_TAGE, VF_MONATE, VF_SICHERHEIT_MUSTER, VF_ALIASE,
-    vfFeldText, vfArtVon, vfOffen, vfPrioRang, vfIstSicherheit, vfAusFeldern, vfBewertungVon, vfFristen, vfRestText, vfLuecken, vfSichtbar, vfKennzahlen, vfBerichtHtml };
+    vfFeldText, vfHtmlText, vfArtVon, vfOffen, vfPrioRang, vfIstSicherheit, vfAusFeldern, vfBewertungVon, vfFristen, vfRestText, vfLuecken, vfSichtbar, vfKennzahlen, vfBerichtHtml };
 }
