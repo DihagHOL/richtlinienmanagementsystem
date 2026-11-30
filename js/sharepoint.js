@@ -2668,7 +2668,8 @@ function _riskFields(r) {
     RiskStatus:            String(r.status || 'offen').slice(0, 60),
     HistorieJson:          JSON.stringify(r.historie || []),
   };
-  if (r.naechsteReview) all.NaechsteReview = r.naechsteReview;
+  // Leer heißt leeren: Ohne null bliebe ein gelöschter Review-Termin in SharePoint stehen.
+  all.NaechsteReview = r.naechsteReview || null;
   const fields = {};
   for (const [k, v] of Object.entries(all)) {
     if (k === 'Title' || !_riskCols || _riskCols.has(k)) fields[k] = v;

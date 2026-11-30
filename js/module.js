@@ -50,7 +50,8 @@ const MODUL_ANSICHTEN = {
   detail: ['ismsdocs'],   // „Änderung vorschlagen" lebt dort
   quiz:   [],
 
-  cockpit:       MODUL_ADMIN.concat(['cockpit']),
+  // Die Kachel „Fälligkeiten“ rechnet mit _faelligBuckets (faelligkeit.js, das prozessmodell braucht).
+  cockpit:       MODUL_ADMIN.concat(['prozessmodell', 'faelligkeit', 'cockpit']),
   verwaltung:    MODUL_ADMIN,
   freigaben:     MODUL_ADMIN,
   einstellungen: MODUL_ADMIN,
