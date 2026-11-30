@@ -169,6 +169,9 @@ const F = lies('js/faelligkeit.js'), K = lies('js/kennzahlen.js');
 ok(/const angaben = await spProzessAngaben\(liste\);/.test(F) && /const angaben = await spProzessAngaben\(liste\);/.test(K)
   && !/spGetProcessXml/.test(F) && !/spGetProcessXml/.test(K), 'Fälligkeiten und Kennzahlen lesen keine Modelldatei mehr selbst');
 ok(/prozessindex\.json/.test(lies('js/dokumentation.js')), 'Die Dokumentation nennt den Index');
+const init = (K.match(/async function initKennzahlen\(\) \{[\s\S]*?\n\}/) || [''])[0];
+ok(init.indexOf('_kzProzesseLaden();') > 0 && init.indexOf('_kzProzesseLaden();') < init.indexOf('await spGetKennzahlen()') && init.split('_kzProzesseLaden(').length === 2,
+  'Kennzahlen: Die Prozesskennzahlen laden gleichzeitig mit den Listen, nicht danach, und nur einmal');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
 process.exit(fail ? 1 : 0);

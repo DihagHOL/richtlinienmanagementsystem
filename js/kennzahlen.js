@@ -45,6 +45,10 @@ async function initKennzahlen() {
   if (_kzLaedt) return;
   _kzLaedt = true;
   mount.innerHTML = '<div class="doc-loading">Lade Kennzahlen und Messwerte aus den ISMS-Listen …</div>';
+  // Die Prozesskennzahlen hängen nicht an den Listen: gleichzeitig lesen statt danach
+  // (gemessen am 30.11.2026: sie warteten gut 5 s auf die Listen). Ihr Abschnitt zeigt
+  // „wird gelesen", bis sie da sind, und füllt sich dann selbst.
+  _kzProzesseLaden();
   try { _kz = (await spGetKennzahlen()) || []; }
   catch (e) {
     _kzLaedt = false;
@@ -56,7 +60,6 @@ async function initKennzahlen() {
   }
   _kzLaedt = false;
   renderKennzahlen();
-  _kzProzesseLaden();
 }
 
 async function refreshKennzahlen() {
