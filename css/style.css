@@ -1495,12 +1495,12 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-leiste { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; }
 .gk-suchfeld { flex: 1 1 320px; max-width: 480px; }
 .gk-trefferzahl { font-size: .8rem; color: var(--c-muted); }
+.gk-lesehilfe { font-size: .8rem; color: #424241; margin: 0 0 4px; line-height: 1.45; }
 .gk-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .74rem; color: var(--c-muted); margin: 0 0 8px; }
 .gk-l { display: inline-block; width: 26px; height: 0; border-top: 2px solid #94a3b8; vertical-align: middle; margin-right: 6px; }
-.gk-l-unter { border-top-style: dotted; }
-.gk-l-neben { border-top-style: dashed; }
 .gk-l-quer { border-top-color: #17509E; }
-.gk-l-nutzt { border-top: 2px dashed #F08300; }
+.gk-punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; vertical-align: middle; margin: 0 4px 0 6px; }
+.gk-punkt:first-child { margin-left: 0; }
 .gk-buehne { display: flex; align-items: stretch; }
 .gk-flaeche { position: relative; flex: 1; min-width: 0; height: calc(100vh - 250px); min-height: 460px; overflow: hidden;
   border: 1px solid var(--c-border); border-radius: 12px; cursor: grab; touch-action: none; user-select: none; outline: none;
@@ -1546,10 +1546,7 @@ body.demo-mode .main { padding-bottom: 64px; }
   font-size: 17px; font-weight: 700; display: flex; align-items: center; padding: 0 14px; }
 .gk-linien { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .gk-linie { fill: none; stroke: #94a3b8; stroke-width: 2; vector-effect: non-scaling-stroke; transition: opacity .15s; }
-.gk-unter { stroke-dasharray: 2 5; }
-.gk-neben { stroke-dasharray: 9 6; }
 .gk-querlinie { stroke: #17509E; opacity: .32; }
-.gk-querlinie.gk-nutzt { stroke: #F08300; stroke-dasharray: 3 5; }
 .gk-ohne-quer .gk-querlinie:not(.gk-an) { display: none; }
 .gk-karte { position: absolute; box-sizing: border-box; background: #fff; border: 1px solid #d5dce6; border-left: 6px solid var(--gk-farbe);
   border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; overflow: hidden;
@@ -1562,7 +1559,6 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-karte-kopf { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5b6472; white-space: nowrap; }
 .gk-zeichen { font-weight: 800; color: var(--gk-farbe); }
 .gk-stand { margin-left: auto; font-size: 11px; color: #9aa3af; }
-.gk-stand-da { color: #2f7d3a; }
 .gk-karte-titel { font-size: 19px; font-weight: 700; color: #1A2644; line-height: 1.2; hyphens: auto; overflow-wrap: break-word;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .gk-karte-mehr { display: flex; flex-direction: column; gap: 5px; }
@@ -1570,13 +1566,56 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-karte-rollen { display: flex; flex-wrap: wrap; gap: 4px; max-height: 19px; overflow: hidden; }
 .gk-karte-rollen span { font-size: 10.5px; background: #eef2f7; color: #334155; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .gk-karte-zahlen { font-size: 10.5px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Je näher, desto mehr: von weitem Flächen und Schilder, dann Namen, dann alles. */
-.gk-fern .gk-karte { background: color-mix(in srgb, var(--gk-farbe) 22%, #fff); }
-.gk-fern .gk-karte > *, .gk-fern .gk-thema-kopf > *, .gk-fern .gk-band-kopf, .gk-fern .gk-gesamt-titel, .gk-fern .gk-kette-label,
-.gk-fern .gk-gesamt-text { visibility: hidden; }
-.gk-fern .gk-sucht .gk-karte.gk-treffer { background: #17509E; }
-.gk-fern .gk-hat-wahl .gk-karte.gk-gewaehlt { background: #F08300; }
-.gk-fern .gk-hat-wahl .gk-karte.gk-nachbar { background: #f6c58c; }
+/* Je näher, desto mehr: von weitem die Themenkacheln, dann die Bäume mit Namen, dann alles. */
+.gk-fern .gk-band, .gk-fern .gk-thema, .gk-fern .gk-karte:not(.gk-karte-gesamt) { display: none; }
+.gk-fern .gk-linie:not(.gk-kz-linie):not(.gk-kz-bezug) { display: none; }
+.gk-fern .gk-karte-gesamt { background: color-mix(in srgb, var(--gk-farbe) 22%, #fff); }
+.gk-fern .gk-karte-gesamt > *, .gk-fern .gk-gesamt-titel, .gk-fern .gk-kette-label, .gk-fern .gk-gesamt-text { visibility: hidden; }
+.gk-fern .gk-hat-wahl .gk-karte-gesamt.gk-gewaehlt { background: #F08300; }
+/* Die Übersicht: je Phase eine Spalte, darin gleich große Kacheln. Schrift und Abstände
+   wachsen beim Herauszoomen mit (--gk-k), damit sie auf dem Bildschirm lesbar bleiben. */
+.gk-ue { display: none; }
+.gk-fern .gk-ue { display: block; }
+.gk-ue-spalte { position: absolute; box-sizing: border-box; border-radius: 26px; background: color-mix(in srgb, var(--gk-farbe) 5%, transparent);
+  border: 2px solid color-mix(in srgb, var(--gk-farbe) 16%, transparent); }
+.gk-ue-kopf { position: absolute; left: 40px; right: 40px; top: 0; height: 320px; box-sizing: border-box; display: flex; flex-direction: column;
+  justify-content: center; gap: 6px; color: var(--gk-farbe); overflow: hidden; }
+.gk-ue-kopf b { font-size: max(56px, calc(13px / max(var(--gk-k, 1), .06))); font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
+  line-height: 1.1; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gk-ue-kopf span { font-size: max(40px, calc(11px / max(var(--gk-k, 1), .06))); color: #5b6472; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gk-sehr-fern .gk-ue-kopf span { display: none; }
+.gk-kachel { position: absolute; box-sizing: border-box; background: #fff; border: 2px solid #d9e0ea;
+  border-top: max(14px, calc(4px / max(var(--gk-k, 1), .06))) solid var(--gk-farbe);
+  border-radius: max(20px, calc(8px / max(var(--gk-k, 1), .06))); padding: max(28px, calc(7px / max(var(--gk-k, 1), .06)));
+  display: flex; flex-direction: column; gap: max(10px, calc(3px / max(var(--gk-k, 1), .06))); overflow: hidden; cursor: zoom-in;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, .08); transition: opacity .15s, box-shadow .15s; }
+.gk-kachel:hover { box-shadow: 0 10px 30px rgba(15, 23, 42, .18); }
+.gk-kachel:focus-visible { outline: 6px solid var(--c-primary); outline-offset: 4px; }
+.gk-kachel[data-gk-stufe="rot"] { background: #fef2f2; border-color: #fecaca; border-top-color: var(--gk-farbe); }
+.gk-kachel[data-gk-stufe="gelb"] { background: #fffbeb; border-color: #fde68a; border-top-color: var(--gk-farbe); }
+.gk-kachel[data-gk-stufe="gruen"] { background: #f0fdf4; border-color: #bbf7d0; border-top-color: var(--gk-farbe); }
+.gk-kachel-titel { display: flex; align-items: flex-start; gap: .35em; font-weight: 800; color: #1A2644; line-height: 1.15;
+  font-size: max(64px, calc(14px / max(var(--gk-k, 1), .06))); }
+.gk-kachel-icon { flex: none; }
+.gk-kachel-name { min-width: 0; hyphens: auto; overflow-wrap: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gk-kachel-zahl { font-size: max(44px, calc(11px / max(var(--gk-k, 1), .06))); color: #5b6472; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gk-kachel-ampel { display: flex; flex-direction: column; gap: .15em; min-height: 0; overflow: hidden;
+  font-size: max(46px, calc(11.5px / max(var(--gk-k, 1), .06))); line-height: 1.25; }
+.gk-sehr-fern .gk-kachel-zahl, .gk-sehr-fern .gk-kachel-ampel .gk-ampel ~ .gk-ampel { display: none; }
+.gk-sucht .gk-kachel, .gk-hat-wahl .gk-kachel { opacity: .35; }
+.gk-sucht .gk-kachel.gk-treffer, .gk-hat-wahl .gk-kachel.gk-gewaehlt, .gk-hat-wahl .gk-kachel.gk-nachbar { opacity: 1; }
+.gk-sucht .gk-kachel.gk-treffer { box-shadow: 0 0 0 max(8px, calc(4px / max(var(--gk-k, 1), .06))) #99B7CD; }
+.gk-kachel.gk-nachbar { box-shadow: 0 0 0 max(8px, calc(3px / max(var(--gk-k, 1), .06))) color-mix(in srgb, #F08300 45%, transparent); }
+.gk-kachel.gk-gewaehlt { box-shadow: 0 0 0 max(10px, calc(4px / max(var(--gk-k, 1), .06))) #F08300; }
+/* Die Ampel, in Kachel und Themenkopf: dieselben Farben wie im Cockpit. */
+.gk-ampel { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gk-ampel-rot { color: #b91c1c; }
+.gk-ampel-gelb { color: #b45309; }
+.gk-ampel-gruen { color: #15803d; }
+.gk-ampel-laedt, .gk-ampel-mehr { color: #9aa3af; font-weight: 400; }
+.gk-thema-ampel .gk-ampel { display: inline; margin-right: .8em; }
+.gk-thema-ampel:not(:empty) { margin-right: .2em; }
 .gk-mittel .gk-karte-mehr { display: none; }
 .gk-mittel .gk-karte { justify-content: center; }
 .gk-mittel .gk-karte-titel { font-size: 24px; -webkit-line-clamp: 3; }
@@ -1585,15 +1624,10 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-etikett { position: absolute; pointer-events: auto; font: inherit; font-weight: 800; font-size: 14px;
   color: #fff; background: var(--gk-farbe); border: none; border-radius: 10px; padding: 5px 11px; cursor: zoom-in; white-space: nowrap;
   display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; box-shadow: 0 4px 12px rgba(15, 23, 42, .25); }
-.gk-etikett.gk-eng { white-space: normal; hyphens: auto; font-size: 12px; padding: 4px 8px; }
-.gk-etikett.gk-eng > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .gk-klein .gk-etikett { font-size: 11.5px; padding: 3px 8px; border-radius: 7px; }
 .gk-klein .gk-etikett small { display: none; }
 .gk-etikett small { font-weight: 600; font-size: 11px; opacity: .85; }
 .gk-etikett-gesamt { background: #F08300; }
-.gk-etikett-band { background: none; color: var(--gk-farbe); box-shadow: none; font-size: 12px; text-transform: uppercase;
-  letter-spacing: .08em; padding: 0; pointer-events: none; display: block; overflow: hidden; white-space: normal; line-height: 1.25; hyphens: auto; }
-.gk-klein .gk-etikett-band { padding: 0; font-size: 11px; }
 .gk-hat-wahl .gk-karte, .gk-sucht .gk-karte { opacity: .3; }
 .gk-sucht .gk-karte.gk-treffer { opacity: 1; box-shadow: 0 0 0 5px #99B7CD; }
 .gk-hat-wahl .gk-karte.gk-gewaehlt, .gk-hat-wahl .gk-karte.gk-nachbar { opacity: 1; }
@@ -1603,7 +1637,14 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-hat-wahl .gk-linie.gk-an { opacity: 1; stroke-width: 3.5; }
 .gk-mini { position: absolute; left: 12px; bottom: 12px; padding: 4px; background: rgba(255, 255, 255, .94); border: 1px solid var(--c-border);
   border-radius: 8px; cursor: crosshair; box-shadow: 0 2px 8px rgba(15, 23, 42, .12); }
-.gk-mini svg { display: block; }
+/* Mit dem Fenster kleiner, damit sie in einem Laptop-Fenster nicht ein Viertel der Karte deckt. */
+.gk-mini svg { display: block; width: clamp(96px, 11vw, 180px); height: auto; }
+.gk-alles .gk-mini, .gk-mini.gk-mini-zu svg { display: none; }
+.gk-mini.gk-mini-zu { padding: 0; cursor: default; }
+.gk-mini-knopf { position: absolute; right: 2px; top: 2px; z-index: 1; font: inherit; font-size: 12px; line-height: 1; border: none;
+  background: rgba(255, 255, 255, .9); color: var(--c-muted); border-radius: 6px; padding: 3px 6px; cursor: pointer; }
+.gk-mini-knopf:hover { color: var(--c-text); background: #eef2f7; }
+.gk-mini.gk-mini-zu .gk-mini-knopf { position: static; display: block; padding: 6px 10px; color: var(--c-primary); }
 .gk-panel { display: none; }
 .gk-panel.offen { display: block; flex: 0 0 380px; margin-left: 12px; box-sizing: border-box; height: calc(100vh - 250px); min-height: 460px;
   overflow: auto; border: 1px solid var(--c-border); border-radius: 12px; background: var(--c-surface); padding: 14px 16px; }
@@ -1658,7 +1699,7 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-kz-oben { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5b6472; text-transform: uppercase; letter-spacing: .05em;
   font-weight: 700; white-space: nowrap; }
 .gk-kz-nr { font-variant-numeric: tabular-nums; color: var(--gk-farbe, #17509E); font-weight: 800; }
-.gk-kz-name, .gk-kz-kurz { font-size: 21px; font-weight: 800; color: #1A2644; line-height: 1.2; hyphens: auto; overflow-wrap: break-word;
+.gk-kz-name, .gk-kz-kurz { font-size: 21px; font-weight: 800; color: #1A2644; line-height: 1.2; hyphens: auto; overflow-wrap: normal;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .gk-kz-kurz { display: none; }
 .gk-kz-mehr { font-size: 14px; color: #424241; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
@@ -1682,6 +1723,9 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gk-kz-bezug { stroke: #17509E; display: none; }
 .gk-kz-bezug.gk-kz-nutzt { stroke-dasharray: 9 6; }
 .gk-linie.gk-kz-linie.gk-an, .gk-linie.gk-kz-bezug.gk-an { display: inline; }
+/* Von weitem führt die Linie aus der Konzernkarte zur Kachel, näher zur Karte im Baum. */
+.gk-flaeche:not(.gk-fern) .gk-linie.gk-kz-zukachel { display: none; }
+.gk-fern .gk-linie.gk-kz-linie.gk-an:not(.gk-kz-zukachel) { display: none; }
 .gk-hat-wahl .gk-kz-el, .gk-sucht .gk-kz-el { opacity: .35; }
 .gk-hat-wahl .gk-kz-el.gk-gewaehlt, .gk-hat-wahl .gk-kz-el.gk-nachbar, .gk-sucht .gk-kz-el.gk-treffer { opacity: 1; }
 .gk-kz-el.gk-nachbar { background: #fff6ea; }

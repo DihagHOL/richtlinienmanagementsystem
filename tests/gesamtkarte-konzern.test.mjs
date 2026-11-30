@@ -183,7 +183,11 @@ ok(Math.abs(k0 - Math.min((s0.w - 80) / B.w, (s0.h - 80) / B.h, 1)) < 1e-9 && w(
   'Beim ersten Öffnen steht die Konzernkarte im Bild, ⤢ zeigt die ganze Karte');
 w('gkEinpassen(false)');
 ok(w('_gkT.k') < k0, 'Die ganze Karte ist kleiner als die Konzernkarte allein');
-ok(/🗺 Konzernkarte oben/.test(html) && /P-Nr\./.test(html), 'Legende und Suchfeld kennen die Konzernkarte');
+ok(/Oben die Prozesslandkarte des Konzerns, darunter das RMS/.test(html) && /P-Nr\./.test(html), 'Lesehilfe und Suchfeld kennen die Konzernkarte');
+ok(/class="gk-linie gk-kz-linie gk-kz-zukachel" data-von="kz:p-regel" data-nach="thema:regelwerke"/.test(html)
+  && /data-von="kz:p-regel" data-nach="thema:governance"/.test(html)
+  && (html.match(/data-von="kz:p-regel" data-nach="thema:/g) || []).length === 2,
+  'Von weitem führt die Linie aus der Konzernkarte zur Kachel, eine je Thema');
 const handler = [...html.matchAll(/on\w+="([a-zA-Z_]\w*)\(/g)].map(m => m[1]);
 ok(handler.every(f => w(`typeof ${f}`) === 'function'), 'Jeder Inline-Handler zeigt auf eine Funktion');
 ok(!/undefined|NaN/.test(html), 'Weder undefined noch NaN im Bild');

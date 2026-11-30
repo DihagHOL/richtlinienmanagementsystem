@@ -12,6 +12,9 @@
  *     „Modell öffnen" nur, wenn das Modell im RMS liegt.
  *   • Kopfzeile, Link und Umschalter führen dorthin, und die Zuordnung der
  *     Reiter zu Themen ist in app.js dieselbe wie im Katalog.
+ *   • Leicht zu lesen: Von weitem stehen die Themen als gleich große Kacheln,
+ *     zwei Linienarten statt sechs, Bezüge zu anderen Prozessen erst beim
+ *     Anklicken, Klartext statt BPMN-Begriffen, „kein Modell“ nur als Ausnahme.
  */
 import fs from 'fs';
 import vm from 'vm';
@@ -128,6 +131,29 @@ ok(ersatz.length === 1 && ersatz[0].nach === 'Sammelmeldungen versenden (RMS)' &
   'Was der Hauptprozess nicht erreicht, steht in der ersten Ebene seines Themas');
 ok(!L.gesamt.text || L.gesamt.text.w <= w('GK_MASS').textMax, 'Die Beschreibung des Gesamtprozesses bleibt in lesbarer Zeilenlänge');
 
+/* Die Übersicht von weitem: jedes Thema eine Kachel, alle gleich groß, in der Spalte seiner Phase. */
+const U = L.uebersicht;
+const kachelListe = Object.entries(U.kacheln);
+ok(kachelListe.length === 13 && D.themen.every(t => U.kacheln[t.key]), 'Jedes der dreizehn Themen hat von weitem eine Kachel');
+ok(kachelListe.every(([, r]) => r.w === U.kw && r.h === U.kh) && U.kw > U.kh,
+  `Alle Kacheln gleich groß und breiter als hoch (${U.kw} × ${U.kh}), egal wie viele Prozesse ein Thema hat`);
+let kachelDeckt = 0;
+for (let i = 0; i < kachelListe.length; i++) for (let j = i + 1; j < kachelListe.length; j++) if (ueber(kachelListe[i][1], kachelListe[j][1])) kachelDeckt++;
+ok(kachelDeckt === 0, 'Keine Kachel liegt auf einer anderen');
+ok(U.spalten.map(x => x.key).join(',') === 'planen,umsetzen,pruefen,anlass'
+  && D.themen.every(t => drin(U.kacheln[t.key], U.spalten.find(x => x.key === t.phase))),
+  'Jede Kachel steht in der Spalte ihrer Phase, die Phasen in derselben Reihenfolge wie die Bänder');
+const flaeche = { x: L.baender[0].x, y: L.baender[0].y, w: L.baender[3].x + L.baender[3].w - L.baender[0].x, h: L.baender[0].h };
+ok(U.spalten.every(x => drin(x, flaeche)) && Math.abs(U.spalten[3].x + U.spalten[3].w - (flaeche.x + flaeche.w)) < 1,
+  'Die Übersicht nimmt genau die Fläche der Bänder ein: Herauszoomen und Hineinzoomen zeigen dieselbe Gegend');
+const proPhase = (k) => D.themen.filter(t => t.phase === k).length;
+ok(U.reihen >= 2 && U.spalten.find(x => x.key === 'planen').w > U.spalten.find(x => x.key === 'pruefen').w && proPhase('planen') > U.reihen,
+  'Hat eine Phase mehr Themen als Reihen, bekommt sie eine zweite Spalte');
+const UE = w('GK_UE');
+const klein = w(`gkUebersichtLage({ themen: [{ key: 'a', phase: 'planen' }] }, [{ key: 'planen', titel: 'Planen', farbe: '#000', text: '', x: 0, y: 0, w: 800, h: 3000 }])`);
+ok(klein.kacheln.a.h <= klein.kacheln.a.w && klein.kacheln.a.y === UE.kopf, 'Ein einzelnes Thema in einer hohen Fläche wird nicht höher als breit');
+ok(w('gkUebersichtLage({ themen: [] }, [])') === null, 'Ohne Bänder keine Übersicht');
+
 /* ── 3) Suche ── */
 const treffer = (q) => [...D.knoten.values()].filter(n => w('gkTrifft')(n, q)).map(n => n.kurz);
 ok(treffer('Betriebsrat').includes('Mitbestimmung einholen') && treffer('A.5.24').includes('Sicherheitsvorfälle behandeln'),
@@ -142,10 +168,29 @@ const html = element('prozesse-mount').innerHTML;
 ok(/<leiste aktiv="gesamt">/.test(html), 'Oben der Umschalter des Reiters, „Gesamtkarte" aktiv');
 ok((html.match(/class="gk-karte[^"]*"\s+data-gk="/g) || []).length === 62, 'Alle 62 Prozesse als Karte');
 ok((html.match(/class="gk-thema"/g) || []).length === 13 && (html.match(/class="gk-band"/g) || []).length === 4, 'Dreizehn Themen in vier Spalten');
-ok((html.match(/class="gk-stand gk-stand-da"/g) || []).length === 61 && (html.match(/○ kein Modell/g) || []).length === 1,
-  'Am Prozess steht, ob sein Modell im RMS liegt; ein gleichnamiges Modell in einer anderen Ablage zählt nicht');
+ok(!/gk-stand-da|● Modell/.test(html) && (html.match(/○ kein Modell/g) || []).length === 1,
+  'Nur die Ausnahme steht am Prozess: „kein Modell“; ein gleichnamiges Modell in einer anderen Ablage zählt nicht');
 ok(!/data-gk-reiter="einstellungen"/.test(html) && /data-gk-reiter="risiken"/.test(html), 'Reiter-Knöpfe nur für Reiter mit Leserecht');
-ok(/class="gk-kettenlinie"/.test(html) && /marker-end="url\(#gk-pfeil-daten\)"/.test(html), 'Die Kette hat Pfeile, Datenbezüge ihre eigene Farbe');
+ok(/class="gk-kettenlinie"/.test(html) && !/gk-pfeil-daten/.test(html)
+  && (html.match(/class="gk-linie [^"]*gk-querlinie[^"]*"[^>]*marker-end="url\(#gk-pfeil-quer\)"/g) || []).length === (html.match(/gk-querlinie/g) || []).length,
+  'Zwei Linienarten: Der Baum ist grau, jeder andere Bezug blau, auch die Datenbezüge');
+ok(/class="gk-flaeche gk-ohne-quer"/.test(html) && /↔ Alle Bezüge/.test(html),
+  'Beim Öffnen stehen nur die Bäume da; die übrigen Bezüge kommen beim Anklicken oder mit „↔ Alle Bezüge“');
+ok(/gehört zum Thema/.test(html) && /Bezug zu einem anderen Prozess, erscheint beim Anklicken/.test(html)
+  && !/⊞ bindet ein|↳ Unterprozess|nutzt Daten<\/span>/.test(html.split('gk-legende')[1].split('</div>')[0]),
+  'Die Legende kennt zwei Linien statt sechs');
+ok(/class="gk-lesehilfe"/.test(html) && /Ein Klick auf eine Kachel zoomt ins Thema/.test(html), 'Ein Satz Lesehilfe über der Karte');
+ok((html.match(/class="gk-kachel"/g) || []).length === 13 && (html.match(/class="gk-ue-spalte"/g) || []).length === 4,
+  'Von weitem dreizehn Kacheln in vier Spalten');
+ok(!/data-gk-ort="thema:|data-gk-ort="band:/.test(html), 'Keine Schilder für Themen und Bänder mehr, die sich gegenseitig verdecken könnten');
+ok(!/Unterprozess, eingebunden|Unterprozess, zugeordnet/.test(html) && /<span class="gk-art">Teilprozess<\/span>/.test(html)
+  && /<span class="gk-art">Nebenprozess<\/span>/.test(html),
+  'Auf den Karten Klartext: Teilprozess oder Nebenprozess, keine BPMN-Begriffe');
+ok(!/↔ andere Themen|Bezuge/.test(html) && /[0-9]+ Bezüge zu anderen Themen/.test(html) && /· 1 Bezug zu anderen Themen/.test(html), 'Die Zahl der Bezüge in Worten, Einzahl und Mehrzahl');
+ok(!/Modelle im RMS: \d+ von/.test(html) && /class="gk-kachel"[\s\S]*?ohne Modell/.test(html) === html.includes('ohne Modell'),
+  'Im Themenkopf steht nur, wie viele Prozesse ohne Modell sind');
+ok(!/gk-ampel/.test(html.split('gk-legende')[1].split('</div>')[0]) && !/Lage wird gelesen/.test(html),
+  'Ohne themenampel.js keine Ampel und kein Warten auf sie');
 const handler = [...html.matchAll(/on\w+="([a-zA-Z_]\w*)\(/g)].map(m => m[1]);
 ok(handler.every(f => typeof w(`typeof ${f}`) === 'string' && w(`typeof ${f}`) === 'function'), 'Jeder Inline-Handler zeigt auf eine Funktion');
 ok(!/undefined|NaN/.test(html), 'Weder undefined noch NaN im Bild');
@@ -156,8 +201,8 @@ w(`gkWaehlen('Kennzahl messen (RMS)', false)`);
 await new Promise(r => setTimeout(r, 10));
 const panel = element('gk-panel');
 ok(panel.klassen.has('offen') && /Kennzahl messen/.test(panel.innerHTML), 'Ein Klick öffnet die Seitenspalte zum Prozess');
-ok(/Nutzt Daten von/.test(panel.innerHTML) && /misst offene hohe Risiken/.test(panel.innerHTML) && /Bindet ein/.test(panel.innerHTML),
-  'Sie nennt, was der Prozess einbindet und welche Daten er nutzt, mit dem Grund');
+ok(/Nutzt Daten von/.test(panel.innerHTML) && /misst offene hohe Risiken/.test(panel.innerHTML) && /Teilprozesse/.test(panel.innerHTML) && !/Bindet ein/.test(panel.innerHTML),
+  'Sie nennt seine Teilprozesse und welche Daten er nutzt, mit dem Grund');
 ok(/Modell öffnen/.test(panel.innerHTML) && /→ Kennzahlen/.test(panel.innerHTML), 'Modell öffnen und der Reiter, in dem der Prozess läuft');
 ok(gelesen.length === 1 && /Richtlinie Informationssicherheit/.test(element('gk-regelwerke').innerHTML),
   'Die Regelwerke am Modell werden erst jetzt gelesen, einmal');
@@ -171,6 +216,38 @@ ok(w(`gkArtVon('Sammelmeldungen versenden (RMS)')`) === 'Nebenprozess' && !/RMS 
   'Sie heißt Nebenprozess, wie die anderen sie nennen, und der Pfad erfindet keinen Elternteil');
 w('gkAbwaehlen()');
 ok(!panel.klassen.has('offen') && panel.innerHTML === '', 'Esc oder ✕ schließt die Spalte');
+
+/* Von den Kacheln in die Bäume: Wer über einer Kachel hineinzoomt, landet in ihrem Thema. */
+w('gkEinpassen(false)');
+const kRisiko = w('_gkLage.uebersicht.kacheln.risiken');
+const t0 = w('({ ..._gkT })');
+const px = t0.x + (kRisiko.x + kRisiko.w / 2) * t0.k, py = t0.y + (kRisiko.y + kRisiko.h / 2) * t0.k;
+w(`gkZoomen(${(0.5 / t0.k).toFixed(6)}, ${px}, ${py})`);
+const r = w('_gkLage.themen.risiken'), t1 = w('_gkT');
+const mitte = { x: (600 - t1.x) / t1.k, y: (350 - t1.y) / t1.k };
+ok(t1.k >= 0.42 && mitte.x >= r.x && mitte.x <= r.x + r.w && mitte.y >= r.y && mitte.y <= r.y + r.h,
+  'Über der Kachel „Risiken“ hineingezoomt: Die Sicht steht auf dem Baum der Risiken');
+const t2 = w('({ ..._gkT })');
+w(`gkZoomen(1.2, ${px}, ${py})`);
+ok(w('_gkT.k') === t2.k, 'Während die Sicht ins Thema gleitet, wartet das Mausrad');
+w('_gkSprungBis = 0; gkEinpassen(false)');
+const vorher = w('({ ..._gkT })');
+w(`gkZoomen(${(0.5 / vorher.k).toFixed(6)}, 2, 2)`);
+ok(Math.abs(w('_gkT.k') - 0.5) < 1e-6, 'Außerhalb der Kacheln zoomt das Mausrad wie immer');
+
+/* Gewählt und gesucht: Die Kacheln zeigen es auch von weitem. */
+const kacheln = new Map();
+const kachelEl = (key) => { const k = new Set(); return { dataset: { gkThema: key }, classList: { toggle: (c, an) => { if (an) k.add(c); else k.delete(c); } }, k }; };
+D.themen.forEach(t => kacheln.set(t.key, kachelEl(t.key)));
+element('gk-welt').querySelectorAll = (sel) => sel === '.gk-kachel' ? [...kacheln.values()] : [];
+w(`gkWaehlen('Kennzahl messen (RMS)', false)`);
+ok(kacheln.get('ziele').k.has('gk-gewaehlt') && kacheln.get('risiken').k.has('gk-nachbar') && !kacheln.get('assets').k.has('gk-nachbar'),
+  'Ein gewählter Prozess: seine Kachel leuchtet, dazu die Themen seiner Nachbarn');
+w('gkAbwaehlen()');
+w(`_gkSuche = 'Betriebsrat'; _gkSucheAnwenden(false)`);
+ok(kacheln.get('regelwerke').k.has('gk-treffer') && !kacheln.get('assets').k.has('gk-treffer'), 'Die Suche markiert die Kacheln der Themen mit Treffern');
+w(`_gkSuche = ''; _gkSucheAnwenden(false)`);
+element('gk-welt').querySelectorAll = () => [];
 
 /* Wunsch von außen: Thema oder Prozess, auch mit Prozess-Kennung. */
 w(`var _prozModus = 'karte'; gkWunschSetzen({ thema: '', prozess: 'Process_RMS_vorfall' }); initGesamtkarte();`);
@@ -190,7 +267,7 @@ ok(/params\.get\('karte'\) === 'gesamt'/.test(app) && /async function gesamtkart
 const pjs = lies('js/prozesse.js');
 ok(/knopf\('gesamt', '🧭 Gesamtkarte'/.test(pjs) && /_prozModus === 'gesamt' && typeof initGesamtkarte === 'function'/.test(pjs),
   'Der Umschalter im Reiter hat die Gesamtkarte');
-ok(/'verknuepfungen', 'gesamtkarte', 'notfall'\]/.test(lies('js/module.js')), 'Die Karte lädt mit dem Reiter „Prozesse"');
+ok(/'verknuepfungen', 'themenampel', 'gesamtkarte', 'notfall']/.test(lies('js/module.js')), 'Die Karte lädt mit dem Reiter „Prozesse", ihre Ampel davor');
 ok(/\.gk-flaeche\b/.test(lies('css/style.css')) && /\.gk-fern\b/.test(lies('css/style.css')), 'Die Stile stehen in style.css');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`); process.exit(fail ? 1 : 0);
