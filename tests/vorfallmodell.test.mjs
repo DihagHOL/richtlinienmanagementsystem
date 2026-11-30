@@ -49,7 +49,7 @@ ok(ohne.art === 'change' && ohne.kategorie === 'Security' && !ohne.offen && ohne
 const ausKat = vfAusFeldern({ id: 9, fields: { Title: 'Mail', Kategorie: 'Informationssicherheitsereignis', Status: 'Erledigt' } });
 const ausKat2 = vfAusFeldern({ id: 10, fields: { Title: 'Konto', Kategorie: 'Informationssicherheitsvorfall' } });
 const mitArt = vfAusFeldern({ id: 11, fields: { Title: 'x', Kategorie: 'Informationssicherheitsvorfall', Art: 'Change' } });
-ok(ausKat.art === 'incident' && ausKat2.art === 'incident' && mitArt.art === 'change' && vfAusFeldern({ id: 12, fields: { Kategorie: 'Sicherheit' } }).art === '',
+ok(ausKat.art === 'incident' && ausKat2.art === 'incident' && mitArt.art === 'change' && vfAusFeldern({ id: 12, fields: { Kategorie: 'Sicherheit' } }).art === '' && vfAusFeldern({ id: 13, fields: { Kategorie: 'Sicherheitsvorfälle' } }).art === 'incident' && vfArtVon('Vorfaelle') === 'incident',
   'Ohne Spalte „Art" gibt die Kategorie die Gruppe vor (Vorfall, Ereignis); steht eine Art da, gilt sie');
 ok(vfAusFeldern({ id: 6, fields: { Title: 'y', Typ: 'Sicherheit', Art: 'Störung' } }, { feld: (e) => (e === 'Kategorie' ? 'Typ' : e === 'Art' ? 'Art' : null) }).kategorie === 'Sicherheit', 'Mit Spaltenmeta zählt, was die Meta sagt');
 

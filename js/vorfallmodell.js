@@ -117,7 +117,7 @@ function vfArtVon(text, zuordnung) {
   const eigene = Object.keys(z).find(k => k.toLowerCase() === s.toLowerCase());
   if (eigene !== undefined && VF_ARTEN[z[eigene]]) return z[eigene];
   const u = s.toLowerCase();
-  if (/incident|st(ö|oe)rung|vorfall|ereignis|problem|fehler|ausfall|alarm/.test(u)) return 'incident';
+  if (/incident|st(ö|oe)rung|vorf(a|ä|ae)ll|ereignis|problem|fehler|ausfall|alarm/.test(u)) return 'incident';
   if (/change|(ä|ae)nderung|rfc|anpassung|umstellung|wechsel/.test(u)) return 'change';
   if (/doku|dokument|wiki|anleitung|beschreibung|handbuch/.test(u)) return 'doku';
   return '';
