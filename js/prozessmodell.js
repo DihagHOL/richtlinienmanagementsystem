@@ -1272,7 +1272,7 @@ function pzStandardFeldHtml(id, wert, beurteilung, opt) {
   const info = pzStandardInfo(wert);
   const hinweis = info ? info.text : (o.erbe ? 'Leer: es gilt ' + o.erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform, die Anteile in Prozent schätzen.');
   return `<div id="${id}" role="group" aria-label="Standardisierungsgrad">${PZ_STANDARD.map(s =>
-    `<label class="ack-check" style="font-weight:500;display:flex;gap:6px;align-items:center" title="${e(s.text)}"><input type="checkbox" value="${s.key}"${keys.includes(s.key) ? ' checked' : ''}${dis}${on}> ${e(s.label)}<input type="number" class="pz-std-anteil" data-stufe="${s.key}" min="0" max="100" step="5" value="${anteile[s.key] == null ? '' : anteile[s.key]}"${dis}${ein} aria-label="Anteil ${e(s.label)} in Prozent" placeholder="%" style="width:72px;margin-left:auto"> %</label>`).join('')}</div>
+    `<label class="ack-check" style="font-weight:500;display:flex;gap:6px;align-items:center" title="${e(s.text)}"><input type="checkbox" value="${s.key}"${keys.includes(s.key) ? ' checked' : ''}${dis}${on}> ${e(s.label)}<input type="number" class="pz-std-anteil" data-stufe="${s.key}" min="0" max="100" step="1" value="${anteile[s.key] == null ? '' : anteile[s.key]}"${dis}${ein} aria-label="Anteil ${e(s.label)} in Prozent" placeholder="%" style="width:72px;margin-left:auto"> %</label>`).join('')}</div>
     <input type="text" id="${id}-beurteilung" value="${e(beurteilung)}"${dis}${o.oninput ? ` oninput="${o.oninput}"` : ''} maxlength="300"
       placeholder="Beurteilung: was läuft einheitlich, was regelt das Werk?" style="margin-top:4px;width:100%">
     <span class="field-hint" id="${id}-hinweis">${e(hinweis)}</span>`;
