@@ -297,6 +297,8 @@ async function pvsOeffnen() {
   if (!_lkDaten) return;
   // Die Modelle braucht der Backlog; ohne sie fehlen die Prozesse, die nur als BPMN da sind.
   try { if (typeof _processes !== 'undefined' && !_processes && typeof spListProcesses === 'function') _processes = await spListProcesses(); } catch (e) { /* ohne Modelle weiter */ }
+  // Namen statt Adressen: die Mitarbeiterliste, wie im Bericht der Landkarte.
+  try { if (typeof _lkMembers !== 'undefined' && !_lkMembers && typeof spGetMembers === 'function') _lkMembers = (await spGetMembers()) || []; } catch (e) { /* dann eben mit Adresse */ }
   const offen = document.querySelector('.vs-root[aria-label="Vorstellung Prozesse"]');
   const nr = offen ? folienNr() : 0;
   folienOeffnen(pvsFolien(pvsDaten()).map(f => f.html).join(''), {
