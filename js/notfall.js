@@ -113,7 +113,10 @@ function _nfWerkTag(werke) {
 
 function nfDarfSchreiben() { return typeof canWriteTab !== 'function' || canWriteTab('notfall'); }
 function nfHeute() { return new Date().toISOString().slice(0, 10); }
-function _nfName(upn) { return (typeof lkPersonName === 'function') ? lkPersonName(upn) : String(upn || ''); }
+function _nfName(upn) {
+  const n = (typeof lkPersonName === 'function') ? lkPersonName(upn) : String(upn || '');
+  return (typeof lkNameAusAdresse === 'function') ? lkNameAusAdresse(n) : n;
+}
 
 /** Die Werke, die diese Person sehen darf – null = alle. */
 function _nfSichtbareWerke() { return nfSichtbareWerke(); }

@@ -230,6 +230,13 @@ ok(z.werke === 4 && z.stabOk === 1 && z.stabFehlt === 3, 'Vier Standorte: HOL vo
 ok(z.stabOffen.map(o => o.werk).join(',') === 'WGC,ZAI,SHB' && z.stabOffen.every(o => o.fehlt), 'Die fehlenden sind beim Namen genannt');
 z = nfKennzahlen(daten, [], ['WGC', 'SHB'], ['HOL', 'WGC', 'ZAI', 'SHB']);
 ok(z.werke === 2 && z.stabFehlt === 2, 'Mit Trennung nur die eigenen Standorte');
+// Die Holding hat keine eigene Karte: Ihr Krisenstab steht auf der Konzernkarte und zählt für HOL.
+const stabK = JSON.parse(JSON.stringify(daten.karten.HOL.krisenstab));
+const ohneHol = { karten: { KONZERN: { kacheln: [], krisenstab: stabK }, WGC: daten.karten.WGC } };
+z = nfKennzahlen(ohneHol, [], null, ['HOL', 'WGC']);
+ok(z.werke === 2 && z.stabOk === 1 && z.stabFehlt === 1 && z.stabOffen[0].werk === 'WGC', 'HOL ohne eigene Karte: der Krisenstab der Konzernkarte zählt');
+z = nfKennzahlen({ karten: { KONZERN: { kacheln: [] }, WGC: daten.karten.WGC } }, [], null, ['HOL', 'WGC']);
+ok(z.stabFehlt === 2, 'Ohne Krisenstab auf der Konzernkarte fehlt er auch für HOL');
 ok(nfPflichtWerke().length === 0, 'Ohne STANDORTE (Cron, Test) ist die Pflichtliste leer – dann gilt der Rückfall');
 globalThis.STANDORTE = ['HOL', 'WGC', 'ZAI'];
 ok(nfPflichtWerke().join(',') === 'HOL,WGC,ZAI', 'Mit STANDORTE: alle Werke, ohne die Konzern-Ebene');

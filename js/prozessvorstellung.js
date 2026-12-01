@@ -210,7 +210,10 @@ function _pvsEintraege() {
   return pzKarten(pzEintraege(_lkDaten, pbWerke(), undefined, pbModelle()));
 }
 
-const _pvsName = (upn) => (upn ? ((typeof lkPersonName === 'function') ? lkPersonName(upn) : upn) : '');
+const _pvsName = (upn) => {
+  const n = upn ? ((typeof lkPersonName === 'function') ? lkPersonName(upn) : upn) : '';
+  return (typeof lkNameAusAdresse === 'function') ? lkNameAusAdresse(n) : n;
+};
 const _pvsWerk = (w) => (w ? ((typeof lkWerkLabel === 'function') ? lkWerkLabel(w) : w) : '');
 
 /** Die Werke, in denen ein Prozess gleichen Namens steht. */

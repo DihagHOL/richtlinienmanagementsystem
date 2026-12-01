@@ -77,6 +77,16 @@ ok(l[0] === '1 Prozess hat keinen Prozesseigner.' && l.some(x => /2 Prozesskette
 ok(l.some(x => /60 von 66 Stellen offen/.test(x)) && !l.some(x => /überfällig/.test(x)), 'Nur was zählt, keine Nullen');
 ok(V.pvsLuecken({ gesamt: 0 }).length === 0, 'Ohne Prozesse keine Lücken');
 
+console.log('Namen aus der Adresse');
+{
+  const src = lies('js/landkarte.js');
+  const m = /function lkNameAusAdresse\(wert\) \{[\s\S]*?\n\}/.exec(src);
+  const f = m ? new Function(m[0] + '; return lkNameAusAdresse;')() : null;
+  ok(f && f('e.von.muster@example.com') === 'E. von Muster', 'Adresse ohne Eintrag in der Mitarbeiterliste: lesbarer Name');
+  ok(f && f('max.mustermann@example.com') === 'Max Mustermann' && f('Erika Muster') === 'Erika Muster' && f('info@example.com') === 'info@example.com', 'Namen bleiben, ein einzelnes Wort bleibt Adresse');
+  ok(/lkNameAusAdresse\(n\)/.test(quelleN = lies('js/notfall.js')) && /lkNameAusAdresse\(n\)/.test(lies('js/prozessvorstellung.js')), 'Krisenstab und Prozess-Vorstellung nutzen den Rückfall');
+}
+var quelleN;
 console.log('Eingebunden');
 const quelle = lies('js/prozessvorstellung.js');
 ok(!/@dihag|DIHAG|Gießerei/i.test(quelle), 'Kein Firmenname und keine Adresse im Code');

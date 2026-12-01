@@ -626,7 +626,8 @@ function nfKennzahlen(daten, uebungen, werke, standorte, assetRtoOverride) {
         && Array.isArray(karten[w].kacheln) && karten[w].kacheln.length);
   for (const w of pflicht) {
     z.werke++;
-    const stab = karten[w] && karten[w].krisenstab;
+    // Die Holding hat keine eigene Karte mehr: Ihr Krisenstab steht auf der Konzernkarte („Konzern / Holding“).
+    const stab = (karten[w] && karten[w].krisenstab) || (w === 'HOL' && karten.KONZERN && karten.KONZERN.krisenstab) || null;
     const lu = nfStabLuecken(stab || null);
     if (!stab) { z.stabFehlt++; z.stabOffen.push({ werk: w, fehlt: true, luecken: lu }); }
     else if (lu.length) { z.stabLuecken++; z.stabOffen.push({ werk: w, fehlt: false, luecken: lu }); }
