@@ -152,6 +152,11 @@ function vsFolien(d) {
     : `<h2>Beispielausfall</h2><p class="vs-satz">Kein wichtiger Prozess ist mit einem Asset verknüpft. ${_vsOffen}</p>`,
     'Aus der Ausfall-Sicht'));
 
+  // Live aus den Registern (js/schaubild.js): Ohne Leserecht steht dort ein Hinweis statt Zahlen.
+  folien.push(_vsFolie('schutz', '<h2>Was wir schützen</h2><div class="vs-inhalt" data-schaubild="bereiche"></div>'));
+  folien.push(_vsFolie('risiken', '<h2>Unsere Hauptrisiken</h2><div class="vs-inhalt" data-schaubild="hauptrisiken"></div>'));
+  folien.push(_vsFolie('entscheiden', '<h2>Was die Geschäftsführung entscheiden soll</h2><div class="vs-inhalt" data-schaubild="gf"></div>'));
+
   folien.push(_vsFolie('phasen',
     `<h2>So arbeiten wir mit dem RMS</h2>
      <div class="vs-karten">${(d.phasen || []).map(ph => `<div class="vs-karte"><h3>${_vsEsc(ph.titel)}</h3><p>${_vsEsc(ph.frage)}</p><p class="vs-klein">${ph.reiter.slice(0, 5).map(_vsEsc).join(', ')}</p></div>`).join('')}</div>`,
@@ -235,7 +240,7 @@ function _vsEntwurf(angaben) {
   const p = liste.find(x => String(x.id) === angaben.entwurf) || liste[0];
   if (!p) return null;
   const g = Array.isArray(p.geltungsbereich) ? p.geltungsbereich.filter(Boolean) : [];
-  return { titel: p.title, version: p.version, status: p.status, geltung: g.length ? g.join(', ') : 'alle Gesellschaften',
+  return { id: String(p.id), titel: p.title, version: p.version, status: p.status, geltung: g.length ? g.join(', ') : 'alle Gesellschaften',
     werke: g, beschreibung: p.beschreibung || '' };
 }
 
@@ -299,6 +304,9 @@ function vsDaten() {
     angaben,
     kennzahlen: { kritisch: z.kritisch, mitPlan: z.mitPlan, geuebt: z.geuebt, stabOk: z.stabOk, werke: z.werke, stabFehlt: z.stabFehlt },
     stab, prozess, ausfall, entwurf,
+    // Für „Im RMS zeigen“: welches Asset, welcher Plan.
+    ausfallId: wahl ? wahl.id : '',
+    prozessRef: wp ? { werk: wp.werk, id: wp.kachel.id } : null,
     phasen: vsPhasenAusLeiste(),
     luecken: _vsLuecken(karte.krisenstab ? nfStabVon(karte.krisenstab) : null, z, entwurf),
   };
@@ -309,14 +317,39 @@ function vsDaten() {
 /* Der Rahmen (Blättern, Einpassen, Drucken) steht in folien.js; die Bibliothek
    zeigt ihre Schulungen im selben. Ist die Vorstellung schon offen, etwa nach
    dem Speichern der Angaben, geht es auf derselben Folie weiter. */
-function vsOeffnen() {
+async function vsOeffnen(start) {
   if (!_lkDaten) return;
+  // Die Schaubilder lädt sonst nur die Bibliothek.
+  if (typeof sbEinbetten !== 'function' && typeof modulLaden === 'function') { try { await modulLaden('schaubild'); } catch (e) { /* dann ohne Bilder */ } }
   const offen = document.querySelector('.vs-root[aria-label="Vorstellung"]');
-  const nr = offen ? folienNr() : 0;
-  folienOeffnen(vsFolien(vsDaten()).map(f => f.html).join(''), {
+  const nr = Number.isInteger(start) ? start : (offen ? folienNr() : 0);
+  const d = vsDaten();
+  const buehne = folienOeffnen(vsFolien(d).map(f => f.html).join(''), {
     label: 'Vorstellung', nr,
     knoepfe: nfDarfSchreiben() ? '<button class="btn btn-sm btn-outline" onclick="vsAngabenBearbeiten()">Angaben ergänzen</button>' : '',
+    ziele: vsZiele(d), zurueck: (n) => vsOeffnen(n),
   });
+  if (typeof sbEinbetten === 'function') sbEinbetten(buehne, { klick: false });
+}
+
+/** Zu welchen Folien es die Stelle im RMS gibt, und wie man hinkommt. */
+function vsZiele(d) {
+  const notfall = async (modus) => {
+    if (typeof switchView === 'function') await switchView('notfall');
+    if (typeof nfSetModus === 'function') nfSetModus(modus);
+  };
+  const ansicht = (v) => async () => { if (typeof switchView === 'function') await switchView(v); };
+  const z = {
+    stand: { text: 'Notfall im RMS', oeffnen: () => notfall('bia') },
+    krisenstab: { text: 'Krisenstab im RMS', oeffnen: () => notfall('krisenstab') },
+    schutz: { text: 'Assetregister', oeffnen: ansicht('assets') },
+    risiken: { text: 'Risiko-Register', oeffnen: ansicht('risiken') },
+    entscheiden: { text: 'Risiko-Register', oeffnen: ansicht('risiken') },
+  };
+  if (d.entwurf && d.entwurf.id) z.entwurf = { text: 'Entwurf öffnen', oeffnen: async () => { if (typeof openDetail === 'function') await openDetail(d.entwurf.id); } };
+  if (d.ausfallId) z.ausfall = { text: 'Ausfall-Sicht', oeffnen: async () => { await notfall('bia'); _nfAssetWahl = d.ausfallId; nfSetModus('ausfall'); } };
+  if (d.prozessRef && d.prozessRef.werk === _lkWerk) z.stunden = { text: 'Notfallplan öffnen', oeffnen: async () => { await notfall('bia'); nfKachelOeffnen(d.prozessRef.id); } };
+  return z;
 }
 
 /** Der Dialog für alles, was nicht in den Registern steht. */
@@ -359,5 +392,5 @@ async function vsAngabenSpeichern() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { VS_FELDER, vsAngaben, vsSchritte, vsFolien, vsAssetVorschlag };
+  module.exports = { VS_FELDER, vsAngaben, vsSchritte, vsFolien, vsAssetVorschlag, vsZiele };
 }

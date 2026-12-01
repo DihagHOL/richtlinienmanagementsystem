@@ -58,7 +58,7 @@ function _pvsFolie(key, inhalt, fuss) {
  * Die Folien. `d` enthält nur Daten, keine Oberfläche:
  * { titel, datum, zahlen:{gesamt,ausgerollt,inArbeit,mitEigner,standardEntschieden,misch,stellen,besetzt},
  *   stufen:[{label,text}], ketten:[{name,eigner,standard,beurteilung}], laeuft:[{name,werke:[]}],
- *   laeuftText:[], beispiele:[{name,werke,phase,eigner,ablauf,regeln,systeme,wirksam,standard,beurteilung}],
+ *   laeuftText:[], beispiele:[{name,werke,phase,eigner,ablauf,regeln,systeme,wirksam,standard,beurteilung,modellId,modellName}],
  *   luecken:[], schritte:[] }
  */
 function pvsFolien(d) {
@@ -136,6 +136,13 @@ function pvsFolien(d) {
          <tr><td class="vs-frage">Standardisierung</td><td>${_pvsWert(b.standard)}${b.beurteilung ? `<br><span class="vs-klein">${_pvsEsc(b.beurteilung)}</span>` : ''}</td></tr>
        </table></div>`,
       `Phase: ${_pvsEsc(b.phase)}${(b.werke || []).length ? ` · ${_pvsEsc(b.werke.join(', '))}` : ''}`));
+    // Das Modell selbst, live aus dem RMS gezeichnet (pvsOeffnen füllt den Platzhalter).
+    if (b.modellId) {
+      folien.push(_pvsFolie('ablauf-' + (i + 1),
+        `<h2>Ablauf: ${_pvsEsc(b.modellName || b.name)}</h2>
+         <div class="vs-bpmn" data-modell="${_pvsEsc(b.modellId)}"><p class="vs-klein">Das Modell wird aus dem RMS geladen …</p></div>`,
+        'BPMN-Modell aus dem RMS, aktueller Stand. Unterprozesse stehen als ⊞ darin.'));
+    }
   });
 
   const schritte = d.schritte || [];
@@ -205,9 +212,11 @@ function _pvsBeispiel(alle, e) {
       return (x && (x.titel || x.title)) || a.title || '';
     });
   }
+  const anKachel = (e.art !== 'modell' && kachel && typeof lkProzesseVon === 'function') ? lkProzesseVon(kachel, werk) : [];
   const modelle = e.art === 'modell'
     ? [e.kachel.name].concat((e.teile || []).map(t => t.kachel.name))
-    : ((kachel && typeof lkProzesseVon === 'function') ? lkProzesseVon(kachel, werk).map(p => p.title) : []);
+    : anKachel.map(p => p.title);
+  const modell = e.art === 'modell' ? { itemId: e.kachel.id, title: e.kachel.name } : (anKachel[0] || null);
   const kz = (e.kennzahlen && e.kennzahlen.liste) || [];
   const rg = e.reifegrad && e.reifegrad.key ? pzReifegradInfo(e.reifegrad.key) : null;
   const wirksam = kz.slice(0, 3).map(k => k.name + (k.ziel ? ` (Ziel ${k.ziel}${k.einheit ? ' ' + k.einheit : ''})` : ''))
@@ -226,6 +235,8 @@ function _pvsBeispiel(alle, e) {
     wirksam,
     standard: si ? si.label : '',
     beurteilung: e.standard.beurteilung || '',
+    modellId: modell ? String(modell.itemId) : '',
+    modellName: modell ? modell.title : '',
   };
 }
 
@@ -292,7 +303,7 @@ function pvsDaten() {
 
 /* ── Die Vorstellung am Bildschirm ─────────────────────────────────────── */
 
-async function pvsOeffnen() {
+async function pvsOeffnen(start) {
   if (typeof _lkDaten === 'undefined' || !_lkDaten) { if (typeof lkDatenLaden === 'function') await lkDatenLaden(); }
   if (!_lkDaten) return;
   // Die Modelle braucht der Backlog; ohne sie fehlen die Prozesse, die nur als BPMN da sind.
@@ -300,11 +311,48 @@ async function pvsOeffnen() {
   // Namen statt Adressen: die Mitarbeiterliste, wie im Bericht der Landkarte.
   try { if (typeof _lkMembers !== 'undefined' && !_lkMembers && typeof spGetMembers === 'function') _lkMembers = (await spGetMembers()) || []; } catch (e) { /* dann eben mit Adresse */ }
   const offen = document.querySelector('.vs-root[aria-label="Vorstellung Prozesse"]');
-  const nr = offen ? folienNr() : 0;
-  folienOeffnen(pvsFolien(pvsDaten()).map(f => f.html).join(''), {
+  const nr = Number.isInteger(start) ? start : (offen ? folienNr() : 0);
+  const d = pvsDaten();
+  const buehne = folienOeffnen(pvsFolien(d).map(f => f.html).join(''), {
     label: 'Vorstellung Prozesse', nr,
     knoepfe: (typeof lkDarfSchreiben === 'function' && lkDarfSchreiben()) ? '<button class="btn btn-sm btn-outline" onclick="pvsAngabenBearbeiten()">Angaben ergänzen</button>' : '',
+    ziele: pvsZiele(d), zurueck: (n) => pvsOeffnen(n),
   });
+  // Die Modelle nacheinander zeichnen: jedes bringt seinen eigenen Zeichner mit.
+  for (const el of Array.from(buehne.querySelectorAll('.vs-bpmn[data-modell]'))) {
+    try {
+      const svg = await procSvgAusXml(await spGetProcessXml(el.getAttribute('data-modell') || ''));
+      if (el.isConnected) el.innerHTML = `<img alt="BPMN-Modell" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`;
+    } catch (e) {
+      if (el.isConnected) el.innerHTML = '<p class="vs-klein">Das Modell ließ sich nicht laden. „Im RMS zeigen“ öffnet es direkt.</p>';
+    }
+  }
+}
+
+/** Zu welchen Folien es die Stelle im RMS gibt, und wie man hinkommt. */
+function pvsZiele(d) {
+  const modus = (m) => async () => {
+    if (typeof switchView === 'function') await switchView('prozesse');
+    if (typeof setProzessModus === 'function') setProzessModus(m);
+  };
+  const z = {
+    fragen: { text: 'Landkarte', oeffnen: modus('karte') },
+    stand: { text: 'Backlog', oeffnen: modus('backlog') },
+    standard: { text: 'Verantwortung', oeffnen: modus('kette') },
+    ketten: { text: 'Verantwortung', oeffnen: modus('kette') },
+    laeuft: { text: 'Backlog', oeffnen: modus('backlog') },
+    weiter: { text: 'Matrix', oeffnen: modus('matrix') },
+  };
+  (d.beispiele || []).forEach((b, i) => {
+    if (!b.modellId) return;
+    const modell = { text: 'Modell im RMS', oeffnen: async () => {
+      if (typeof switchView === 'function') await switchView('prozesse');
+      if (typeof procDeepLink === 'function') await procDeepLink(b.modellId);
+    } };
+    z['beispiel-' + (i + 1)] = modell;
+    z['ablauf-' + (i + 1)] = modell;
+  });
+  return z;
 }
 
 /** Der Dialog für alles, was nicht in den Registern steht. */
@@ -345,5 +393,5 @@ async function pvsAngabenSpeichern() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { PVS_FELDER, pvsAngaben, pvsZeilen, pvsSchluessel, pvsFolien, pvsLuecken };
+  module.exports = { PVS_FELDER, pvsAngaben, pvsZeilen, pvsSchluessel, pvsFolien, pvsLuecken, pvsZiele };
 }

@@ -14,15 +14,23 @@
  */
 
 let _flStand = { nr: 0, anzahl: 0 };
+/* Zu einer Folie die Stelle im RMS: { Folie: { text, oeffnen } }. Wer dorthin
+   springt, kommt über „Zurück zur Vorstellung" wieder auf dieselbe Folie. */
+let _flZiele = {};
+let _flZurueck = null;   // (nr) => öffnet die Vorstellung wieder auf Folie nr
 
 /**
  * @param {string} folienHtml  die Folien, aneinandergereiht
- * @param {object} [opt]       { label: für Bildschirmleser, knoepfe: HTML vor „Drucken“, nr: erste Folie }
+ * @param {object} [opt]       { label: für Bildschirmleser, knoepfe: HTML vor „Drucken“, nr: erste Folie,
+ *                               ziele: { Folie: { text, oeffnen } } für „Im RMS zeigen“, zurueck: (nr) => wieder öffnen }
  * @returns {HTMLElement} die Bühne, damit der Aufrufer nachzeichnen kann
  */
 function folienOeffnen(folienHtml, opt) {
   const o = opt || {};
   folienSchliessen();
+  document.querySelectorAll('.vs-zurueck').forEach(b => b.remove());
+  _flZiele = (o.ziele && typeof o.ziele === 'object') ? o.ziele : {};
+  _flZurueck = typeof o.zurueck === 'function' ? o.zurueck : null;
   const root = document.createElement('div');
   root.className = 'vs-root';
   root.setAttribute('role', 'dialog');
@@ -33,6 +41,8 @@ function folienOeffnen(folienHtml, opt) {
       <span class="vs-zaehler"></span>
       <button class="btn btn-sm btn-outline" onclick="folienBlaettern(1)" title="Weiter (Pfeil rechts)">›</button>
       <span class="vs-luft"></span>
+      <button class="btn btn-sm btn-outline vs-imrms" onclick="folienImRms()" style="display:none"
+        title="Diese Stelle live im RMS zeigen. „Zurück zur Vorstellung“ führt danach wieder auf diese Folie.">↗ Im RMS zeigen</button>
       ${o.knoepfe || ''}
       <button class="btn btn-sm btn-outline" onclick="folienDrucken()">Drucken / PDF</button>
       <button class="btn btn-sm btn-primary" onclick="folienSchliessen()">Schließen</button>
@@ -70,7 +80,35 @@ function _flZeigen() {
   root.querySelectorAll('.vs-folie').forEach((f, i) => f.classList.toggle('vs-aktiv', i === _flStand.nr));
   const z = root.querySelector('.vs-zaehler');
   if (z) z.textContent = `${_flStand.nr + 1} / ${_flStand.anzahl}`;
+  const ziel = _flZielAktiv();
+  const knopf = /** @type {HTMLElement|null} */ (root.querySelector('.vs-imrms'));
+  if (knopf) { knopf.style.display = ziel ? '' : 'none'; knopf.textContent = ziel ? '↗ ' + ziel.text : ''; }
   folienEinpassen();
+}
+
+/** Die Stelle im RMS zur sichtbaren Folie, falls es eine gibt. */
+function _flZielAktiv() {
+  const f = document.querySelector('.vs-root .vs-folie.vs-aktiv');
+  const z = f ? _flZiele[f.getAttribute('data-folie') || ''] : null;
+  return (z && typeof z.oeffnen === 'function') ? z : null;
+}
+
+/**
+ * Live zeigen: Folien zu, die Stelle im RMS auf, unten rechts der Rückweg.
+ * Der Rückweg öffnet die Vorstellung neu (mit frischen Daten) auf derselben Folie.
+ */
+async function folienImRms() {
+  const ziel = _flZielAktiv();
+  if (!ziel) return;
+  const nr = _flStand.nr, zurueck = _flZurueck;
+  folienSchliessen();
+  try { await ziel.oeffnen(); } catch (e) { console.warn('[folien] Sprung ins RMS:', e && e.message); }
+  if (!zurueck || typeof document === 'undefined') return;
+  const b = document.createElement('button');
+  b.className = 'btn btn-primary vs-zurueck';
+  b.textContent = `◀ Zurück zur Vorstellung (Folie ${nr + 1})`;
+  b.onclick = () => { b.remove(); zurueck(nr); };
+  document.body.appendChild(b);
 }
 
 /**
@@ -118,5 +156,5 @@ function folienDrucken() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { folienOeffnen, folienSchliessen, folienBlaettern, folienEinpassen, folienDrucken, folienNr };
+  module.exports = { folienOeffnen, folienSchliessen, folienBlaettern, folienEinpassen, folienDrucken, folienNr, folienImRms };
 }

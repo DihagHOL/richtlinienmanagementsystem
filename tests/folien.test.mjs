@@ -50,7 +50,10 @@ ok(/function folienOeffnen\(folienHtml, opt\)/.test(fl) && /\['ArrowRight', 'Pag
 ok(/document\.querySelector\('#modal-mount \.modal'\)\) return;/.test(fl), 'Liegt ein Dialog darüber, blättert die Tastatur nicht');
 ok(/Math\.max\(0\.6, platz \/ hoehe\)/.test(fl) && /forEach\(f => folienEinpassen\(f\)\)/.test(fl), 'Zu viel Inhalt wird kleiner, höchstens auf 60 %, im Druck jede Folie');
 const vs = lies('js/vorstellung.js');
-ok(/folienOeffnen\(vsFolien\(vsDaten\(\)\)/.test(vs) && /label: 'Vorstellung', nr,/.test(vs) && !/addEventListener\('keydown'/.test(vs), 'Die Vorstellung nutzt denselben Rahmen und bleibt nach dem Speichern auf ihrer Folie');
+ok(/folienOeffnen\(vsFolien\(d\)/.test(vs) && /label: 'Vorstellung', nr,/.test(vs) && !/addEventListener\('keydown'/.test(vs), 'Die Vorstellung nutzt denselben Rahmen und bleibt nach dem Speichern auf ihrer Folie');
+ok(/ziele: vsZiele\(d\), zurueck: \(n\) => vsOeffnen\(n\)/.test(vs) && /sbEinbetten\(buehne, \{ klick: false \}\)/.test(vs), 'Vorstellung: Sprung ins RMS mit Rückweg, Schaubilder live ohne Klick ins Register');
+ok(/async function folienImRms\(\)/.test(fl) && /Zurück zur Vorstellung \(Folie \$\{nr \+ 1\}\)/.test(fl) && /b\.onclick = \(\) => \{ b\.remove\(\); zurueck\(nr\); \}/.test(fl), 'Im RMS zeigen: Folien zu, Stelle auf, Rückweg auf dieselbe Folie');
+ok(/document\.querySelectorAll\('\.vs-zurueck'\)\.forEach\(b => b\.remove\(\)\)/.test(fl), 'Öffnet die Vorstellung wieder, verschwindet der Rückweg-Knopf');
 ok(/onclick="vsAngabenBearbeiten\(\)">Angaben ergänzen/.test(vs), 'Ihr Knopf „Angaben ergänzen“ steht weiter in der Leiste');
 
 /* ── 5) In der Bibliothek ── */

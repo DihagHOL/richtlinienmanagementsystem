@@ -1856,6 +1856,10 @@ body.demo-mode .main { padding-bottom: 64px; }
 .vs-modulnr { font-family: Consolas, 'Courier New', monospace; font-size: 22px; font-weight: 800; color: #F08300; margin: -30px 0 10px; }
 .vs-modul h2 { margin-bottom: 28px; }
 .vs-inhalt { max-width: 1420px; }
+.vs-bpmn { height: 660px; display: flex; align-items: center; justify-content: center; background: #FFFFFF; border: 2px solid #D5DEE8; }
+.vs-bpmn img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.vs-zurueck { position: fixed; right: 20px; bottom: 20px; z-index: 140; box-shadow: 0 4px 14px rgba(26,38,68,.35); }
+@media print { .vs-zurueck { display: none !important; } }
 .vs-inhalt h4 { font-size: 24px; text-transform: uppercase; letter-spacing: .04em; color: #17509E; margin: 22px 0 6px; }
 .vs-inhalt h4:first-child { margin-top: 0; }
 .vs-inhalt .wi-box { font-size: 24px; line-height: 1.4; padding: 16px 22px; border-radius: 12px; margin: 18px 0 0; }

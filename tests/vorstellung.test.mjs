@@ -27,7 +27,10 @@ ok(V.vsSchritte('1. Menschen sichern\n2) Alarmieren\n\n3. Lage klären').join('|
 
 /* ── 2) Folien ohne Daten: nichts erfinden ── */
 const nichts = V.vsFolien({ werkLabel: 'Konzern / Holding', datum: '26.11.2026', angaben: leer, kennzahlen: {}, stab: null, prozess: null, ausfall: null, phasen: [], luecken: [] });
-ok(nichts.map(f => f.key).join() === 'titel,zustaendig,stand,entwurf,krisenstab,stunden,ausfall,phasen,weiter', 'Neun Folien in fester Reihenfolge');
+ok(nichts.map(f => f.key).join() === 'titel,zustaendig,stand,entwurf,krisenstab,stunden,ausfall,schutz,risiken,entscheiden,phasen,weiter', 'Zwölf Folien in fester Reihenfolge');
+ok(['bereiche', 'hauptrisiken', 'gf'].every(b => nichts.some(f => f.html.includes(`data-schaubild="${b}"`))), 'Assets, Hauptrisiken und Entscheidungen der GF kommen live aus den Registern');
+const zl = V.vsZiele({ entwurf: { id: '7' }, ausfallId: 'a1', prozessRef: null });
+ok(['stand', 'krisenstab', 'schutz', 'risiken', 'entscheiden', 'entwurf', 'ausfall'].every(k => typeof zl[k].oeffnen === 'function' && zl[k].text) && !zl.stunden && !zl.titel, 'Sprungziele nur, wo es die Stelle im RMS gibt');
 const html = (liste, k) => liste.find(f => f.key === k).html;
 ok((html(nichts, 'zustaendig').match(/vs-offen/g) || []).length === 5, 'Fehlen die Angaben, stehen fünf Zeilen als offen da');
 ok(/noch kein Krisenstab/.test(html(nichts, 'krisenstab')) && /vs-offen/.test(html(nichts, 'krisenstab')), 'Kein Krisenstab wird als offen gesagt');
