@@ -335,17 +335,21 @@ function pvsZiele(d) {
     if (typeof switchView === 'function') await switchView('prozesse');
     if (typeof setProzessModus === 'function') setProzessModus(m);
   };
+  // Die Adresse öffnet die Stelle in einem neuen Tab (app.js liest modus und modell).
+  const basis = (typeof location !== 'undefined') ? location.origin + location.pathname : '';
+  const url = (q) => basis + '?' + q;
+  const ansicht = (m, text) => ({ text, url: url('ansicht=prozesse&modus=' + m), oeffnen: modus(m) });
   const z = {
-    fragen: { text: 'Landkarte', oeffnen: modus('karte') },
-    stand: { text: 'Backlog', oeffnen: modus('backlog') },
-    standard: { text: 'Verantwortung', oeffnen: modus('kette') },
-    ketten: { text: 'Verantwortung', oeffnen: modus('kette') },
-    laeuft: { text: 'Backlog', oeffnen: modus('backlog') },
-    weiter: { text: 'Matrix', oeffnen: modus('matrix') },
+    fragen: ansicht('karte', 'Landkarte'),
+    stand: ansicht('backlog', 'Backlog'),
+    standard: ansicht('kette', 'Verantwortung'),
+    ketten: ansicht('kette', 'Verantwortung'),
+    laeuft: ansicht('backlog', 'Backlog'),
+    weiter: ansicht('matrix', 'Matrix'),
   };
   (d.beispiele || []).forEach((b, i) => {
     if (!b.modellId) return;
-    const modell = { text: 'Modell im RMS', oeffnen: async () => {
+    const modell = { text: 'Modell im RMS', url: url('modell=' + encodeURIComponent(b.modellId)), oeffnen: async () => {
       if (typeof switchView === 'function') await switchView('prozesse');
       if (typeof procDeepLink === 'function') await procDeepLink(b.modellId);
     } };

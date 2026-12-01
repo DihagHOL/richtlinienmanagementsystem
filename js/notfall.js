@@ -201,6 +201,18 @@ async function nfUebungenNeu() {
   renderNotfall();
 }
 
+/** Aus einer Adresse (?ansicht=notfall&werk=…&modus=…&asset=…&kachel=…), etwa „Im RMS zeigen“ der Vorstellung. */
+function nfDeepLink(z) {
+  const werk = String((z && z.werk) || '');
+  if (werk && typeof lkWerkSetzenStill === 'function') lkWerkSetzenStill(werk);
+  const asset = String((z && z.asset) || '');
+  if (asset) _nfAssetWahl = asset;
+  const modus = String((z && z.modus) || '');
+  nfSetModus(['bia', 'ausfall', 'krisenstab'].includes(modus) ? modus : 'bia');
+  const kachel = String((z && z.kachel) || '');
+  if (kachel) nfKachelOeffnen(kachel);
+}
+
 function nfSetModus(m) { _nfModus = ['bia', 'ausfall', 'krisenstab'].includes(m) ? m : 'bia'; renderNotfall(); }
 /** Zum Thema Notfall im Reiter Wissen: Schulung, Unterlagen, die Vorstellung. */
 function nfWissenOeffnen() {

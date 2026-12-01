@@ -14,8 +14,9 @@
  */
 
 let _flStand = { nr: 0, anzahl: 0 };
-/* Zu einer Folie die Stelle im RMS: { Folie: { text, oeffnen } }. Wer dorthin
-   springt, kommt über „Zurück zur Vorstellung" wieder auf dieselbe Folie. */
+/* Zu einer Folie die Stelle im RMS: { Folie: { text, url, oeffnen } }. Mit `url`
+   öffnet sie in einem neuen Tab und die Folien bleiben offen; ohne springt das
+   RMS hier hin, und „Zurück zur Vorstellung" führt wieder auf dieselbe Folie. */
 let _flZiele = {};
 let _flZurueck = null;   // (nr) => öffnet die Vorstellung wieder auf Folie nr
 
@@ -42,7 +43,7 @@ function folienOeffnen(folienHtml, opt) {
       <button class="btn btn-sm btn-outline" onclick="folienBlaettern(1)" title="Weiter (Pfeil rechts)">›</button>
       <span class="vs-luft"></span>
       <button class="btn btn-sm btn-outline vs-imrms" onclick="folienImRms()" style="display:none"
-        title="Diese Stelle live im RMS zeigen. „Zurück zur Vorstellung“ führt danach wieder auf diese Folie.">↗ Im RMS zeigen</button>
+        title="Diese Stelle live im RMS zeigen, in einem neuen Tab. Die Folien bleiben hier offen.">↗ Im RMS zeigen</button>
       ${o.knoepfe || ''}
       <button class="btn btn-sm btn-outline" onclick="folienDrucken()">Drucken / PDF</button>
       <button class="btn btn-sm btn-primary" onclick="folienSchliessen()">Schließen</button>
@@ -100,6 +101,7 @@ function _flZielAktiv() {
 async function folienImRms() {
   const ziel = _flZielAktiv();
   if (!ziel) return;
+  if (ziel.url && typeof window !== 'undefined') { window.open(ziel.url, '_blank', 'noopener'); return; }
   const nr = _flStand.nr, zurueck = _flZurueck;
   folienSchliessen();
   try { await ziel.oeffnen(); } catch (e) { console.warn('[folien] Sprung ins RMS:', e && e.message); }

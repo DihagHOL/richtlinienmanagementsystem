@@ -30,7 +30,9 @@ const nichts = V.vsFolien({ werkLabel: 'Konzern / Holding', datum: '26.11.2026',
 ok(nichts.map(f => f.key).join() === 'titel,zustaendig,stand,entwurf,krisenstab,stunden,ausfall,schutz,risiken,entscheiden,phasen,weiter', 'Zwölf Folien in fester Reihenfolge');
 ok(['bereiche', 'hauptrisiken', 'gf'].every(b => nichts.some(f => f.html.includes(`data-schaubild="${b}"`))), 'Assets, Hauptrisiken und Entscheidungen der GF kommen live aus den Registern');
 const zl = V.vsZiele({ entwurf: { id: '7' }, ausfallId: 'a1', prozessRef: null });
-ok(['stand', 'krisenstab', 'schutz', 'risiken', 'entscheiden', 'entwurf', 'ausfall'].every(k => typeof zl[k].oeffnen === 'function' && zl[k].text) && !zl.stunden && !zl.titel, 'Sprungziele nur, wo es die Stelle im RMS gibt');
+ok(['stand', 'krisenstab', 'schutz', 'risiken', 'entscheiden', 'entwurf', 'ausfall'].every(k => typeof zl[k].oeffnen === 'function' && zl[k].text && zl[k].url) && !zl.stunden && !zl.titel, 'Sprungziele nur, wo es die Stelle im RMS gibt, jedes mit Adresse');
+ok(zl.krisenstab.url === '?ansicht=notfall&modus=krisenstab&werk=' && zl.ausfall.url === '?ansicht=notfall&modus=ausfall&asset=a1&werk=' && zl.entwurf.url === '?richtlinie=7', 'Adressen für den neuen Tab');
+ok(V.vsZiele({ prozessRef: { werk: 'SHB', id: 'k 1' } }).stunden.url === '?ansicht=notfall&kachel=k%201&werk=SHB', 'Der Notfallplan öffnet im richtigen Werk');
 const html = (liste, k) => liste.find(f => f.key === k).html;
 ok((html(nichts, 'zustaendig').match(/vs-offen/g) || []).length === 5, 'Fehlen die Angaben, stehen fünf Zeilen als offen da');
 ok(/noch kein Krisenstab/.test(html(nichts, 'krisenstab')) && /vs-offen/.test(html(nichts, 'krisenstab')), 'Kein Krisenstab wird als offen gesagt');

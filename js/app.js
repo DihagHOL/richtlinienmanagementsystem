@@ -255,6 +255,9 @@ async function applyDeepLinkOrDefault() {
     if (ansicht === 'prozesse' && typeof canReadTab === 'function' && canReadTab('prozesse')) {
       if (params.get('karte') === 'gesamt') { await gesamtkarteOeffnen(params.get('thema') || '', params.get('prozess') || ''); return; }
       await switchView('prozesse');
+      // Eine Ansicht im Reiter: ?ansicht=prozesse&modus=backlog (kette, matrix, karte …), etwa aus der Vorstellung.
+      const pm = String(params.get('modus') || '');
+      if (['karte', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'liste'].includes(pm) && typeof setProzessModus === 'function') setProzessModus(pm);
       if (params.get('vorstellen')) await _ansichtZielOeffnen(ansicht, params);
       return;
     }
@@ -477,6 +480,10 @@ async function _ansichtZielOeffnen(ansicht, params) {
     const da = await warteBis(() => typeof vsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten
       && typeof _nfUebungen !== 'undefined' && Array.isArray(_nfUebungen), 15000);
     if (da) vsOeffnen();
+  } else if (ansicht === 'notfall' && (params.get('werk') || params.get('modus') || params.get('kachel'))) {
+    // Aus der Vorstellung („Im RMS zeigen“): Werk, Sicht, Asset der Ausfall-Sicht oder Notfallplan.
+    const da = await warteBis(() => typeof nfDeepLink === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);
+    if (da && typeof nfDeepLink === 'function') nfDeepLink({ werk: params.get('werk'), modus, asset: params.get('asset'), kachel: params.get('kachel') });
   } else if (ansicht === 'prozesse' && params.get('vorstellen')) {
     // Aus Wissen: gleich die Vorstellung der Prozesse öffnen, sobald die Landkarte da ist.
     const da = await warteBis(() => typeof pvsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);

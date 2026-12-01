@@ -339,16 +339,21 @@ function vsZiele(d) {
     if (typeof nfSetModus === 'function') nfSetModus(modus);
   };
   const ansicht = (v) => async () => { if (typeof switchView === 'function') await switchView(v); };
+  // Die Adresse öffnet die Stelle in einem neuen Tab (app.js liest werk, modus, asset, kachel).
+  const basis = (typeof location !== 'undefined') ? location.origin + location.pathname : '';
+  const url = (q) => basis + '?' + q;
+  const werk = encodeURIComponent((typeof _lkWerk !== 'undefined' && _lkWerk) || '');
+  const enc = encodeURIComponent;
   const z = {
-    stand: { text: 'Notfall im RMS', oeffnen: () => notfall('bia') },
-    krisenstab: { text: 'Krisenstab im RMS', oeffnen: () => notfall('krisenstab') },
-    schutz: { text: 'Assetregister', oeffnen: ansicht('assets') },
-    risiken: { text: 'Risiko-Register', oeffnen: ansicht('risiken') },
-    entscheiden: { text: 'Risiko-Register', oeffnen: ansicht('risiken') },
+    stand: { text: 'Notfall im RMS', url: url(`ansicht=notfall&werk=${werk}`), oeffnen: () => notfall('bia') },
+    krisenstab: { text: 'Krisenstab im RMS', url: url(`ansicht=notfall&modus=krisenstab&werk=${werk}`), oeffnen: () => notfall('krisenstab') },
+    schutz: { text: 'Assetregister', url: url('ansicht=assets'), oeffnen: ansicht('assets') },
+    risiken: { text: 'Risiko-Register', url: url('ansicht=risiken'), oeffnen: ansicht('risiken') },
+    entscheiden: { text: 'Risiko-Register', url: url('ansicht=risiken'), oeffnen: ansicht('risiken') },
   };
-  if (d.entwurf && d.entwurf.id) z.entwurf = { text: 'Entwurf öffnen', oeffnen: async () => { if (typeof openDetail === 'function') await openDetail(d.entwurf.id); } };
-  if (d.ausfallId) z.ausfall = { text: 'Ausfall-Sicht', oeffnen: async () => { await notfall('bia'); _nfAssetWahl = d.ausfallId; nfSetModus('ausfall'); } };
-  if (d.prozessRef && d.prozessRef.werk === _lkWerk) z.stunden = { text: 'Notfallplan öffnen', oeffnen: async () => { await notfall('bia'); nfKachelOeffnen(d.prozessRef.id); } };
+  if (d.entwurf && d.entwurf.id) z.entwurf = { text: 'Entwurf öffnen', url: url('richtlinie=' + enc(d.entwurf.id)), oeffnen: async () => { if (typeof openDetail === 'function') await openDetail(d.entwurf.id); } };
+  if (d.ausfallId) z.ausfall = { text: 'Ausfall-Sicht', url: url(`ansicht=notfall&modus=ausfall&asset=${enc(d.ausfallId)}&werk=${werk}`), oeffnen: async () => { await notfall('bia'); _nfAssetWahl = d.ausfallId; nfSetModus('ausfall'); } };
+  if (d.prozessRef) z.stunden = { text: 'Notfallplan öffnen', url: url(`ansicht=notfall&kachel=${enc(d.prozessRef.id)}&werk=${enc(d.prozessRef.werk)}`), oeffnen: async () => { await notfall('bia'); nfKachelOeffnen(d.prozessRef.id); } };
   return z;
 }
 
