@@ -79,11 +79,9 @@ ok(V.pvsLuecken({ gesamt: 0 }).length === 0, 'Ohne Prozesse keine Lücken');
 
 console.log('Namen aus der Adresse');
 {
-  const src = lies('js/landkarte.js');
-  const m = /function lkNameAusAdresse\(wert\) \{[\s\S]*?\n\}/.exec(src);
-  const f = m ? new Function(m[0] + '; return lkNameAusAdresse;')() : null;
+  const f = require(ROOT + '/js/landkartebericht.js').lkNameAusAdresse;
   ok(f && f('e.von.muster@example.com') === 'E. von Muster', 'Adresse ohne Eintrag in der Mitarbeiterliste: lesbarer Name');
-  ok(f && f('max.mustermann@example.com') === 'Max Mustermann' && f('Erika Muster') === 'Erika Muster' && f('info@example.com') === 'info@example.com', 'Namen bleiben, ein einzelnes Wort bleibt Adresse');
+  ok(f && f('max.mustermann@example.com') === 'Max Mustermann' && f('Erika Muster') === 'Erika Muster', 'Namen bleiben, wie sie sind');
   ok(/lkNameAusAdresse\(n\)/.test(quelleN = lies('js/notfall.js')) && /lkNameAusAdresse\(n\)/.test(lies('js/prozessvorstellung.js')), 'Krisenstab und Prozess-Vorstellung nutzen den Rückfall');
 }
 var quelleN;

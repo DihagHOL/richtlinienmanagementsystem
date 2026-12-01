@@ -379,21 +379,6 @@ function lkPersonName(upn) {
   return (t && t.name) || u;
 }
 
-/**
- * Ein lesbarer Name, wo nur die Adresse bekannt ist (Person nicht in der Mitarbeiterliste,
- * etwa aus einer anderen Domain): „e.von.muster@…" → „E. von Muster". Für Folien und
- * Ausdrucke, damit dort keine Adresse steht.
- */
-function lkNameAusAdresse(wert) {
-  const u = String(wert || '').trim();
-  if (!u.includes('@')) return u;
-  const teile = u.split('@')[0].split(/[._]+/).filter(Boolean);
-  if (teile.length < 2) return u;
-  const klein = ['von', 'van', 'de', 'der', 'den', 'zu', 'vom'];
-  return teile.map(t => t.length === 1 ? t.toUpperCase() + '.'
-    : klein.includes(t.toLowerCase()) ? t.toLowerCase() : t.charAt(0).toUpperCase() + t.slice(1)).join(' ');
-}
-
 /** Verantwortliche(r) einer Kachel – '' wenn nicht gepflegt. */
 function lkVerantwortlich(k) { return String((k && k.verantwortlich) || '').trim(); }
 
