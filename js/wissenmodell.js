@@ -38,6 +38,20 @@ const WI_SCHAUBILDER = [
    Bibliothek nicht wie eine IT-Sammlung aussieht, sobald ein Thema aus
    Compliance oder Arbeitssicherheit dazukommt. Freitext; das sind Vorschläge. */
 const WI_BEREICHE = ['Informationssicherheit', 'Datenschutz', 'Compliance & Verhalten', 'Arbeitssicherheit', 'Qualität & Umwelt', 'Unternehmen'];
+/* Wer einen Beitrag sieht, wenn er nicht für alle ist: Rollen aus den
+   Einstellungen. Leer heißt: alle. Gedacht für Unterlagen der Führung
+   (Entscheidungsvorlagen, Lagebilder), die nicht in eine Bibliothek für alle
+   gehören. Die Datei hinter einem Link schützt das nicht, das tun ihre Rechte
+   in SharePoint. */
+const WI_ROLLEN = [
+  { key: 'gl',         label: 'Geschäftsleitung' },
+  { key: 'genehmiger', label: 'Genehmiger' },
+  { key: 'konzern',    label: 'Konzernsicht' },
+  { key: 'pruefer',    label: 'Konformitätsprüfer' },
+  { key: 'admin',      label: 'Administration' },
+];
+/* Das Thema, das der Reiter „Notfall & Krisenstab“ in Wissen öffnet. */
+const WI_THEMA_NOTFALL = 'notfall';
 const WI_PREFIX = 'wissen:';           // Kennung in der Bestätigungen-Liste
 const WI_TAGE = 30;                    // Fenster für „zuletzt" in den Kennzahlen
 const WI_BESTEHEN = 80;                // Bestehensgrenze, wenn nichts anderes gesetzt ist
@@ -186,6 +200,7 @@ function wiNormalisieren(roh) {
     titel: String(b.titel || '').trim(), kurz: String(b.kurz || ''), url: String(b.url || ''), text: String(b.text || ''),
     quelle: String(b.quelle || ''), dauer: Math.max(0, Number(b.dauer) || 0), bild: String(b.bild || ''),
     geltung: Array.isArray(b.geltung) && b.geltung.length ? b.geltung.map(String) : ['ALLE'],
+    fuer: [...new Set((Array.isArray(b.fuer) ? b.fuer : []).map(String))].filter(k => WI_ROLLEN.some(r => r.key === k)),
     aktiv: b.aktiv !== false, stand: String(b.stand || '1'),
     bestehen: Math.max(1, Math.min(100, Number(b.bestehen) || WI_BESTEHEN)),
     fragen: (Array.isArray(b.fragen) ? b.fragen : []).map(q => ({
@@ -238,11 +253,24 @@ function wiBeitragFehler(b) {
   return f;
 }
 
-/** Sichtbar für diese Person: aktiv und im Geltungsbereich. */
+/**
+ * Sichtbar für diese Person: aktiv, im Geltungsbereich und, wenn der Beitrag
+ * nur für bestimmte Rollen ist, mit einer davon. Fehlt die Rollenprüfung,
+ * bleibt ein solcher Beitrag verborgen.
+ */
 function wiSichtbar(b, opt) {
   if (!b || b.aktiv === false) return false;
   const pruefe = opt && typeof opt.geltungSichtbar === 'function' ? opt.geltungSichtbar : null;
-  return pruefe ? !!pruefe(b.geltung) : true;
+  if (pruefe && !pruefe(b.geltung)) return false;
+  const fuer = Array.isArray(b.fuer) ? b.fuer : [];
+  if (!fuer.length) return true;
+  const hat = opt && typeof opt.rolleHat === 'function' ? opt.rolleHat : null;
+  return !!hat && fuer.some(k => !!hat(k));
+}
+
+/** „Geschäftsleitung, Konzernsicht“ – für die Karte und den Dialog; leer, wenn für alle. */
+function wiRollenText(b) {
+  return (Array.isArray(b && b.fuer) ? b.fuer : []).map(k => (WI_ROLLEN.find(r => r.key === k) || { label: k }).label).join(', ');
 }
 
 /**
@@ -1129,7 +1157,7 @@ function wiStartbestandErgaenzen(daten, wer, jetzt, nur) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { WI_ARTEN, WI_SCHAUBILDER, WI_BEREICHE, WI_PREFIX, WI_TAGE, WI_BESTEHEN, WI_WERKE, WI_STARTBESTAND, WI_KURS_PHISHING, WI_KURS_BPMN, WI_KURS_PROZESSE_RMS,
+  module.exports = { WI_ARTEN, WI_SCHAUBILDER, WI_BEREICHE, WI_ROLLEN, WI_THEMA_NOTFALL, wiRollenText, WI_PREFIX, WI_TAGE, WI_BESTEHEN, WI_WERKE, WI_STARTBESTAND, WI_KURS_PHISHING, WI_KURS_BPMN, WI_KURS_PROZESSE_RMS,
     wiArt, wiAckId, wiIstWissenAck, wiBeitragIdVon, wiNeueId, wiSlug, wiTextHtml, wiFolienHtml, wiMonateSpaeter, wiNormalisieren, wiThema, wiBeitrag,
     wiBeitragFehler, wiSichtbar, wiStand, wiKursStatus, wiPflichtQuote, wiKennzahlen, wiAuswertung, wiStartbestandErgaenzen, wiStartbestandFehlend, wiTag,
     wiFortschrittVon, wiFortschrittText, wiZertifikatHtml };

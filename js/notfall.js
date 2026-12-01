@@ -202,6 +202,11 @@ async function nfUebungenNeu() {
 }
 
 function nfSetModus(m) { _nfModus = ['bia', 'ausfall', 'krisenstab'].includes(m) ? m : 'bia'; renderNotfall(); }
+/** Zum Thema Notfall im Reiter Wissen: Schulung, Unterlagen, die Vorstellung. */
+function nfWissenOeffnen() {
+  if (typeof window !== 'undefined') /** @type {any} */ (window)._wiThemaWunsch = (typeof WI_THEMA_NOTFALL !== 'undefined') ? WI_THEMA_NOTFALL : 'notfall';
+  if (typeof switchView === 'function') switchView('wissen');
+}
 function nfSetWerk(w) { if (typeof lkWerkSetzenStill === 'function') lkWerkSetzenStill(w); renderNotfall(); }
 
 /* ── Die Ansicht ── */
@@ -247,6 +252,7 @@ function renderNotfall() {
       </select>
       ${tab('bia', '📊 BIA & Pläne')} ${tab('ausfall', '⚡ Ausfall-Sicht')} ${tab('krisenstab', '🧭 Krisenstab')}
       <div style="flex:1"></div>
+      <button class="btn btn-outline btn-sm" onclick="nfWissenOeffnen()" title="Schulung und Unterlagen zum Notfall im Reiter Wissen">📚 In Wissen</button>
       ${typeof vsOeffnen === 'function' ? '<button class="btn btn-outline btn-sm" onclick="vsOeffnen()" title="Folien aus den Daten des RMS, für das Gespräch mit Geschäftsführung und IT-Leitung">🖥 Vorstellen</button>' : ''}
       <button class="btn btn-outline btn-sm" onclick="nfAlarmkarteDrucken()" title="Eine Seite zum Aushängen: wen man anruft">🖨 Alarmkarte</button>
       <button class="btn btn-primary btn-sm" onclick="nfHandbuchDrucken()" title="Krisenstab, kritische Prozesse nach RTO, alle Pläne. Als PDF in die Schublade">🖨 Notfallhandbuch</button>

@@ -238,6 +238,7 @@ async function applyDeepLinkOrDefault() {
     if (ansicht === 'wissen') {
       if (typeof canReadTab !== 'function' || canReadTab('wissen')) {
         _wiDeepLinkSetzen(params.get('beitrag') || '');
+        /** @type {any} */ (window)._wiThemaWunsch = String(params.get('thema') || '');
         await switchView('wissen'); return;
       }
     }
@@ -469,6 +470,11 @@ async function _ansichtZielOeffnen(ansicht, params) {
     if (!da || typeof openWirkEditor !== 'function') return;
     if (!_wirk.some(w => String(w.id) === String(eintrag))) { toast('Den Eintrag aus dem Link gibt es nicht mehr.'); return; }
     openWirkEditor(eintrag);
+  } else if (ansicht === 'notfall' && params.get('vorstellen')) {
+    // Aus Wissen: gleich die Vorstellung öffnen, sobald Landkarte und Übungen da sind.
+    const da = await warteBis(() => typeof vsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten
+      && typeof _nfUebungen !== 'undefined' && Array.isArray(_nfUebungen), 15000);
+    if (da) vsOeffnen();
   } else if (ansicht === 'massnahmen' && params.get('massnahme')) {
     if (typeof mnDeepLink === 'function') await mnDeepLink(params.get('massnahme'));
   } else if (ansicht === 'ziele' && params.get('ziel')) {

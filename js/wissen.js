@@ -49,6 +49,14 @@ async function _wiFortschrittMerken(b, modulId) {
 function wiDarfPflegen() { return typeof canWriteTab === 'function' && canWriteTab('wissen'); }
 function _wiMeineAcks() { return (typeof State !== 'undefined' && Array.isArray(State.acks)) ? State.acks : []; }
 function _wiGeltungSichtbar(g) { return (typeof geltungSichtbar === 'function') ? geltungSichtbar(g) : true; }
+/** Hat die angemeldete Person diese Rolle (WI_ROLLEN)? Für Beiträge, die nicht für alle sind. */
+function _wiRolleHat(key) {
+  const f = { gl: 'isCurrentUserGeschaeftsleitung', genehmiger: 'isCurrentUserGenehmiger', konzern: 'hatKonzernsicht',
+    pruefer: 'isCurrentUserPruefer', admin: 'isCurrentUserAdmin' }[key];
+  const fn = f && typeof window !== 'undefined' ? /** @type {any} */ (window)[f] : null;
+  return typeof fn === 'function' ? !!fn() : false;
+}
+const _WI_SICHT = { geltungSichtbar: _wiGeltungSichtbar, rolleHat: _wiRolleHat };
 function _wiWer() { return (typeof State !== 'undefined' && State.user) ? (State.user.name || State.user.upn || '') : ''; }
 function _wiJetzt() { return new Date().toISOString(); }
 function _wiDatum(iso) { return iso ? new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; }
@@ -60,7 +68,7 @@ function _wiStand(b) { return wiStand(b, _wiMeineAcks()); }
 function wiBeitraegeSichtbar() {
   const alle = (_wi && _wi.daten.beitraege) || [];
   if (_wiPflege) return alle.slice();
-  return alle.filter(b => wiSichtbar(b, { geltungSichtbar: _wiGeltungSichtbar }));
+  return alle.filter(b => wiSichtbar(b, _WI_SICHT));
 }
 
 /* ── Laden ── */
@@ -84,6 +92,10 @@ async function initWissen(still) {
   if (typeof spEnsureAckColumns === 'function') spEnsureAckColumns().catch(() => {});
   const wunsch = _wiDeepLink || (typeof window !== 'undefined' && window._wiDeepLinkWunsch) || '';
   if (wunsch) { _wiOffen = wiBeitrag(_wi.daten, wunsch) ? wunsch : ''; _wiDeepLink = ''; if (typeof window !== 'undefined') window._wiDeepLinkWunsch = ''; }
+  // Ein Thema aus einem Link oder einem anderen Reiter (?thema=notfall): als Filter gesetzt.
+  const w = /** @type {any} */ (typeof window !== 'undefined' ? window : {});
+  const thema = w._wiThemaWunsch || '';
+  if (thema) { w._wiThemaWunsch = ''; if (wiThema(_wi.daten, thema)) { _wiFilter.thema = thema; _wiOffen = ''; } }
   renderWissen();
 }
 
@@ -96,7 +108,7 @@ function renderWissen() {
   if (!mount || !_wi) return;
   if (_wiOffen) {
     const b = wiBeitrag(_wi.daten, _wiOffen);
-    if (b && (wiSichtbar(b, { geltungSichtbar: _wiGeltungSichtbar }) || _wiPflege)) {
+    if (b && (wiSichtbar(b, _WI_SICHT) || _wiPflege)) {
       mount.innerHTML = _wiDetailHtml(b);
       // Ein Schaubild steht sofort ohne Zahlen da; mit den Registern wird es nachgezeichnet.
       if (b.art === 'schaubild' && typeof sbZeichnen === 'function') sbZeichnen(b, () => _wiOffen === b.id);
@@ -236,6 +248,8 @@ function _wiStandHtml(b, s) {
 function _wiKarteHtml(b) {
   const art = wiArt(b.art), s = _wiStand(b);
   const geltung = (b.geltung || []).includes('ALLE') ? '' : `<span class="ic-tag" title="Geltungsbereich">${esc(b.geltung.join(', '))}</span>`;
+  const rollen = wiRollenText(b);
+  const fuer = rollen ? `<span class="ic-tag" style="background:#e0e7ff;color:#1e3a8a" title="Nur sichtbar für diese Rollen">🔒 ${esc(rollen)}</span>` : '';
   return `
     <div class="wi-karte${b.aktiv === false ? ' inaktiv' : ''}${s.gesehen || s.bestanden ? ' erledigt' : ''}" onclick="wiOeffnen(${jsArg(b.id)})" role="button" tabindex="0"
       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();wiOeffnen(${jsArg(b.id)})}">
@@ -243,7 +257,7 @@ function _wiKarteHtml(b) {
         <span class="wi-art wi-art-${art.key}">${art.symbol} ${esc(art.label)}</span>
         ${b.dauer ? `<span class="wi-dauer">⏱ ${b.dauer} min</span>` : ''}
         ${b.aktiv === false ? '<span class="ic-tag" style="background:#fef3c7;color:#92400e">inaktiv</span>' : ''}
-        ${geltung}
+        ${geltung}${fuer}
         <span class="toolbar-spacer"></span>
         ${_wiPflege ? `<span class="wi-pflege" onclick="event.stopPropagation()">
           <button class="btn btn-ghost btn-sm" onclick="wiBeitragVerschieben(${jsArg(b.id)},-1)" title="Nach oben">↑</button>
@@ -798,6 +812,12 @@ function _wiBeitragDialogHtml() {
           ${werke.map(w => `<label class="ack-check"><input type="checkbox" ${!alle && b.geltung.includes(w) ? 'checked' : ''} ${alle ? 'disabled' : ''} onchange="wiEditGeltung(${jsArg(w)},this.checked)"> ${esc(w)}</label>`).join('')}
         </div>
         <span class="field-hint">Ist die Trennung nach Gesellschaft eingeschaltet, sehen Beiträge nur die Werke, für die sie gelten. Konzernweites sieht jede:r.</span></div>
+      <div class="form-group full" style="margin-top:8px"><label>Sichtbar für</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 14px">
+          <label class="ack-check" style="font-weight:600"><input type="checkbox" ${b.fuer && b.fuer.length ? '' : 'checked'} onchange="wiEditFuer('',this.checked)"> Alle</label>
+          ${WI_ROLLEN.map(r => `<label class="ack-check"><input type="checkbox" ${(b.fuer || []).includes(r.key) ? 'checked' : ''} onchange="wiEditFuer(${jsArg(r.key)},this.checked)"> ${esc(r.label)}</label>`).join('')}
+        </div>
+        <span class="field-hint">Für Unterlagen der Führung. Wer keine der Rollen hat, sieht den Beitrag nicht, auch das Thema nicht, wenn sonst nichts darin steht. Die Rollen pflegen die Einstellungen. Eine verlinkte Datei schützen ihre Rechte in SharePoint.</span></div>
       <label class="ack-check" style="font-weight:600;margin-top:6px"><input type="checkbox" ${b.aktiv !== false ? 'checked' : ''} onchange="wiEditSet('aktiv',this.checked)"> Sichtbar (inaktive Beiträge sehen nur Pflegende)</label>
       ${fehler.length ? `<div class="col-warning" style="display:block;margin-top:10px"><b>Noch offen:</b><ul style="margin:4px 0 0 18px;padding:0">${fehler.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>` : ''}
       ${!b._neu && (b.erstelltAm || b.geaendertAm) ? `<div class="field-hint" style="margin-top:10px">${b.erstelltAm ? `Angelegt ${_wiDatum(b.erstelltAm)}${b.erstelltVon ? ' von ' + esc(b.erstelltVon) : ''}` : ''}${b.geaendertAm ? ` · zuletzt geändert ${_wiDatum(b.geaendertAm)}${b.geaendertVon ? ' von ' + esc(b.geaendertVon) : ''}` : ''}</div>` : ''}
@@ -863,6 +883,15 @@ function wiEditGeltung(werk, an) {
   if (werk === 'ALLE') g = an ? ['ALLE'] : g;
   else g = an ? g.concat([werk]) : g.filter(x => x !== werk);
   _wiEdit.geltung = g.length ? [...new Set(g)] : ['ALLE'];
+  wiEditNeu();
+}
+/** „Sichtbar für“: '' ist „Alle“ und leert die Rollen. */
+function wiEditFuer(rolle, an) {
+  if (!_wiEdit) return;
+  let f = (_wiEdit.fuer || []).slice();
+  if (!rolle) f = an ? [] : f;
+  else f = an ? f.concat([rolle]) : f.filter(x => x !== rolle);
+  _wiEdit.fuer = [...new Set(f)].filter(k => WI_ROLLEN.some(r => r.key === k));
   wiEditNeu();
 }
 function _wiFragenNeu() { const el = document.getElementById('wi-fragen'); if (el) el.innerHTML = _wiFragenHtml(); }
