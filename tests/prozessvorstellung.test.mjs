@@ -51,14 +51,20 @@ const mitModell = V.pvsFolien(Object.assign({}, daten, { beispiele: [Object.assi
 ok(mitModell.map(x => x.key).join() === 'titel,fragen,stand,standard,ketten,laeuft,beispiel-1,ablauf-1,weiter', 'Mit Modell folgt die Ablauf-Folie');
 ok(/class="vs-bpmn" data-modell="m-1"/.test(html(mitModell, 'ablauf-1')) && /Rechnungseingang &lt;neu&gt;/.test(html(mitModell, 'ablauf-1')), 'Platzhalter für das live gezeichnete Modell');
 const zp = V.pvsZiele({ beispiele: [{ modellId: 'm-1' }, { modellId: '' }] });
-ok(['fragen', 'stand', 'standard', 'ketten', 'laeuft', 'weiter', 'beispiel-1', 'ablauf-1'].every(k => typeof zp[k].oeffnen === 'function' && zp[k].url) && !zp['beispiel-2'] && !zp.titel, 'Sprungziele: Landkarte, Backlog, Verantwortung, Matrix und das Modell');
+ok(['fragen', 'stand', 'standard', 'anteile', 'ketten', 'laeuft', 'weiter', 'beispiel-1', 'ablauf-1'].every(k => typeof zp[k].oeffnen === 'function' && zp[k].url) && !zp['beispiel-2'] && !zp.titel, 'Sprungziele: Landkarte, Backlog, Verantwortung, Matrix und das Modell');
 ok(zp.stand.url === '?ansicht=prozesse&modus=backlog' && zp['ablauf-1'].url === '?modell=m-1', 'Adressen für den neuen Tab');
 const app = lies('js/app.js');
 ok(/\['karte', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'liste'\]\.includes\(pm\)/.test(app) && /ansicht === 'notfall' && \(params\.get\('werk'\) \|\| params\.get\('modus'\) \|\| params\.get\('kachel'\)\)/.test(app) && /function nfDeepLink\(z\)/.test(lies('js/notfall.js')), 'Die App liest modus, werk, asset und kachel aus der Adresse');
 ok(/RMS &amp; &lt;Prozesse&gt;/.test(html(f, 'titel')), 'Text wird maskiert');
 ok(/4\/10/.test(html(f, 'stand')) && /2 davon Mischform/.test(html(f, 'stand')) && /6 von 66 Stellen/.test(html(f, 'stand')), 'Stand mit Eigner, Mischform und Verantwortung');
-ok((html(f, 'ketten').match(/<tr><td/g) || []).length === 8 && /und 2 weitere Ketten/.test(html(f, 'ketten')), 'Höchstens acht Ketten, der Rest als Zahl');
-ok(/Mischform \(a, b\)/.test(html(f, 'ketten')) && /Eingang einheitlich/.test(html(f, 'ketten')), 'Mischform und Beurteilung je Kette');
+ok(/9\/10/.test(html(f, 'ketten')) && /<li>Kette 0<\/li>/.test(html(f, 'ketten')) && !/<li>Kette 1<\/li>/.test(html(f, 'ketten')), 'Ketten: Zahl mit verantwortlicher Person, offen nur die ohne');
+ok(!/Standardisierung|Beurteilung|Mischform/.test(html(f, 'ketten')), 'Keine Standardisierung je Kette, die wird je Prozess geschätzt');
+ok(/Jede Kette hat eine verantwortliche Person/.test(html(V.pvsFolien(Object.assign({}, daten, { ketten: [{ name: 'K', eigner: 'P' }] })), 'ketten')), 'Alle besetzt: ein Satz statt einer Liste');
+const mitAnteil = V.pvsFolien(Object.assign({}, daten, { anteile: [{ name: 'Rechnungseingang <E>', werke: ['Konzern'], anteile: { einheitlich: 55, rahmen: 30, lokal: 15 }, beurteilung: 'Prüfung gleich' }] }));
+ok(mitAnteil.map(x => x.key).join() === 'titel,fragen,stand,standard,anteile,ketten,laeuft,beispiel-1,weiter', 'Eingeschätzte Prozesse: Folie mit Balken nach den Stufen');
+const ba = html(mitAnteil, 'anteile');
+ok(/class="vs-b-einheitlich" style="width:55%"/.test(ba) && /class="vs-b-rahmen" style="width:30%"/.test(ba) && /class="vs-b-lokal" style="width:15%"/.test(ba), 'Je Stufe ein Teil des Balkens mit seinem Anteil');
+ok(/Rechnungseingang &lt;E&gt;/.test(ba) && /Prüfung gleich/.test(ba) && /1 von 10 Prozessen/.test(ba), 'Name maskiert, Beurteilung darunter, Zahl der eingeschätzten');
 ok(/100 Rechnungen im Monat/.test(html(f, 'laeuft')) && /A, B/.test(html(f, 'laeuft')), 'Mengen aus den Angaben und Werke aus dem Backlog');
 const b = html(f, 'beispiel-1');
 ok(/Prozesseigner <span class="vs-offen">/.test(b), 'Fehlender Prozesseigner steht als offen');
@@ -66,8 +72,8 @@ ok(/Welche Systeme\?<\/td><td><span class="vs-offen">/.test(b), 'Keine Systeme: 
 ok(/Prüfung einheitlich/.test(b) && /Phase: Betrieb/.test(b), 'Beurteilung und Phase am Beispiel');
 
 console.log('Lücken');
-const l = V.pvsLuecken({ gesamt: 10, mitEigner: 9, kettenOhneStandard: 2, mischOhneBeurteilung: 1, stellen: 66, besetzt: 6, ueberfaellig: 0, ohneTermin: 1 });
-ok(l[0] === '1 Prozess hat keinen Prozesseigner.' && l.some(x => /2 Ketten/.test(x)) && l.some(x => /1 Mischform hat/.test(x)), 'Einzahl und Mehrzahl stimmen');
+const l = V.pvsLuecken({ gesamt: 10, mitEigner: 9, kettenOhneEigner: 2, mischOhneBeurteilung: 1, stellen: 66, besetzt: 6, ueberfaellig: 0, ohneTermin: 1 });
+ok(l[0] === '1 Prozess hat keinen Prozesseigner.' && l.some(x => /2 Prozessketten haben keine/.test(x)) && l.some(x => /1 Mischform hat/.test(x)), 'Einzahl und Mehrzahl stimmen');
 ok(l.some(x => /60 von 66 Stellen offen/.test(x)) && !l.some(x => /überfällig/.test(x)), 'Nur was zählt, keine Nullen');
 ok(V.pvsLuecken({ gesamt: 0 }).length === 0, 'Ohne Prozesse keine Lücken');
 

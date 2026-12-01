@@ -95,19 +95,38 @@ function pvsFolien(d) {
   folien.push(_pvsFolie('standard',
     `<h2>Standardisierung: meist eine Mischform</h2>
      <div class="vs-karten">${(d.stufen || []).map(s => `<div class="vs-karte"><h3>${_pvsEsc(s.label)}</h3><p>${_pvsEsc(s.text)}</p></div>`).join('')}</div>
-     <p class="vs-satz">Übergreifende Prozesse haben fast immer Teile aus mehreren Stufen. Das wird je Prozess beurteilt: was einheitlich läuft und was das Werk regelt.</p>`,
-    'Im RMS lassen sich dafür mehrere Stufen ankreuzen, dazu eine kurze Beurteilung'));
+     <p class="vs-satz">Übergreifende Prozesse haben fast immer Teile aus allen drei Stufen. Je Prozess wird geschätzt, wie viel Prozent auf jede Stufe fallen, und kurz beurteilt, was einheitlich läuft und was das Werk regelt.</p>`,
+    'Im RMS je Prozess: Stufen ankreuzen, Anteile in Prozent schätzen, kurz beurteilen'));
 
+  // Eingeschätzte Prozesse als Balken, je Stufe ihr Anteil. Ohne Einschätzung keine Folie.
+  const anteile = d.anteile || [];
+  if (anteile.length) {
+    const zeigen = anteile.slice(0, 5);
+    const balken = (a) => PVS_STUFEN.filter(s => a.anteile[s.key]).map(s =>
+      `<span class="vs-b-${s.key}" style="width:${Number(a.anteile[s.key])}%" title="${_pvsEsc(s.label)}">${Number(a.anteile[s.key])} %</span>`).join('');
+    folien.push(_pvsFolie('anteile',
+      `<h2>Standardisierung in Prozent</h2>
+       <div class="vs-inhalt">
+       <p class="vs-legende">${PVS_STUFEN.map(s => `<span class="vs-b-${s.key}">${_pvsEsc(s.label)}</span>`).join('')}</p>
+       ${zeigen.map(a => `<div class="vs-anteil"><p class="vs-frage">${_pvsEsc(a.name)}${(a.werke || []).length ? ` <span class="vs-klein">${_pvsEsc(a.werke.join(', '))}</span>` : ''}</p>
+         <div class="vs-balken">${balken(a)}</div>${a.beurteilung ? `<p class="vs-klein">${_pvsEsc(a.beurteilung)}</p>` : ''}</div>`).join('')}
+       ${anteile.length > zeigen.length ? `<p class="vs-klein">und ${anteile.length - zeigen.length} weitere eingeschätzte Prozesse</p>` : ''}
+       </div>`,
+      `Schätzung je Prozess im RMS. ${d.zahlen && d.zahlen.gesamt ? `${anteile.length} von ${d.zahlen.gesamt} Prozessen sind in Prozent eingeschätzt.` : ''}`));
+  }
+
+  // Verantwortung je Kette: wie viele eine verantwortliche Person haben, und welche noch nicht.
   const ketten = d.ketten || [];
   if (ketten.length) {
-    const zeigen = ketten.slice(0, 8);
+    const ohne = ketten.filter(k => !k.eigner);
     folien.push(_pvsFolie('ketten',
-      `<h2>Standardisierung je Kette</h2>
-       <div class="vs-inhalt"><table class="vs-tabelle vs-eng">
-         <tr><th>Kette</th><th>Prozesseigner der Gruppe</th><th>Standardisierung</th><th>Beurteilung</th></tr>
-         ${zeigen.map(k => `<tr><td class="vs-frage">${_pvsEsc(k.name)}</td><td>${_pvsWert(k.eigner)}</td><td>${_pvsWert(k.standard)}</td><td>${_pvsWert(k.beurteilung)}</td></tr>`).join('')}
-       </table>
-       ${ketten.length > zeigen.length ? `<p class="vs-klein">und ${ketten.length - zeigen.length} weitere Ketten</p>` : ''}</div>`,
+      `<h2>Verantwortung je Prozesskette</h2>
+       <div class="vs-karten">
+         ${karte(`${ketten.length - ohne.length}/${ketten.length}`, 'Ketten mit verantwortlicher Person in der Holding', ohne.length > 0)}
+       </div>
+       ${ohne.length
+         ? `<div class="vs-inhalt"><p class="vs-satz">Noch ohne verantwortliche Person:</p><ul class="vs-spalten">${ohne.map(k => `<li>${_pvsEsc(k.name)}</li>`).join('')}</ul></div>`
+         : '<p class="vs-satz">Jede Kette hat eine verantwortliche Person.</p>'}`,
       'Aus der Konzern-Landkarte'));
   }
 
@@ -166,13 +185,20 @@ function pvsLuecken(z) {
   const n = z.gesamt || 0;
   const satz = (zahl, eins, viele) => `${zahl} ${zahl === 1 ? eins : viele}`;
   if (n && z.mitEigner < n) out.push(`${satz(n - z.mitEigner, 'Prozess hat', 'Prozesse haben')} keinen Prozesseigner.`);
-  if (z.kettenOhneStandard) out.push(`Bei ${satz(z.kettenOhneStandard, 'Kette', 'Ketten')} ist die Standardisierung nicht beurteilt.`);
+  if (z.kettenOhneEigner) out.push(`${satz(z.kettenOhneEigner, 'Prozesskette hat', 'Prozessketten haben')} keine verantwortliche Person in der Holding.`);
   if (z.mischOhneBeurteilung) out.push(`${satz(z.mischOhneBeurteilung, 'Mischform hat', 'Mischformen haben')} noch keine Beurteilung.`);
   if (z.stellen && z.besetzt < z.stellen) out.push(`In der Verantwortung sind ${z.stellen - z.besetzt} von ${z.stellen} Stellen offen.`);
   if (z.ueberfaellig) out.push(`${satz(z.ueberfaellig, 'Überprüfung ist', 'Überprüfungen sind')} überfällig.`);
   if (z.ohneTermin) out.push(`${satz(z.ohneTermin, 'freigegebener Prozess hat', 'freigegebene Prozesse haben')} keinen Überprüfungstermin.`);
   return out;
 }
+
+/** Die drei Stufen für die Balken, in fester Reihenfolge. */
+const PVS_STUFEN = [
+  { key: 'einheitlich', label: 'gruppeneinheitlich' },
+  { key: 'rahmen', label: 'einheitlicher Rahmen' },
+  { key: 'lokal', label: 'werksspezifisch' },
+];
 
 /* ── Daten aus dem RMS einsammeln ──────────────────────────────────────── */
 
@@ -279,11 +305,18 @@ function pvsDaten() {
   const gewaehlt = angaben.beispiele.map(s => alle.find(e => pvsSchluessel(e) === s)).filter(Boolean);
   const beispiele = (gewaehlt.length ? gewaehlt : _pvsBeispielVorschlag(alle)).map(e => _pvsBeispiel(alle, e));
 
+  // In Prozent eingeschätzt: je Name einmal, der eigene Eintrag zählt (nicht der geerbte).
+  const geschaetzt = new Map();
+  alle.filter(e => e.standard && !e.standard.geerbt && pzStandardAnteile(e.standard.key)).forEach(e => {
+    const s = pzSchluessel(e.kachel.name);
+    if (!geschaetzt.has(s)) geschaetzt.set(s, { name: e.kachel.name, werke: _pvsWerkeVon(alle, e), anteile: pzStandardAnteile(e.standard.key), beurteilung: e.standard.beurteilung || '' });
+  });
+
   const zahlen = {
     gesamt: kz.gesamt, ausgerollt: kz.ausgerollt, inArbeit: kz.inArbeit, mitEigner: kz.mitEigner,
     standardEntschieden: kz.standardEntschieden, misch: misch.length,
     mischOhneBeurteilung: misch.filter(e => !e.standard.beurteilung).length,
-    kettenOhneStandard: ketten.filter(k => !k.standard).length,
+    kettenOhneEigner: ketten.filter(k => !k.eigner).length,
     ueberfaellig: kz.ueberfaellig, ohneTermin: kz.ohneTermin,
     stellen: vw ? vw.zellen : 0, besetzt: vw ? vw.besetzt : 0,
   };
@@ -293,6 +326,7 @@ function pvsDaten() {
     zahlen,
     stufen: PZ_STANDARD.map(s => ({ label: s.label, text: s.text })),
     ketten,
+    anteile: [...geschaetzt.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')),
     laeuft: [...betrieb.values()].sort((a, b) => b.werke.length - a.werke.length || a.name.localeCompare(b.name, 'de')),
     laeuftText: pvsZeilen(angaben.laeuft),
     beispiele,
@@ -343,6 +377,7 @@ function pvsZiele(d) {
     fragen: ansicht('karte', 'Landkarte'),
     stand: ansicht('backlog', 'Backlog'),
     standard: ansicht('kette', 'Verantwortung'),
+    anteile: ansicht('backlog', 'Backlog'),
     ketten: ansicht('kette', 'Verantwortung'),
     laeuft: ansicht('backlog', 'Backlog'),
     weiter: ansicht('matrix', 'Matrix'),

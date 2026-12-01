@@ -190,20 +190,49 @@ function pzNaechstePhase(key) {
  * Standardisierungsgrad als Liste der Stufen. Ein Prozess ist oft eine Mischform:
  * Rechnungseingang gruppeneinheitlich, Kontierung im Werk. Gespeichert wird
  * „einheitlich,lokal" in der Reihenfolge von PZ_STANDARD; Unbekanntes fällt weg.
+ * Eine Mischform kann die Stufen in Prozent schätzen: „einheitlich:55,rahmen:30,lokal:15".
+ * Die Anteile gelten nur, wenn jede gewählte Stufe einen hat und sie zusammen 100 ergeben.
  */
-function pzStandardKeys(wert) {
+function _pzStandardRoh(wert) {
   const roh = Array.isArray(wert) ? wert.map(String) : String(wert == null ? '' : wert).split(/[,+;\s]+/);
-  return PZ_STANDARD.map(s => s.key).filter(k => roh.includes(k));
+  const anteil = {};
+  roh.forEach(t => {
+    const m = /^([a-z]+)(?::(\d{1,3}))?$/.exec(String(t).trim());
+    if (m && !(m[1] in anteil)) anteil[m[1]] = m[2] == null ? null : Number(m[2]);
+  });
+  return anteil;
 }
-function pzStandardWert(wert) { return pzStandardKeys(wert).join(','); }
-/** Eine Stufe → ihr Eintrag; mehrere → Mischform mit den Stufen in teile. */
+function pzStandardKeys(wert) {
+  const roh = _pzStandardRoh(wert);
+  return PZ_STANDARD.map(s => s.key).filter(k => k in roh && roh[k] !== 0);
+}
+/** Die Anteile in Prozent je Stufe, oder null (keine Mischform, unvollständig oder nicht 100). */
+function pzStandardAnteile(wert) {
+  const roh = _pzStandardRoh(wert);
+  const keys = pzStandardKeys(wert);
+  if (keys.length < 2 || keys.some(k => roh[k] == null)) return null;
+  const summe = keys.reduce((a, k) => a + roh[k], 0);
+  if (summe !== 100) return null;
+  const out = {};
+  keys.forEach(k => { out[k] = roh[k]; });
+  return out;
+}
+function pzStandardWert(wert) {
+  const keys = pzStandardKeys(wert);
+  const anteile = pzStandardAnteile(wert);
+  return keys.map(k => anteile ? k + ':' + anteile[k] : k).join(',');
+}
+/** Eine Stufe → ihr Eintrag; mehrere → Mischform mit den Stufen in teile (und Anteilen, wenn geschätzt). */
 function pzStandardInfo(key) {
   const keys = pzStandardKeys(key);
   if (!keys.length) return null;
   const teile = keys.map(k => PZ_STANDARD.find(x => x.key === k));
   if (teile.length === 1) return teile[0];
-  return { key: keys.join(','), label: 'Mischform (' + teile.map(t => t.label).join(', ') + ')', kurz: 'Mischform', misch: true, teile,
-    text: 'Mehrere Stufen in einem Prozess. Welcher Teil wie läuft, steht in der Beurteilung.' };
+  const anteile = pzStandardAnteile(key);
+  const teil = (t) => t.label + (anteile ? ' ' + anteile[t.key] + ' %' : '');
+  return { key: pzStandardWert(key), label: 'Mischform (' + teile.map(teil).join(', ') + ')', kurz: 'Mischform', misch: true, teile, anteile,
+    text: anteile ? 'Mehrere Stufen in einem Prozess, als Anteile geschätzt. Welcher Teil wie läuft, steht in der Beurteilung.'
+      : 'Mehrere Stufen in einem Prozess. Welcher Teil wie läuft, steht in der Beurteilung. Die Anteile in Prozent lassen sich schätzen.' };
 }
 function pzPrioInfo(key) { return PZ_PRIO.find(x => x.key === key) || null; }
 function pzReifegradInfo(key) { return PZ_REIFEGRAD.find(x => x.key === String(key == null ? '' : key)) || null; }
@@ -1227,29 +1256,40 @@ function _pzModellEintraegeEinzeln(daten, modelle, heute) {
 
 /* Node-Export nur für Tests. */
 /**
- * Eingabe für den Standardisierungsgrad: ein Kästchen je Stufe (mehrere = Mischform)
- * und die Beurteilung, was einheitlich läuft und was das Werk regelt.
+ * Eingabe für den Standardisierungsgrad: ein Kästchen je Stufe (mehrere = Mischform),
+ * je Stufe ein geschätzter Anteil in Prozent und die Beurteilung, was einheitlich
+ * läuft und was das Werk regelt.
  * opt: { erbe: Info des Geerbten, disabled, onchange, oninput }
  */
 function pzStandardFeldHtml(id, wert, beurteilung, opt) {
   const o = opt || {};
   const e = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const keys = pzStandardKeys(wert);
+  const anteile = pzStandardAnteile(wert) || {};
   const dis = o.disabled ? ' disabled' : '';
   const on = o.onchange ? ` onchange="${o.onchange}"` : '';
+  const ein = o.onchange ? ` oninput="${o.onchange}"` : '';
   const info = pzStandardInfo(wert);
-  const hinweis = info ? info.text : (o.erbe ? 'Leer: es gilt ' + o.erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform.');
+  const hinweis = info ? info.text : (o.erbe ? 'Leer: es gilt ' + o.erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform, die Anteile in Prozent schätzen.');
   return `<div id="${id}" role="group" aria-label="Standardisierungsgrad">${PZ_STANDARD.map(s =>
-    `<label class="ack-check" style="font-weight:500;display:flex;gap:6px;align-items:center" title="${e(s.text)}"><input type="checkbox" value="${s.key}"${keys.includes(s.key) ? ' checked' : ''}${dis}${on}> ${e(s.label)}</label>`).join('')}</div>
+    `<label class="ack-check" style="font-weight:500;display:flex;gap:6px;align-items:center" title="${e(s.text)}"><input type="checkbox" value="${s.key}"${keys.includes(s.key) ? ' checked' : ''}${dis}${on}> ${e(s.label)}<input type="number" class="pz-std-anteil" data-stufe="${s.key}" min="0" max="100" step="5" value="${anteile[s.key] == null ? '' : anteile[s.key]}"${dis}${ein} aria-label="Anteil ${e(s.label)} in Prozent" placeholder="%" style="width:72px;margin-left:auto"> %</label>`).join('')}</div>
     <input type="text" id="${id}-beurteilung" value="${e(beurteilung)}"${dis}${o.oninput ? ` oninput="${o.oninput}"` : ''} maxlength="300"
       placeholder="Beurteilung: was läuft einheitlich, was regelt das Werk?" style="margin-top:4px;width:100%">
     <span class="field-hint" id="${id}-hinweis">${e(hinweis)}</span>`;
 }
-/** Die angekreuzten Stufen der Eingabe als gespeicherter Wert. */
-function pzStandardGewaehlt(id) {
-  if (typeof document === 'undefined') return '';
+/** Die angekreuzten Stufen der Eingabe, mit Anteil, wo einer eingetragen ist (ungeprüft). */
+function _pzStandardEingabe(id) {
+  if (typeof document === 'undefined') return [];
   const kaesten = /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(`#${id} input[type=checkbox]`)]);
-  return pzStandardWert(kaesten.filter(x => x.checked).map(x => x.value));
+  return kaesten.filter(x => x.checked).map(x => {
+    const feld = /** @type {HTMLInputElement|null} */ (document.querySelector(`#${id} input.pz-std-anteil[data-stufe="${x.value}"]`));
+    const v = feld ? String(feld.value || '').trim() : '';
+    return /^\d{1,3}$/.test(v) ? x.value + ':' + Number(v) : x.value;
+  });
+}
+/** Die angekreuzten Stufen der Eingabe als gespeicherter Wert. Anteile zählen nur, wenn sie zusammen 100 ergeben. */
+function pzStandardGewaehlt(id) {
+  return pzStandardWert(_pzStandardEingabe(id));
 }
 /** Die Beurteilung der Eingabe, ohne Trenner des Markers. */
 function pzStandardBeurteilungGewaehlt(id) {
@@ -1259,13 +1299,25 @@ function pzStandardBeurteilungGewaehlt(id) {
 /** Hinweis unter der Eingabe nachziehen, wenn Kästchen wechseln. */
 function pzStandardHinweis(id, erbe) {
   const el = typeof document === 'undefined' ? null : document.getElementById(id + '-hinweis');
-  const info = pzStandardInfo(pzStandardGewaehlt(id));
-  if (el) el.textContent = info ? info.text : (erbe ? 'Leer: es gilt ' + erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform.');
+  if (el) el.textContent = pzStandardHinweisText(_pzStandardEingabe(id), erbe);
+}
+/** Der Hinweis zur Eingabe: was die Wahl bedeutet, und ob die Anteile aufgehen. */
+function pzStandardHinweisText(eingabe, erbe) {
+  const info = pzStandardInfo(eingabe);
+  if (!info) return erbe ? 'Leer: es gilt ' + erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform, die Anteile in Prozent schätzen.';
+  const zahlen = (Array.isArray(eingabe) ? eingabe : []).map(t => /:(\d+)$/.exec(t)).filter(Boolean).map(m => Number(m[1]));
+  if (info.misch && zahlen.length && !info.anteile) {
+    const summe = zahlen.reduce((a, b) => a + b, 0);
+    return zahlen.length < info.teile.length
+      ? 'Für jede angekreuzte Stufe einen Anteil eintragen. Gespeichert werden die Anteile erst, wenn sie zusammen 100 % ergeben.'
+      : `Die Anteile ergeben ${summe} %. Gespeichert werden sie erst, wenn sie zusammen 100 % ergeben.`;
+  }
+  return info.text;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
+    pzStandardAnteile, pzStandardHinweisText, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
     pzVglNotizenNormal, pzVglNotizZeilen, pzVglNotizenAusText,
     pzPhase, pzNaechstePhase, PZ_PHASEN, pzKarten, pzKriterien, pzAbloesung, pzNachfolgerKandidaten, pzKinderAusText, pzHauptprozesse,
     PZ_POC_ERGEBNIS, PZ_POC_BEWERTUNG, PZ_POC_TEXTZEILE, PZ_POC_KRIT_TEXTZEILE, pzPocNormal, pzPocLeer, pzPocStand, pzPocKurz,
