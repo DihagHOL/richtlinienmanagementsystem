@@ -198,8 +198,12 @@ function prozessModusLeiste(aktiv) {
       ${knopf('kette', '🏛 Verantwortung', 'Wer verantwortet den Prozess: Holding, Werk und Rollen im Ablauf')}
       ${knopf('backlog', '📌 Backlog', 'Woran gerade gearbeitet wird: Lebenszyklus, Priorität, Prozesseigner, Überprüfung')}
       ${knopf('liste', '📋 Modelle', 'Alle BPMN-Modelle als Liste')}
+      ${typeof pvsOeffnen === 'function' ? '<span style="flex:1"></span><button class="btn btn-sm btn-outline" onclick="prozVorstellen()" title="Folien aus den Daten des RMS, für das Gespräch mit Geschäftsführung und Führungskreis">🖥 Vorstellen</button>' : ''}
     </div>`;
 }
+
+/** Die Vorstellung der Prozesse (js/prozessvorstellung.js), nur wo sie geladen ist. */
+function prozVorstellen() { if (typeof pvsOeffnen === 'function') pvsOeffnen(); }
 
 function setProzessModus(m) {
   _prozModus = ['liste', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'karte'].includes(m) ? m : 'karte';

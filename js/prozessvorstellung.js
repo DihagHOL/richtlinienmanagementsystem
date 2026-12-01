@@ -1,0 +1,347 @@
+'use strict';
+
+/**
+ * Vorstellung der Prozesse: Folien aus den Daten des RMS (Reiter „Prozesse")
+ * ===========================================================================
+ * Für Gespräche mit Geschäftsführung und Führungskreis, im selben Rahmen wie
+ * die Vorstellung im Notfall-Reiter (folien.js). Gerechnet wird aus Landkarte,
+ * Backlog und Verantwortung, damit die Folien nicht veralten: Stand der
+ * Prozesse, Standardisierung je Kette mit Beurteilung, was in Betrieb ist,
+ * Beispiele mit den fünf Fragen und was noch fehlt.
+ *
+ * Was nicht im RMS steht (Mengen aus den Anwendungen, nächste Schritte, die
+ * Auswahl der Beispiele), steht an der Konzern-Landkarte unter
+ * `prozessVorstellung` und bekommt den Verlauf der Landkarte. Im Code steht
+ * kein Name und kein Firmentext. Was nicht erfasst ist, erscheint als „offen".
+ */
+
+/** Angaben, die nicht aus den Registern kommen. */
+const PVS_FELDER = [
+  { key: 'titel',   label: 'Titel der ersten Folie', typ: 'zeile', platzhalter: 'Prozesse in der Gruppe' },
+  { key: 'laeuft',  label: 'Was schon läuft: Mengen aus den Anwendungen, mit Stand (eine Zeile je Punkt)', typ: 'text' },
+  { key: 'schritte', label: 'Nächste Schritte (eine Zeile je Schritt)', typ: 'text' },
+];
+const PVS_BEISPIELE_MAX = 3;
+
+function _pvsEsc(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+const _pvsOffen = '<span class="vs-offen">offen</span>';
+const _pvsWert = (s) => (String(s || '').trim() ? _pvsEsc(s) : _pvsOffen);
+const _pvsListe = (l) => ((l || []).length ? l.map(_pvsEsc).join(', ') : _pvsOffen);
+
+/** Die gespeicherten Angaben, vollständig. */
+function pvsAngaben(roh) {
+  const r = (roh && typeof roh === 'object') ? roh : {};
+  const o = {};
+  PVS_FELDER.forEach(f => { o[f.key] = String(r[f.key] || '').trim(); });
+  o.beispiele = (Array.isArray(r.beispiele) ? r.beispiele : []).map(String).filter(Boolean).slice(0, PVS_BEISPIELE_MAX);
+  return o;
+}
+
+/** Text mit einer Angabe je Zeile → Zeilen, ohne Aufzählungszeichen und Nummern. */
+function pvsZeilen(text) {
+  return String(text || '').split('\n').map(z => z.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+}
+
+/** Kennung eines Backlog-Eintrags für die Auswahl der Beispiele. */
+function pvsSchluessel(e) {
+  return e.art === 'modell' ? 'm:' + e.kachel.id : `k:${e.werk}:${e.kachel.id}`;
+}
+
+function _pvsFolie(key, inhalt, fuss) {
+  return { key, html: `<section class="vs-folie vs-${key}" data-folie="${key}">${inhalt}${fuss ? `<p class="vs-fuss">${fuss}</p>` : ''}</section>` };
+}
+
+/**
+ * Die Folien. `d` enthält nur Daten, keine Oberfläche:
+ * { titel, datum, zahlen:{gesamt,ausgerollt,inArbeit,mitEigner,standardEntschieden,misch,stellen,besetzt},
+ *   stufen:[{label,text}], ketten:[{name,eigner,standard,beurteilung}], laeuft:[{name,werke:[]}],
+ *   laeuftText:[], beispiele:[{name,werke,phase,eigner,ablauf,regeln,systeme,wirksam,standard,beurteilung}],
+ *   luecken:[], schritte:[] }
+ */
+function pvsFolien(d) {
+  const z = d.zahlen || {};
+  const folien = [];
+  const karte = (zahl, text, warn) => `<div class="vs-karte${warn ? ' vs-warn' : ''}"><p class="vs-zahl">${zahl}</p><p>${text}</p></div>`;
+
+  folien.push(_pvsFolie('titel',
+    `<h1>${_pvsEsc(d.titel || 'Prozesse in der Gruppe')}</h1><div class="vs-linie"></div>
+     <p class="vs-unter">Stand ${_pvsEsc(d.datum)}, aus den Daten des RMS</p>`));
+
+  folien.push(_pvsFolie('fragen',
+    `<h2>Was zu jedem Prozess gehört</h2>
+     <table class="vs-tabelle">
+       <tr><td class="vs-frage">Wer ist verantwortlich?</td><td>Prozesseigner im Konzern, Verantwortliche je Werk</td></tr>
+       <tr><td class="vs-frage">Welcher Ablauf, wo beschrieben?</td><td>Kachel in der Landkarte mit BPMN-Modell</td></tr>
+       <tr><td class="vs-frage">Welche Regeln gelten?</td><td>Verknüpfte, freigegebene Regelwerke</td></tr>
+       <tr><td class="vs-frage">Welche Systeme und Aufzeichnungen?</td><td>Assets mit Eigentümer</td></tr>
+       <tr><td class="vs-frage">Wie wirksam ist der Prozess?</td><td>Kennzahlen, Reifegrad und Überprüfung</td></tr>
+     </table>`,
+    'Diese Fragen stellt jedes Audit. Das RMS beantwortet sie je Prozess an einer Stelle.'));
+
+  folien.push(_pvsFolie('stand',
+    `<h2>Wo wir stehen</h2>
+     <div class="vs-karten">
+       ${karte(z.gesamt || 0, 'Prozesse im RMS')}
+       ${karte(z.ausgerollt || 0, 'davon in Betrieb')}
+       ${karte(`${z.mitEigner || 0}/${z.gesamt || 0}`, 'mit Prozesseigner', (z.mitEigner || 0) < (z.gesamt || 0))}
+       ${karte(`${z.standardEntschieden || 0}/${z.gesamt || 0}`, `Standardisierung beurteilt${z.misch ? `, ${z.misch} davon Mischform` : ''}`, (z.standardEntschieden || 0) < (z.gesamt || 0))}
+     </div>
+     ${z.stellen ? `<p class="vs-satz">In der Verantwortung sind ${z.besetzt || 0} von ${z.stellen} Stellen besetzt.</p>` : ''}`,
+    'Aus Backlog und Verantwortung'));
+
+  folien.push(_pvsFolie('standard',
+    `<h2>Standardisierung: meist eine Mischform</h2>
+     <div class="vs-karten">${(d.stufen || []).map(s => `<div class="vs-karte"><h3>${_pvsEsc(s.label)}</h3><p>${_pvsEsc(s.text)}</p></div>`).join('')}</div>
+     <p class="vs-satz">Übergreifende Prozesse haben fast immer Teile aus mehreren Stufen. Das wird je Prozess beurteilt: was einheitlich läuft und was das Werk regelt.</p>`,
+    'Im RMS lassen sich dafür mehrere Stufen ankreuzen, dazu eine kurze Beurteilung'));
+
+  const ketten = d.ketten || [];
+  if (ketten.length) {
+    const zeigen = ketten.slice(0, 8);
+    folien.push(_pvsFolie('ketten',
+      `<h2>Standardisierung je Kette</h2>
+       <div class="vs-inhalt"><table class="vs-tabelle vs-eng">
+         <tr><th>Kette</th><th>Prozesseigner der Gruppe</th><th>Standardisierung</th><th>Beurteilung</th></tr>
+         ${zeigen.map(k => `<tr><td class="vs-frage">${_pvsEsc(k.name)}</td><td>${_pvsWert(k.eigner)}</td><td>${_pvsWert(k.standard)}</td><td>${_pvsWert(k.beurteilung)}</td></tr>`).join('')}
+       </table>
+       ${ketten.length > zeigen.length ? `<p class="vs-klein">und ${ketten.length - zeigen.length} weitere Ketten</p>` : ''}</div>`,
+      'Aus der Konzern-Landkarte'));
+  }
+
+  const laeuft = d.laeuft || [], text = d.laeuftText || [];
+  folien.push(_pvsFolie('laeuft', (laeuft.length || text.length)
+    ? `<h2>Was schon läuft</h2>
+       <div class="vs-inhalt">
+       ${text.length ? `<ul>${text.slice(0, 6).map(t => `<li>${_pvsEsc(t)}</li>`).join('')}</ul>` : ''}
+       ${laeuft.length ? `<table class="vs-tabelle vs-eng${text.length ? ' vs-unten' : ''}">
+         <tr><th>In Betrieb</th><th>Werke</th></tr>
+         ${laeuft.slice(0, 8).map(l => `<tr><td class="vs-frage">${_pvsEsc(l.name)}</td><td>${_pvsListe(l.werke)}</td></tr>`).join('')}
+       </table>${laeuft.length > 8 ? `<p class="vs-klein">und ${laeuft.length - 8} weitere</p>` : ''}` : ''}
+       </div>`
+    : `<h2>Was schon läuft</h2><p class="vs-satz">Noch kein Prozess steht in Betrieb. ${_pvsOffen}</p>`,
+    text.length ? 'Mengen laut Angaben zur Vorstellung, Prozesse in Betrieb aus dem Backlog' : 'Prozesse in Betrieb aus dem Backlog'));
+
+  (d.beispiele || []).forEach((b, i) => {
+    folien.push(_pvsFolie('beispiel-' + (i + 1),
+      `<h2>Beispiel: ${_pvsEsc(b.name)}</h2>
+       <div class="vs-inhalt"><table class="vs-tabelle vs-eng">
+         <tr><td class="vs-frage">Wer ist verantwortlich?</td><td>${b.eigner ? `Prozesseigner: ${_pvsEsc(b.eigner)}` : `Prozesseigner ${_pvsOffen}`}</td></tr>
+         <tr><td class="vs-frage">Welcher Ablauf?</td><td>${_pvsWert(b.ablauf)}</td></tr>
+         <tr><td class="vs-frage">Welche Regeln gelten?</td><td>${_pvsListe(b.regeln)}</td></tr>
+         <tr><td class="vs-frage">Welche Systeme?</td><td>${_pvsListe(b.systeme)}</td></tr>
+         <tr><td class="vs-frage">Wie wirksam?</td><td>${_pvsListe(b.wirksam)}</td></tr>
+         <tr><td class="vs-frage">Standardisierung</td><td>${_pvsWert(b.standard)}${b.beurteilung ? `<br><span class="vs-klein">${_pvsEsc(b.beurteilung)}</span>` : ''}</td></tr>
+       </table></div>`,
+      `Phase: ${_pvsEsc(b.phase)}${(b.werke || []).length ? ` · ${_pvsEsc(b.werke.join(', '))}` : ''}`));
+  });
+
+  const schritte = d.schritte || [];
+  folien.push(_pvsFolie('weiter',
+    `<h2>Was noch fehlt und wie es weitergeht</h2>
+     <div class="vs-karten">
+       <div class="vs-karte vs-warn"><h3>Fehlt noch</h3>${(d.luecken || []).length
+         ? `<ul>${d.luecken.slice(0, 7).map(l => `<li>${_pvsEsc(l)}</li>`).join('')}</ul>`
+         : '<p>Keine offenen Punkte.</p>'}</div>
+       <div class="vs-karte"><h3>Nächste Schritte</h3>${schritte.length
+         ? `<ul>${schritte.slice(0, 6).map(t => `<li>${_pvsEsc(t)}</li>`).join('')}</ul>`
+         : `<p>${_pvsOffen}</p>`}</div>
+     </div>`));
+
+  return folien;
+}
+
+/** Was offen ist, in ganzen Sätzen. Nur, was sich aus den Daten zählen lässt. */
+function pvsLuecken(z) {
+  const out = [];
+  const n = z.gesamt || 0;
+  const satz = (zahl, eins, viele) => `${zahl} ${zahl === 1 ? eins : viele}`;
+  if (n && z.mitEigner < n) out.push(`${satz(n - z.mitEigner, 'Prozess hat', 'Prozesse haben')} keinen Prozesseigner.`);
+  if (z.kettenOhneStandard) out.push(`Bei ${satz(z.kettenOhneStandard, 'Kette', 'Ketten')} ist die Standardisierung nicht beurteilt.`);
+  if (z.mischOhneBeurteilung) out.push(`${satz(z.mischOhneBeurteilung, 'Mischform hat', 'Mischformen haben')} noch keine Beurteilung.`);
+  if (z.stellen && z.besetzt < z.stellen) out.push(`In der Verantwortung sind ${z.stellen - z.besetzt} von ${z.stellen} Stellen offen.`);
+  if (z.ueberfaellig) out.push(`${satz(z.ueberfaellig, 'Überprüfung ist', 'Überprüfungen sind')} überfällig.`);
+  if (z.ohneTermin) out.push(`${satz(z.ohneTermin, 'freigegebener Prozess hat', 'freigegebene Prozesse haben')} keinen Überprüfungstermin.`);
+  return out;
+}
+
+/* ── Daten aus dem RMS einsammeln ──────────────────────────────────────── */
+
+function _pvsKonzernKarte() { return ((_lkDaten && _lkDaten.karten) || {}).KONZERN || null; }
+
+/** Alle Prozesse wie im Backlog (Karten: Modelle samt Teilen). */
+function _pvsEintraege() {
+  if (typeof pzKarten !== 'function' || typeof pbWerke !== 'function') return [];
+  return pzKarten(pzEintraege(_lkDaten, pbWerke(), undefined, pbModelle()));
+}
+
+const _pvsName = (upn) => (upn ? ((typeof lkPersonName === 'function') ? lkPersonName(upn) : upn) : '');
+const _pvsWerk = (w) => (w ? ((typeof lkWerkLabel === 'function') ? lkWerkLabel(w) : w) : '');
+
+/** Die Werke, in denen ein Prozess gleichen Namens steht. */
+function _pvsWerkeVon(alle, e) {
+  const s = pzSchluessel(e.kachel.name);
+  return [...new Set(alle.filter(x => pzSchluessel(x.kachel.name) === s).map(x => x.werk).filter(Boolean))].map(_pvsWerk);
+}
+
+/** Ein Beispiel: die fünf Fragen aus den Daten beantwortet. */
+function _pvsBeispiel(alle, e) {
+  const kachel = e.art === 'modell' ? ((e.modell.kacheln || [])[0] || {}).kachel : e.kachel;
+  const werk = e.art === 'modell' ? (((e.modell.kacheln || [])[0] || {}).werk || e.werk) : e.werk;
+  const policies = (typeof State !== 'undefined' && Array.isArray(State.policies)) ? State.policies : [];
+  const titel = (id) => (policies.find(p => String(p.id) === String(id)) || {}).title;
+  let regeln = [];
+  if (e.art === 'modell' && typeof procModellVon === 'function') {
+    const eintrag = procEintragVon(procModellVon(e.kachel.id));
+    regeln = ((eintrag && eintrag.p) || []).map(titel);
+  }
+  if (kachel && typeof lkRegelwerkeVon === 'function') regeln = regeln.concat(lkRegelwerkeVon(kachel).map(p => p.title));
+  let systeme = [];
+  if (kachel && typeof nfBcmVon === 'function') {
+    systeme = nfBcmVon(kachel).assets.map(a => {
+      const x = (typeof _nfAssetVon === 'function') ? _nfAssetVon(a.id) : null;
+      return (x && (x.titel || x.title)) || a.title || '';
+    });
+  }
+  const modelle = e.art === 'modell'
+    ? [e.kachel.name].concat((e.teile || []).map(t => t.kachel.name))
+    : ((kachel && typeof lkProzesseVon === 'function') ? lkProzesseVon(kachel, werk).map(p => p.title) : []);
+  const kz = (e.kennzahlen && e.kennzahlen.liste) || [];
+  const rg = e.reifegrad && e.reifegrad.key ? pzReifegradInfo(e.reifegrad.key) : null;
+  const wirksam = kz.slice(0, 3).map(k => k.name + (k.ziel ? ` (Ziel ${k.ziel}${k.einheit ? ' ' + k.einheit : ''})` : ''))
+    .concat(rg ? ['Reifegrad ' + rg.label] : [])
+    .concat(e.pruefung && e.pruefung.datum ? ['Überprüfung bis ' + e.pruefung.datum.split('-').reverse().join('.')] : []);
+  const si = pzStandardInfo(e.standard.key);
+  const einmal = (l) => [...new Set(l.filter(Boolean))];
+  return {
+    name: e.kachel.name,
+    werke: _pvsWerkeVon(alle, e),
+    phase: pzStatusInfo(e.status).label,
+    eigner: _pvsName(e.eigner.upn),
+    ablauf: modelle.length ? `BPMN im RMS: ${einmal(modelle).slice(0, 5).join(', ')}` : '',
+    regeln: einmal(regeln).slice(0, 5),
+    systeme: einmal(systeme).slice(0, 6),
+    wirksam,
+    standard: si ? si.label : '',
+    beurteilung: e.standard.beurteilung || '',
+  };
+}
+
+/** Vorschlag, wenn nichts gewählt ist: in Betrieb und mit Modell zuerst, dann mit Modell. */
+function _pvsBeispielVorschlag(alle) {
+  const rang = (e) => (e.art === 'modell' ? 0 : 2) + (e.status === 'ausgerollt' ? 0 : 1);
+  return alle.filter(e => e.art === 'modell' && !(e.haupt || []).length)
+    .sort((a, b) => rang(a) - rang(b) || String(a.kachel.name).localeCompare(String(b.kachel.name), 'de')).slice(0, 2);
+}
+
+function pvsDaten() {
+  const kk = _pvsKonzernKarte();
+  const angaben = pvsAngaben(kk && kk.prozessVorstellung);
+  const alle = _pvsEintraege();
+  const kz = pzKennzahlen(alle);
+  const misch = alle.filter(e => { const i = pzStandardInfo(e.standard.key); return i && i.misch; });
+
+  // Ketten (Ebene 1) der Konzern-Landkarte mit ihrer Standardisierung.
+  const ketten = ((kk && kk.kacheln) || []).filter(k => k && k.art === 'kette' && !k.abgeloest).map(k => {
+      const si = pzStandardInfo(k.standardisierung);
+      return { name: ((typeof lkNrText === 'function' && lkNrText(k)) ? lkNrText(k) + ' ' : '') + k.name,
+        eigner: _pvsName(String(k.prozesseigner || k.verantwortlich || '').trim()),
+        standard: si ? si.label : '', beurteilung: String(k.standardBeurteilung || '').trim() };
+    });
+
+  // In Betrieb: je Name einmal, mit den Werken.
+  const betrieb = new Map();
+  alle.filter(e => e.status === 'ausgerollt').forEach(e => {
+    const s = pzSchluessel(e.kachel.name);
+    if (!betrieb.has(s)) betrieb.set(s, { name: e.kachel.name, werke: [] });
+    const w = _pvsWerk(e.werk);
+    if (w && !betrieb.get(s).werke.includes(w)) betrieb.get(s).werke.push(w);
+  });
+
+  let vw = null;
+  if (typeof vwKennzahlen === 'function') {
+    try { vw = vwKennzahlen(_lkDaten, { acks: _vwAcks(), members: _vwMitglieder(), jahr: _vwJahr() }); } catch (e) { vw = null; }
+  }
+
+  const gewaehlt = angaben.beispiele.map(s => alle.find(e => pvsSchluessel(e) === s)).filter(Boolean);
+  const beispiele = (gewaehlt.length ? gewaehlt : _pvsBeispielVorschlag(alle)).map(e => _pvsBeispiel(alle, e));
+
+  const zahlen = {
+    gesamt: kz.gesamt, ausgerollt: kz.ausgerollt, inArbeit: kz.inArbeit, mitEigner: kz.mitEigner,
+    standardEntschieden: kz.standardEntschieden, misch: misch.length,
+    mischOhneBeurteilung: misch.filter(e => !e.standard.beurteilung).length,
+    kettenOhneStandard: ketten.filter(k => !k.standard).length,
+    ueberfaellig: kz.ueberfaellig, ohneTermin: kz.ohneTermin,
+    stellen: vw ? vw.zellen : 0, besetzt: vw ? vw.besetzt : 0,
+  };
+  return {
+    titel: angaben.titel,
+    datum: new Date().toLocaleDateString('de-DE'),
+    zahlen,
+    stufen: PZ_STANDARD.map(s => ({ label: s.label, text: s.text })),
+    ketten,
+    laeuft: [...betrieb.values()].sort((a, b) => b.werke.length - a.werke.length || a.name.localeCompare(b.name, 'de')),
+    laeuftText: pvsZeilen(angaben.laeuft),
+    beispiele,
+    luecken: pvsLuecken(zahlen),
+    schritte: pvsZeilen(angaben.schritte),
+  };
+}
+
+/* ── Die Vorstellung am Bildschirm ─────────────────────────────────────── */
+
+async function pvsOeffnen() {
+  if (typeof _lkDaten === 'undefined' || !_lkDaten) { if (typeof lkDatenLaden === 'function') await lkDatenLaden(); }
+  if (!_lkDaten) return;
+  // Die Modelle braucht der Backlog; ohne sie fehlen die Prozesse, die nur als BPMN da sind.
+  try { if (typeof _processes !== 'undefined' && !_processes && typeof spListProcesses === 'function') _processes = await spListProcesses(); } catch (e) { /* ohne Modelle weiter */ }
+  const offen = document.querySelector('.vs-root[aria-label="Vorstellung Prozesse"]');
+  const nr = offen ? folienNr() : 0;
+  folienOeffnen(pvsFolien(pvsDaten()).map(f => f.html).join(''), {
+    label: 'Vorstellung Prozesse', nr,
+    knoepfe: (typeof lkDarfSchreiben === 'function' && lkDarfSchreiben()) ? '<button class="btn btn-sm btn-outline" onclick="pvsAngabenBearbeiten()">Angaben ergänzen</button>' : '',
+  });
+}
+
+/** Der Dialog für alles, was nicht in den Registern steht. */
+function pvsAngabenBearbeiten() {
+  if (typeof lkDarfSchreiben !== 'function' || !lkDarfSchreiben()) return;
+  const kk = _pvsKonzernKarte();
+  const a = pvsAngaben(kk && kk.prozessVorstellung);
+  const feld = (f) => `<label class="field-label" style="display:block;margin-top:10px">${_pvsEsc(f.label)}</label>${
+    f.typ === 'text'
+      ? `<textarea id="pvs-f-${f.key}" rows="4" style="width:100%">${_pvsEsc(a[f.key])}</textarea>`
+      : `<input id="pvs-f-${f.key}" style="width:100%" value="${_pvsEsc(a[f.key])}" placeholder="${_pvsEsc(f.platzhalter || '')}">`}`;
+  const alle = _pvsEintraege().filter(e => !(e.haupt || []).length)
+    .sort((x, y) => String(x.kachel.name).localeCompare(String(y.kachel.name), 'de'));
+  const option = (e) => { const s = pvsSchluessel(e); return `<option value="${_pvsEsc(s)}"${a.beispiele.includes(s) ? ' selected' : ''}>${_pvsEsc(e.kachel.name)} (${_pvsEsc(e.art === 'modell' ? 'Modell' : _pvsWerk(e.werk))})</option>`; };
+  openModal(`
+    <div class="modal-header"><h3>Angaben für die Vorstellung der Prozesse</h3><button class="modal-close" onclick="closeModal()">×</button></div>
+    <div class="modal-body">
+      <p class="field-hint">Gespeichert wird an der Konzern-Landkarte auf SharePoint. Leere Felder erscheinen auf den Folien als „offen".</p>
+      ${PVS_FELDER.map(feld).join('')}
+      <label class="field-label" style="display:block;margin-top:10px">Beispiele (bis zu ${PVS_BEISPIELE_MAX}, mit Strg mehrere wählen; ohne Wahl schlägt das RMS Modelle in Betrieb vor)</label>
+      <select id="pvs-f-beispiele" multiple size="8" style="width:100%">${alle.map(option).join('')}</select>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal()">Abbrechen</button><button class="btn btn-primary" onclick="pvsAngabenSpeichern()">Speichern</button></div>`, true);
+}
+
+async function pvsAngabenSpeichern() {
+  if (typeof lkDarfSchreiben !== 'function' || !lkDarfSchreiben()) return;
+  const kk = _pvsKonzernKarte();
+  if (!kk) { toast('Es gibt keine Konzern-Landkarte.', 'error'); return; }
+  const wert = (k) => { const el = /** @type {HTMLInputElement|null} */ (document.getElementById('pvs-f-' + k)); return el ? el.value : ''; };
+  const neu = {};
+  PVS_FELDER.forEach(f => { neu[f.key] = wert(f.key).trim(); });
+  const wahl = /** @type {HTMLSelectElement|null} */ (document.getElementById('pvs-f-beispiele'));
+  neu.beispiele = wahl ? [...wahl.selectedOptions].map(o => o.value).slice(0, PVS_BEISPIELE_MAX) : [];
+  kk.prozessVorstellung = neu;
+  closeModal();
+  if (await lkSpeichern('Angaben zur Vorstellung gespeichert ✓', 'Prozesse: Angaben zur Vorstellung geändert')) pvsOeffnen();
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { PVS_FELDER, pvsAngaben, pvsZeilen, pvsSchluessel, pvsFolien, pvsLuecken };
+}

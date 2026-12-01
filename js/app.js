@@ -254,7 +254,9 @@ async function applyDeepLinkOrDefault() {
     // ?ansicht=prozesse&karte=gesamt&thema=risiken oder &prozess=Process_RMS_vorfall
     if (ansicht === 'prozesse' && typeof canReadTab === 'function' && canReadTab('prozesse')) {
       if (params.get('karte') === 'gesamt') { await gesamtkarteOeffnen(params.get('thema') || '', params.get('prozess') || ''); return; }
-      await switchView('prozesse'); return;
+      await switchView('prozesse');
+      if (params.get('vorstellen')) await _ansichtZielOeffnen(ansicht, params);
+      return;
     }
     // Bare Ansichts-Deeplink (z. B. Fälligkeits-/Risiko-Digest), nur bei Leserecht.
     if (['faelligkeit', 'abdeckung', 'risiken', 'cockpit', 'ausnahmen', 'ziele', 'massnahmen', 'kennzahlen', 'wirksamkeit', 'notfall', 'vorfaelle', 'assets'].includes(ansicht)
@@ -475,6 +477,10 @@ async function _ansichtZielOeffnen(ansicht, params) {
     const da = await warteBis(() => typeof vsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten
       && typeof _nfUebungen !== 'undefined' && Array.isArray(_nfUebungen), 15000);
     if (da) vsOeffnen();
+  } else if (ansicht === 'prozesse' && params.get('vorstellen')) {
+    // Aus Wissen: gleich die Vorstellung der Prozesse öffnen, sobald die Landkarte da ist.
+    const da = await warteBis(() => typeof pvsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);
+    if (da) pvsOeffnen();
   } else if (ansicht === 'massnahmen' && params.get('massnahme')) {
     if (typeof mnDeepLink === 'function') await mnDeepLink(params.get('massnahme'));
   } else if (ansicht === 'ziele' && params.get('ziel')) {

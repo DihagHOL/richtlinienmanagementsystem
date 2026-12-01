@@ -60,7 +60,7 @@ ok(/folienOeffnen\(wiFolienHtml\(b\), \{ label: 'Präsentation', nr \}\)/.test(w
 ok(/if \(typeof sbEinbetten === 'function'\) sbEinbetten\(mount\);/.test(wi), 'Auch Artikel und Module zeigen eingebettete Schaubilder');
 ok(/placeholder="falls die Schulung auf einer Vorlage beruht"/.test(wi) && /Quelle: \$\{esc\(b\.quelle\)\}/.test(wi), 'Eine Schulung hat eine Quelle, die Übersicht zeigt sie');
 const mod = lies('js/module.js');
-ok(/'folien', 'vorstellung', 'mindmapbaum'/.test(mod) && /notfall:\s+MODUL_ADMIN\.concat\(\['folien', /.test(mod) && /wissen:\s+\['wissenmodell', 'schaubild', 'folien', 'wissen'\]/.test(mod), 'Der Rahmen lädt vor der Vorstellung und mit der Bibliothek');
+ok(/'folien', 'vorstellung', 'prozessvorstellung', 'mindmapbaum'/.test(mod) && /notfall:\s+MODUL_ADMIN\.concat\(\['folien', /.test(mod) && /wissen:\s+\['wissenmodell', 'schaubild', 'folien', 'wissen'\]/.test(mod), 'Der Rahmen lädt vor der Vorstellung und mit der Bibliothek');
 const css = lies('css/style.css');
 ok(/\.vs-inhalt \.wi-box\b/.test(css) && /\.vs-inhalt \.sb-svg \{ max-height: 560px; \}/.test(css) && /\.vs-titel \.vs-fuss\b/.test(css), 'Modultext und Schaubild haben Folienschrift und -größe');
 ok(/<b>▶ Präsentieren:<\/b>/.test(lies('js/dokumentation.js')) && /\[\[schaubild:bereiche\]\]/.test(lies('js/dokumentation.js')), 'Die Dokumentation erklärt Präsentieren und eingebettete Schaubilder');

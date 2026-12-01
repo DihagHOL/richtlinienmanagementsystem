@@ -1,0 +1,73 @@
+/**
+ * Vorstellung der Prozesse: Folien aus den Daten des RMS (js/prozessvorstellung.js)
+ *
+ * Die Folien sind für Geschäftsführung und Führungskreis. Sie behaupten nichts,
+ * was nicht in den Daten steht: Fehlt eine Angabe, steht „offen" da. Namen und
+ * Mengen kommen aus SharePoint, nie aus dem Code (das Repo ist öffentlich).
+ */
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
+const lies = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').split('\r\n').join('\n');
+
+const V = require(ROOT + '/js/prozessvorstellung.js');
+const html = (liste, k) => (liste.find(f => f.key === k) || { html: '' }).html;
+
+console.log('Angaben');
+const leer = V.pvsAngaben(null);
+ok(V.PVS_FELDER.every(f => leer[f.key] === '') && leer.beispiele.length === 0, 'Ohne Angaben ist alles leer');
+ok(V.pvsAngaben({ beispiele: ['a', 'b', 'c', 'd'] }).beispiele.length === 3, 'Höchstens drei Beispiele');
+ok(V.pvsZeilen('- Eins\n2) Zwei\n\n• Drei').join('|') === 'Eins|Zwei|Drei', 'Zeilen ohne Aufzählungszeichen und Nummern');
+ok(V.pvsSchluessel({ art: 'modell', kachel: { id: '42' } }) === 'm:42' && V.pvsSchluessel({ art: 'kachel', werk: 'SHB', kachel: { id: 'k1' } }) === 'k:SHB:k1', 'Kennung für Modell und Kachel');
+
+console.log('Ohne Daten nichts erfinden');
+const nichts = V.pvsFolien({ datum: '01.12.2026', zahlen: {}, stufen: [], ketten: [], laeuft: [], laeuftText: [], beispiele: [], luecken: [], schritte: [] });
+ok(nichts.map(f => f.key).join() === 'titel,fragen,stand,standard,laeuft,weiter', 'Ohne Ketten und Beispiele sechs Folien');
+ok(/Prozesse in der Gruppe/.test(html(nichts, 'titel')), 'Titel ohne Angabe: allgemein');
+ok(/vs-offen/.test(html(nichts, 'laeuft')) && /Noch kein Prozess steht in Betrieb/.test(html(nichts, 'laeuft')), 'Nichts in Betrieb wird als offen gesagt');
+ok(/Keine offenen Punkte/.test(html(nichts, 'weiter')) && /vs-offen/.test(html(nichts, 'weiter')), 'Ohne Schritte steht offen');
+ok(!/In der Verantwortung/.test(html(nichts, 'stand')), 'Ohne Verantwortung keine Zeile dazu');
+
+console.log('Mit Daten');
+const daten = {
+  titel: 'RMS & <Prozesse>', datum: '01.12.2026',
+  zahlen: { gesamt: 10, ausgerollt: 3, mitEigner: 4, standardEntschieden: 5, misch: 2, stellen: 66, besetzt: 6 },
+  stufen: [{ label: 'gruppeneinheitlich', text: 'gleich' }, { label: 'werksspezifisch', text: 'eigen' }],
+  ketten: Array.from({ length: 10 }, (_, i) => ({ name: 'Kette ' + i, eigner: i ? 'Person' : '', standard: i === 1 ? 'Mischform (a, b)' : '', beurteilung: i === 1 ? 'Eingang einheitlich' : '' })),
+  laeuft: [{ name: 'Rechnungseingang', werke: ['A', 'B'] }],
+  laeuftText: ['100 Rechnungen im Monat, Stand 30.11.'],
+  beispiele: [{ name: 'Rechnungseingang', werke: ['A'], phase: 'Betrieb', eigner: '', ablauf: 'BPMN im RMS: Rechnungseingang', regeln: ['GoBD'], systeme: [], wirksam: ['Reifegrad 3'], standard: 'Mischform (a, b)', beurteilung: 'Prüfung einheitlich' }],
+  luecken: ['6 Prozesse haben keinen Prozesseigner.'], schritte: ['Eigner benennen'],
+};
+const f = V.pvsFolien(daten);
+ok(f.map(x => x.key).join() === 'titel,fragen,stand,standard,ketten,laeuft,beispiel-1,weiter', 'Ketten und Beispiel kommen dazu');
+ok(/RMS &amp; &lt;Prozesse&gt;/.test(html(f, 'titel')), 'Text wird maskiert');
+ok(/4\/10/.test(html(f, 'stand')) && /2 davon Mischform/.test(html(f, 'stand')) && /6 von 66 Stellen/.test(html(f, 'stand')), 'Stand mit Eigner, Mischform und Verantwortung');
+ok((html(f, 'ketten').match(/<tr><td/g) || []).length === 8 && /und 2 weitere Ketten/.test(html(f, 'ketten')), 'Höchstens acht Ketten, der Rest als Zahl');
+ok(/Mischform \(a, b\)/.test(html(f, 'ketten')) && /Eingang einheitlich/.test(html(f, 'ketten')), 'Mischform und Beurteilung je Kette');
+ok(/100 Rechnungen im Monat/.test(html(f, 'laeuft')) && /A, B/.test(html(f, 'laeuft')), 'Mengen aus den Angaben und Werke aus dem Backlog');
+const b = html(f, 'beispiel-1');
+ok(/Prozesseigner <span class="vs-offen">/.test(b), 'Fehlender Prozesseigner steht als offen');
+ok(/Welche Systeme\?<\/td><td><span class="vs-offen">/.test(b), 'Keine Systeme: offen');
+ok(/Prüfung einheitlich/.test(b) && /Phase: Betrieb/.test(b), 'Beurteilung und Phase am Beispiel');
+
+console.log('Lücken');
+const l = V.pvsLuecken({ gesamt: 10, mitEigner: 9, kettenOhneStandard: 2, mischOhneBeurteilung: 1, stellen: 66, besetzt: 6, ueberfaellig: 0, ohneTermin: 1 });
+ok(l[0] === '1 Prozess hat keinen Prozesseigner.' && l.some(x => /2 Ketten/.test(x)) && l.some(x => /1 Mischform hat/.test(x)), 'Einzahl und Mehrzahl stimmen');
+ok(l.some(x => /60 von 66 Stellen offen/.test(x)) && !l.some(x => /überfällig/.test(x)), 'Nur was zählt, keine Nullen');
+ok(V.pvsLuecken({ gesamt: 0 }).length === 0, 'Ohne Prozesse keine Lücken');
+
+console.log('Eingebunden');
+const quelle = lies('js/prozessvorstellung.js');
+ok(!/@dihag|DIHAG|Gießerei/i.test(quelle), 'Kein Firmenname und keine Adresse im Code');
+ok(/'prozessvorstellung'/.test(lies('js/module.js')), 'Im Modul-Lader für Prozesse');
+ok(/onclick="prozVorstellen\(\)"/.test(lies('js/prozesse.js')) && /ansicht === 'prozesse' && params\.get\('vorstellen'\)/.test(lies('js/app.js')), 'Knopf in der Leiste und Link ?vorstellen');
+
+console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
+if (fail) process.exit(1);
