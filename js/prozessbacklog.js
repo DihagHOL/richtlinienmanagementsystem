@@ -28,7 +28,7 @@
 
 let _pbWerk = '';          // '' = alle Karten
 let _pbPrio = '';          // '' = alle · 'ohne' = nicht priorisiert · sonst PZ_PRIO-Schlüssel
-let _pbStandard = '';      // '' = alle · 'offen' = nicht entschieden · sonst PZ_STANDARD-Schlüssel
+let _pbStandard = '';      // '' = alle · 'offen' = nicht entschieden · 'misch' = Mischform · sonst PZ_STANDARD-Schlüssel (auch in einer Mischform)
 let _pbSuche = '';
 let _pbIstAlle = false;    // „Identifiziert" auch ohne Priorität zeigen
 let _pbArt = '';           // '' = alle · 'modell' · 'frei' (Modell ohne Landkarte) · 'kachel' (Kachel ohne Modell)
@@ -90,7 +90,8 @@ function pbEintraege() {
     if (_pbArt === 'frei' && !(e.art === 'modell' && !e.modell.kacheln.length)) return false;
     if (_pbArt === 'kachel' && e.art !== 'kachel') return false;
     if (_pbPrio === 'ohne' ? e.prio : (_pbPrio && e.prio !== _pbPrio)) return false;
-    if (_pbStandard === 'offen' ? e.standard.key : (_pbStandard && e.standard.key !== _pbStandard)) return false;
+    const stufen = pzStandardKeys(e.standard.key);
+    if (_pbStandard === 'offen' ? stufen.length : _pbStandard === 'misch' ? stufen.length < 2 : (_pbStandard && !stufen.includes(_pbStandard))) return false;
     // Gefunden wird ein Prozess auch über seine Teilprozesse und IST-Modelle.
     if (q && !pzSchluessel([e].concat(e.teile || [], e.istModelle || []).map(name).join(' ')).includes(q)) return false;
     return true;
@@ -145,6 +146,7 @@ function renderProzessBacklog() {
       <select onchange="pbSetStandard(this.value)" style="max-width:210px" aria-label="Standardisierungsgrad filtern">
         <option value=""${sel('', _pbStandard)}>Jeder Standardisierungsgrad</option>
         ${PZ_STANDARD.map(s => `<option value="${s.key}"${sel(s.key, _pbStandard)}>${esc(s.label)}</option>`).join('')}
+        <option value="misch"${sel('misch', _pbStandard)}>Mischform</option>
         <option value="offen"${sel('offen', _pbStandard)}>noch nicht entschieden</option>
       </select>
       <div class="search-box" style="max-width:220px">
@@ -861,7 +863,7 @@ function pbNeuDialog() {
         <div class="form-group"><label>Priorität</label>
           <select id="pb-neu-prio"><option value="">nicht priorisiert</option>${PZ_PRIO.map(p => `<option value="${p.key}">${esc(p.label)}</option>`).join('')}</select></div>
         <div class="form-group"><label>Standardisierungsgrad</label>
-          <select id="pb-neu-std"><option value="">noch nicht entschieden</option>${PZ_STANDARD.map(s => `<option value="${s.key}">${esc(s.label)}</option>`).join('')}</select></div>
+          ${pzStandardFeldHtml('pb-neu-std', '', '', { onchange: "pzStandardHinweis('pb-neu-std')" })}</div>
         <div class="form-group full">
           <label class="ack-check" style="font-weight:500"><input type="checkbox" id="pb-neu-karte" onchange="pbNeuBaender()">
             <span>Auch auf der Landkarte der Ablage eintragen</span></label>
@@ -913,7 +915,7 @@ async function pbNeuAnlegen(modellieren) {
       toast(`„${name}" gibt es auf dieser Landkarte schon. Das Modell dort mit „+ Vorhandenes verknüpfen" anhängen.`, 'error'); return;
     }
     const pm = pzPmNormal({ status: wert('pb-neu-status'), prozesseigner: wert('pb-neu-eigner'),
-      standardisierung: wert('pb-neu-std'), prioritaet: wert('pb-neu-prio') });
+      standardisierung: pzStandardGewaehlt('pb-neu-std'), standardBeurteilung: pzStandardBeurteilungGewaehlt('pb-neu-std'), prioritaet: wert('pb-neu-prio') });
     if (['freigegeben', 'ausgerollt'].includes(pm.status)) pm.naechsteUeberpruefung = pzTerminVorschlag();
     const xml = procXmlDokuNeu(procLeeresBpmn(), { ids: [], docs: [], pm });
     const item = await spSaveProcess(name, xml, werk);

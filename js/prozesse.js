@@ -3097,10 +3097,9 @@ function _renderProcPm(canWrite) {
     <label class="field-hint" style="display:block;margin:6px 0 2px">🧪 POC</label>
     <div class="field-hint" title="${esc(pm.poc.kriterien.map(k => pzPocBewertungInfo(k.bewertung).zeichen + ' ' + k.text).join('\n'))}">${esc(pzPocKurz(pm.poc))}. Bearbeiten im Backlog unter ✎ Angaben.</div>` : ''}
     <label class="field-hint" style="display:block;margin:6px 0 2px">Standardisierungsgrad</label>
-    <select id="proc-pm-std" ${dis}>
-      <option value=""${sel('', pm.standardisierung)}>${erbeStd ? 'wie Kachel: ' + esc(erbeStd.label) : 'noch nicht entschieden'}</option>
-      ${PZ_STANDARD.map(s => `<option value="${s.key}"${sel(s.key, pm.standardisierung)}>${esc(s.label)}</option>`).join('')}
-    </select>
+    ${pzStandardFeldHtml('proc-pm-std', pm.standardisierung, pm.standardBeurteilung, {
+      disabled: !canWrite, erbe: erbeStd ? { label: 'wie Kachel: ' + erbeStd.label } : null,
+      onchange: `pzStandardHinweis('proc-pm-std', ${esc(JSON.stringify(erbeStd ? { label: 'wie Kachel: ' + erbeStd.label } : null))})` })}
     <label class="field-hint" style="display:block;margin:6px 0 2px">Priorität</label>
     <select id="proc-pm-prio" ${dis}>
       <option value=""${sel('', pm.prioritaet)}>${erbePrio ? 'wie Kachel: ' + esc(erbePrio) : 'nicht priorisiert'}</option>
@@ -3172,7 +3171,8 @@ function _procPmAusFormular() {
   const status = wert('proc-pm-status');
   if (status === null) return _procPm;
   _procPm = (typeof pzPmNormal === 'function') ? pzPmNormal({
-    status, prozesseigner: wert('proc-pm-eigner'), standardisierung: wert('proc-pm-std'),
+    status, prozesseigner: wert('proc-pm-eigner'), standardisierung: pzStandardGewaehlt('proc-pm-std'),
+    standardBeurteilung: pzStandardBeurteilungGewaehlt('proc-pm-std'),
     prioritaet: wert('proc-pm-prio'), naechsteUeberpruefung: wert('proc-pm-termin'),
     reifegrad: wert('proc-pm-rg') || '', kennzahlen: (_procPm && _procPm.kennzahlen) || [],
     freigeber: wert('proc-pm-freigeber') || '',

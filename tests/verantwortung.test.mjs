@@ -177,6 +177,8 @@ const ctx = {
   lkDarfSchreiben: () => darf, meineWerke: () => meine, lkPersonName: (u) => u,
   lkProzesseVon: () => [], lkNrText: (k) => 'P-' + String(k.nr).padStart(3, '0'),
   pzStandardInfo: (k) => ({ rahmen: { label: 'einheitlicher Rahmen' } }[k] || null), pzKpiNormal: () => [],
+  pzStandardGewaehlt: (id) => (felder[id] || {}).value || '',
+  pzStandardBeurteilungGewaehlt: (id) => (felder[id + '-beurteilung'] || {}).value || '',
   openModal: () => {}, closeModal: () => {},
   lkSpeichern: async (msg, was) => { gespeichert.push(was); return true; },
 };
@@ -223,11 +225,13 @@ ok(shb.verantwortlich === 'werk@dihag.com' && shb.vertretung === 'werk2@dihag.co
 
 felder['vw-ziel'] = { value: 'Durchlaufzeit halbieren' };
 felder['vw-eigner'] = { value: 'neuer.eigner@dihag.com' };
-felder['vw-standard'] = { value: 'einheitlich' };
+felder['vw-standard'] = { value: 'einheitlich,lokal' };
+felder['vw-standard-beurteilung'] = { value: 'Eingang einheitlich, Kontierung im Werk' };
 await vm.runInContext(`vwHoldingSpeichern('sap-s2p-rechnung')`, ctx);
 const kk = ctx._lkDaten.karten.KONZERN.kacheln[0];
-ok(kk.kette.ziel === 'Durchlaufzeit halbieren' && kk.prozesseigner === 'neuer.eigner@dihag.com' && kk.standardisierung === 'einheitlich',
+ok(kk.kette.ziel === 'Durchlaufzeit halbieren' && kk.prozesseigner === 'neuer.eigner@dihag.com' && kk.standardisierung === 'einheitlich,lokal',
   'Holding gespeichert');
+ok(kk.standardBeurteilung === 'Eingang einheitlich, Kontierung im Werk', 'Mischform mit Beurteilung gespeichert');
 ok(/Prozesseigner: eigner@dihag\.com → neuer\.eigner@dihag\.com/.test(gespeichert.at(-1)), 'Wechsel des Eigners steht im Verlauf');
 
 /* ── 6b) Aus der Rolle in die Bahn ── */

@@ -3152,7 +3152,7 @@ function _lkPzBlock(k) {
       <div style="font-weight:700;font-size:.86rem;margin-bottom:4px">Prozessmanagement</div>
       ${zeile('Phase', `<span class="lk-pz" style="--pz-c:${st.farbe}">${esc(st.label)}</span> <span class="field-hint">${esc(st.text)}</span>`)}
       ${zeile('Prozesseigner', eig.upn ? `<a href="mailto:${esc(eig.upn)}">${esc(lkPersonName(eig.upn))}</a>${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>')}
-      ${zeile('Standardisierung', si ? `${esc(si.label)}${std.geerbt ? geerbt : ''}` : '<span class="field-hint">noch nicht entschieden</span>')}
+      ${zeile('Standardisierung', si ? `${esc(si.label)}${std.geerbt ? geerbt : ''}${std.beurteilung ? `<div class="field-hint">${esc(std.beurteilung)}</div>` : ''}` : '<span class="field-hint">noch nicht entschieden</span>')}
       ${zeile('Priorität', prio ? `<span style="color:${prio.farbe};font-weight:600">${esc(prio.label)}</span>` : '<span class="field-hint">nicht priorisiert</span>')}
       ${zeile('Nächste Überprüfung', pruef)}
       ${typeof pzReifegrad === 'function' ? _lkPzReifeZeilen(k, zeile) : ''}
@@ -3197,11 +3197,10 @@ function _lkPzEditorHtml(k) {
         </div>
         <div class="form-group">
           <label>Standardisierungsgrad</label>
-          <select onchange="_lkEditing.standardisierung=this.value;_lkPzHinweis()">
-            <option value=""${sel('', k.standardisierung || '')}>${erbStd ? 'wie Konzern-Landkarte: ' + esc(erbStd.label) : 'noch nicht entschieden'}</option>
-            ${PZ_STANDARD.map(s => `<option value="${s.key}"${sel(s.key, k.standardisierung)}>${esc(s.label)}</option>`).join('')}
-          </select>
-          <span class="field-hint" id="lk-pz-std-hinweis">${esc((pzStandardInfo(k.standardisierung) || erbStd || { text: 'Entscheidet das Prozess-Board je Konzernprozess.' }).text)}</span>
+          ${pzStandardFeldHtml('lk-pz-std', k.standardisierung, k.standardBeurteilung, {
+            erbe: erbStd ? { label: 'wie Konzern-Landkarte: ' + erbStd.label } : null,
+            onchange: '_lkEditing.standardisierung=pzStandardGewaehlt(\'lk-pz-std\');_lkPzHinweis()',
+            oninput: '_lkEditing.standardBeurteilung=this.value' })}
         </div>
         <div class="form-group">
           <label>Phase</label>
@@ -3253,10 +3252,9 @@ function _lkPzRgHinweis() {
 function _lkPzHinweis() {
   const k = _lkEditing;
   if (!k || !_lkPzBereit()) return;
-  const el = document.getElementById('lk-pz-std-hinweis');
   const erbe = (_lkWerk === 'KONZERN') ? null : pzKonzernKachel(_lkDaten, _lkWerk, k);
-  const info = pzStandardInfo(k.standardisierung) || (erbe ? pzStandardInfo(erbe.standardisierung) : null);
-  if (el) el.textContent = info ? info.text : 'Entscheidet das Prozess-Board je Konzernprozess.';
+  const erbInfo = erbe ? pzStandardInfo(erbe.standardisierung) : null;
+  pzStandardHinweis('lk-pz-std', erbInfo ? { label: 'wie Konzern-Landkarte: ' + erbInfo.label } : null);
 }
 
 /** Status im Editor: Wer freigibt, bekommt gleich einen Überprüfungstermin vorgeschlagen. */
@@ -3285,13 +3283,15 @@ function _lkPzUebernehmen(ziel, k) {
   const teile = [];
   if (!_lkPzBereit()) return teile;
   const text = (v) => String(v || '').trim();
-  const alt = { status: pzStatus(ziel), eigner: text(ziel.prozesseigner), std: text(ziel.standardisierung),
+  const alt = { status: pzStatus(ziel), eigner: text(ziel.prozesseigner), std: text(ziel.standardisierung), beurteilung: text(ziel.standardBeurteilung),
     prio: text(ziel.prioritaet), termin: text(ziel.naechsteUeberpruefung).slice(0, 10) };
-  const neu = { status: pzStatus(k), eigner: text(k.prozesseigner), std: pzStandardInfo(k.standardisierung) ? k.standardisierung : '',
+  const neu = { status: pzStatus(k), eigner: text(k.prozesseigner), std: pzStandardWert(k.standardisierung),
+    beurteilung: text(k.standardBeurteilung).replace(/[|\[\]\r\n]/g, ' ').slice(0, 300),
     prio: pzPrioInfo(k.prioritaet) ? k.prioritaet : '', termin: text(k.naechsteUeberpruefung).slice(0, 10) };
   ziel.status = neu.status;
   ziel.prozesseigner = neu.eigner;
   ziel.standardisierung = neu.std;
+  if (neu.beurteilung) ziel.standardBeurteilung = neu.beurteilung; else delete ziel.standardBeurteilung;
   ziel.prioritaet = neu.prio;
   ziel.naechsteUeberpruefung = /^\d{4}-\d{2}-\d{2}$/.test(neu.termin) ? neu.termin : '';
   const rgAlt = pzReifegrad(ziel).key, rgNeu = pzReifegrad(k).key;
@@ -3304,6 +3304,7 @@ function _lkPzUebernehmen(ziel, k) {
   if (alt.status !== neu.status) teile.push(`Phase: ${pzStatusInfo(alt.status).label} → ${pzStatusInfo(neu.status).label}`);
   if (alt.eigner !== neu.eigner) teile.push(`Prozesseigner: ${alt.eigner || '(niemand)'} → ${neu.eigner || '(niemand)'}`);
   if (alt.std !== neu.std) teile.push(`Standardisierung: ${(pzStandardInfo(alt.std) || { label: 'offen' }).label} → ${(pzStandardInfo(neu.std) || { label: 'offen' }).label}`);
+  if (alt.beurteilung !== neu.beurteilung) teile.push(`Beurteilung der Standardisierung: ${neu.beurteilung || '(leer)'}`);
   if (alt.prio !== neu.prio) teile.push(`Priorität: ${alt.prio || 'keine'} → ${neu.prio || 'keine'}`);
   if (alt.termin !== ziel.naechsteUeberpruefung) teile.push(`Überprüfung: ${ziel.naechsteUeberpruefung || 'kein Termin'}`);
   return teile;

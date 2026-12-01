@@ -17,7 +17,9 @@
  *
  *   status                 Phase im Lebenszyklus: identifiziert · aufnahme · analyse · soll · poc · freigegeben · ausgerollt
  *   prozesseigner          verantwortet den Prozess konzernweit (E-Mail)
- *   standardisierung       gruppeneinheitlich · einheitlicher Rahmen · werksspezifisch
+ *   standardisierung       gruppeneinheitlich · einheitlicher Rahmen · werksspezifisch,
+ *                          mehrere zugleich = Mischform (gespeichert „einheitlich,lokal")
+ *   standardBeurteilung    was davon einheitlich läuft und was das Werk regelt
  *   prioritaet             hoch · mittel · niedrig
  *   naechsteUeberpruefung  JJJJ-MM-TT
  *   reifegrad              '0' … '5', Fähigkeitsstufe nach ISO/IEC 33020
@@ -184,7 +186,25 @@ function pzNaechstePhase(key) {
   const i = PZ_PHASEN.findIndex(x => x.key === pzStatusInfo(key).key);
   return i >= 0 && i < PZ_PHASEN.length - 1 ? PZ_PHASEN[i + 1].key : '';
 }
-function pzStandardInfo(key) { return PZ_STANDARD.find(x => x.key === key) || null; }
+/**
+ * Standardisierungsgrad als Liste der Stufen. Ein Prozess ist oft eine Mischform:
+ * Rechnungseingang gruppeneinheitlich, Kontierung im Werk. Gespeichert wird
+ * „einheitlich,lokal" in der Reihenfolge von PZ_STANDARD; Unbekanntes fällt weg.
+ */
+function pzStandardKeys(wert) {
+  const roh = Array.isArray(wert) ? wert.map(String) : String(wert == null ? '' : wert).split(/[,+;\s]+/);
+  return PZ_STANDARD.map(s => s.key).filter(k => roh.includes(k));
+}
+function pzStandardWert(wert) { return pzStandardKeys(wert).join(','); }
+/** Eine Stufe → ihr Eintrag; mehrere → Mischform mit den Stufen in teile. */
+function pzStandardInfo(key) {
+  const keys = pzStandardKeys(key);
+  if (!keys.length) return null;
+  const teile = keys.map(k => PZ_STANDARD.find(x => x.key === k));
+  if (teile.length === 1) return teile[0];
+  return { key: keys.join(','), label: 'Mischform (' + teile.map(t => t.label).join(', ') + ')', kurz: 'Mischform', misch: true, teile,
+    text: 'Mehrere Stufen in einem Prozess. Welcher Teil wie läuft, steht in der Beurteilung.' };
+}
 function pzPrioInfo(key) { return PZ_PRIO.find(x => x.key === key) || null; }
 function pzReifegradInfo(key) { return PZ_REIFEGRAD.find(x => x.key === String(key == null ? '' : key)) || null; }
 function pzRichtungInfo(key) { return PZ_RICHTUNG.find(x => x.key === key) || PZ_RICHTUNG[0]; }
@@ -230,12 +250,13 @@ function pzEigner(daten, werk, k) {
   return { upn: von, geerbt: !!von };
 }
 
-/** Standardisierungsgrad: eigener Eintrag, sonst der der Konzernkachel. → { key, geerbt } */
+/** Standardisierungsgrad: eigener Eintrag, sonst der der Konzernkachel. → { key, geerbt, beurteilung } */
 function pzStandard(daten, werk, k) {
-  if (k && pzStandardInfo(k.standardisierung)) return { key: k.standardisierung, geerbt: false };
+  const beurteilung = (x) => String((x && x.standardBeurteilung) || '').trim();
+  if (k && pzStandardWert(k.standardisierung)) return { key: pzStandardWert(k.standardisierung), geerbt: false, beurteilung: beurteilung(k) };
   const kk = pzKonzernKachel(daten, werk, k);
-  if (kk && pzStandardInfo(kk.standardisierung)) return { key: kk.standardisierung, geerbt: true };
-  return { key: '', geerbt: false };
+  if (kk && pzStandardWert(kk.standardisierung)) return { key: pzStandardWert(kk.standardisierung), geerbt: true, beurteilung: beurteilung(kk) };
+  return { key: '', geerbt: false, beurteilung: '' };
 }
 
 /** Reifegrad der Kachel. Nur der eigene Eintrag – siehe PZ_REIFEGRAD. → { key, geerbt } */
@@ -656,7 +677,7 @@ function pzFaellige(daten, werke, heute, modelle) {
 
 const PZ_PM_MARKER = /\[\[rms:pm=([^\]]*)\]\]/;
 const PZ_KPI_MARKER = /\[\[rms:kpi=([^\]]*)\]\]/g;
-const PZ_PM_FELDER = ['status', 'prozesseigner', 'standardisierung', 'prioritaet', 'naechsteUeberpruefung', 'reifegrad', 'freigeber', 'nachfolger', 'analyseAm', 'abgeloestAm'];
+const PZ_PM_FELDER = ['status', 'prozesseigner', 'standardisierung', 'prioritaet', 'naechsteUeberpruefung', 'reifegrad', 'freigeber', 'nachfolger', 'analyseAm', 'abgeloestAm', 'standardBeurteilung'];
 const PZ_KPI_FELDER = ['name', 'einheit', 'richtung', 'ziel', 'ist', 'stand'];
 const PZ_PM_TEXTZEILE = 'Prozessmanagement: ';
 const PZ_KPI_TEXTZEILE = 'Kennzahlen: ';
@@ -705,7 +726,7 @@ function pzPmNormal(pm) {
     // Das alte „ist" eines Modells ist die IST-Aufnahme.
     status: p.status === 'ist' ? 'aufnahme' : (PZ_STATUS.some(s => s.key === p.status) ? p.status : ''),
     prozesseigner: _pzFeld(p.prozesseigner),
-    standardisierung: pzStandardInfo(p.standardisierung) ? p.standardisierung : '',
+    standardisierung: pzStandardWert(p.standardisierung),
     prioritaet: pzPrioInfo(p.prioritaet) ? p.prioritaet : '',
     naechsteUeberpruefung: pzTageBis(datum) === null ? '' : datum,
     reifegrad: pzReifegradInfo(p.reifegrad) ? String(p.reifegrad) : '',
@@ -713,6 +734,7 @@ function pzPmNormal(pm) {
     nachfolger: _pzFeld(p.nachfolger),
     analyseAm: tag(p.analyseAm),
     abgeloestAm: tag(p.abgeloestAm),
+    standardBeurteilung: _pzFeld(p.standardBeurteilung),
     kennzahlen: pzKpiNormal(p.kennzahlen),
     poc: pzPocNormal(p.poc),
     vergleich: pzVglNormal(p.vergleich),
@@ -946,7 +968,7 @@ function pzPmKlartext(pm) {
   const teile = [];
   if (n.status) teile.push('Phase ' + pzStatusInfo(n.status).label);
   if (n.prozesseigner) teile.push('Prozesseigner ' + n.prozesseigner);
-  if (n.standardisierung) teile.push(pzStandardInfo(n.standardisierung).label);
+  if (n.standardisierung) teile.push(pzStandardInfo(n.standardisierung).label + (n.standardBeurteilung ? ' (' + n.standardBeurteilung + ')' : ''));
   if (n.prioritaet) teile.push('Priorität ' + pzPrioInfo(n.prioritaet).label);
   if (n.naechsteUeberpruefung) teile.push('Überprüfung bis ' + n.naechsteUeberpruefung);
   if (n.reifegrad) teile.push('Reifegrad ' + pzReifegradInfo(n.reifegrad).label);
@@ -1168,11 +1190,12 @@ function _pzModellEintraegeEinzeln(daten, modelle, heute) {
       }
       eigner = { upn: von, geerbt: !!von };
     }
-    let standard = { key: pm.standardisierung, geerbt: false };
+    let standard = { key: pm.standardisierung, geerbt: false, beurteilung: pm.standardBeurteilung || '' };
     if (!standard.key) {
-      const von = host ? pzStandard(daten, host.werk, host.kachel).key
-        : ((pzKonzernKachel(daten, werk === 'KONZERN' ? '' : werk, alsKachel) || {}).standardisierung || '');
-      standard = { key: pzStandardInfo(von) ? von : '', geerbt: !!pzStandardInfo(von) };
+      const kk = host ? null : pzKonzernKachel(daten, werk === 'KONZERN' ? '' : werk, alsKachel);
+      const von = host ? pzStandard(daten, host.werk, host.kachel)
+        : { key: pzStandardWert(kk && kk.standardisierung), beurteilung: String((kk && kk.standardBeurteilung) || '').trim() };
+      standard = { key: von.key, geerbt: !!von.key, beurteilung: von.key ? von.beurteilung : '' };
     }
     const prio = pm.prioritaet || (host && pzPrioInfo(host.kachel.prioritaet) ? host.kachel.prioritaet : '');
     const termin = pm.naechsteUeberpruefung || (host ? String(host.kachel.naechsteUeberpruefung || '') : '');
@@ -1203,6 +1226,43 @@ function _pzModellEintraegeEinzeln(daten, modelle, heute) {
 }
 
 /* Node-Export nur für Tests. */
+/**
+ * Eingabe für den Standardisierungsgrad: ein Kästchen je Stufe (mehrere = Mischform)
+ * und die Beurteilung, was einheitlich läuft und was das Werk regelt.
+ * opt: { erbe: Info des Geerbten, disabled, onchange, oninput }
+ */
+function pzStandardFeldHtml(id, wert, beurteilung, opt) {
+  const o = opt || {};
+  const e = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const keys = pzStandardKeys(wert);
+  const dis = o.disabled ? ' disabled' : '';
+  const on = o.onchange ? ` onchange="${o.onchange}"` : '';
+  const info = pzStandardInfo(wert);
+  const hinweis = info ? info.text : (o.erbe ? 'Leer: es gilt ' + o.erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform.');
+  return `<div id="${id}" role="group" aria-label="Standardisierungsgrad">${PZ_STANDARD.map(s =>
+    `<label class="ack-check" style="font-weight:500;display:flex;gap:6px;align-items:center" title="${e(s.text)}"><input type="checkbox" value="${s.key}"${keys.includes(s.key) ? ' checked' : ''}${dis}${on}> ${e(s.label)}</label>`).join('')}</div>
+    <input type="text" id="${id}-beurteilung" value="${e(beurteilung)}"${dis}${o.oninput ? ` oninput="${o.oninput}"` : ''} maxlength="300"
+      placeholder="Beurteilung: was läuft einheitlich, was regelt das Werk?" style="margin-top:4px;width:100%">
+    <span class="field-hint" id="${id}-hinweis">${e(hinweis)}</span>`;
+}
+/** Die angekreuzten Stufen der Eingabe als gespeicherter Wert. */
+function pzStandardGewaehlt(id) {
+  if (typeof document === 'undefined') return '';
+  const kaesten = /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(`#${id} input[type=checkbox]`)]);
+  return pzStandardWert(kaesten.filter(x => x.checked).map(x => x.value));
+}
+/** Die Beurteilung der Eingabe, ohne Trenner des Markers. */
+function pzStandardBeurteilungGewaehlt(id) {
+  const el = typeof document === 'undefined' ? null : /** @type {HTMLInputElement|null} */ (document.getElementById(id + '-beurteilung'));
+  return el ? String(el.value || '').replace(/[|\[\]\r\n]/g, ' ').trim() : '';
+}
+/** Hinweis unter der Eingabe nachziehen, wenn Kästchen wechseln. */
+function pzStandardHinweis(id, erbe) {
+  const el = typeof document === 'undefined' ? null : document.getElementById(id + '-hinweis');
+  const info = pzStandardInfo(pzStandardGewaehlt(id));
+  if (el) el.textContent = info ? info.text : (erbe ? 'Leer: es gilt ' + erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform.');
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
@@ -1212,7 +1272,7 @@ if (typeof module !== 'undefined' && module.exports) {
     pzPocLuecken, pzPocZeilen, pzPocAusText, pzPocWerkeText, pzPocErgebnisInfo, pzPocBewertungInfo,
     PZ_STANDARD, PZ_PRIO, PZ_UEBERPRUEFUNG_MONATE, PZ_BALD_TAGE, PZ_REVIEW_PFLICHT,
     PZ_REIFEGRAD, PZ_REIFEGRAD_ZIEL, PZ_RICHTUNG,
-    pzStatus, pzStatusInfo, pzStandardInfo, pzPrioInfo, pzSchluessel, pzIstAblauf, pzNrText,
+    pzStatus, pzStatusInfo, pzStandardInfo, pzStandardKeys, pzStandardWert, pzStandardFeldHtml, pzPrioInfo, pzSchluessel, pzIstAblauf, pzNrText,
     pzReifegradInfo, pzRichtungInfo, pzReifegrad,
     pzZahl, pzKpiNormal, pzKpiBewertung, pzKpiStand, pzKpiText, pzKennzahlenVon,
     pzKonzernKachel, pzEigner, pzStandard, pzTageBis, pzUeberpruefung, pzTerminVorschlag,

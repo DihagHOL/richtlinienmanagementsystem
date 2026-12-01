@@ -245,14 +245,15 @@ function _vwWerkKachel(daten, werk, name) {
   return s ? (liste.find(x => vwSchluessel(x.name) === s) || null) : null;
 }
 
-/** Ebene Holding. → { eigner, ziel, standard, status: ok | teil | leer } */
+/** Ebene Holding. → { eigner, ziel, standard, beurteilung, status: ok | teil | leer } */
 function vwHolding(k) {
   const kt = (k && k.kette) || {};
   const eigner = _vwText(k && k.prozesseigner) || _vwText(k && k.verantwortlich);
   const ziel = _vwText(kt.ziel);
   const standard = _vwText(k && k.standardisierung);
+  const beurteilung = _vwText(k && k.standardBeurteilung);
   const status = eigner && ziel ? 'ok' : (eigner || ziel ? 'teil' : 'leer');
-  return { eigner, ziel, standard, status };
+  return { eigner, ziel, standard, beurteilung, status };
 }
 
 /**

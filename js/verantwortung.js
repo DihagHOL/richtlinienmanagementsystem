@@ -251,7 +251,7 @@ function _vwKetteHtml(d, k, darf) {
         <div class="vw-felder">
           ${feld('Ziel aus der Strategie', h.ziel ? esc(h.ziel) : '', 'nicht festgelegt')}
           ${feld('Prozesseigner', h.eigner ? esc(_vwName(h.eigner)) + _vwHaken(k.id, 'KONZERN', VW_EIGNER_ROLLE, h.eigner) : '', 'nicht benannt')}
-          ${feld('Standardisierung', std ? esc(std.label) : '', 'nicht entschieden')}
+          ${feld('Standardisierung', std ? esc(std.label) + (h.beurteilung ? `<small class="field-hint" style="display:block">${esc(h.beurteilung)}</small>` : '') : '', 'nicht entschieden')}
           ${feld('Kennzahlen', kpis ? String(kpis) : '', 'keine')}
         </div>
       </div>
@@ -476,8 +476,6 @@ function vwHoldingDialog(id) {
   const k = _vwKachel(id);
   if (!k) return;
   const kt = vwKetteVon(k, true);
-  const stdOpt = (typeof PZ_STANDARD !== 'undefined' ? PZ_STANDARD : []).map(s =>
-    `<option value="${esc(s.key)}"${k.standardisierung === s.key ? ' selected' : ''}>${esc(s.label)}</option>`).join('');
   openModal(`
     <div class="modal-header"><h3>Holding · ${esc(k.name)}</h3>
       <button class="modal-close" onclick="closeModal()">×</button></div>
@@ -490,7 +488,7 @@ function vwHoldingDialog(id) {
         <div class="form-group"><label>Prozesseigner (Holding)</label>${_vwPersonFeld('vw-eigner', k.prozesseigner || k.verantwortlich)}
           <span class="field-hint">Verantwortet den Prozess in der ganzen Gruppe.</span></div>
         <div class="form-group"><label>Standardisierungsgrad</label>
-          <select id="vw-standard"><option value="">noch nicht entschieden</option>${stdOpt}</select></div>
+          ${typeof pzStandardFeldHtml === 'function' ? pzStandardFeldHtml('vw-standard', k.standardisierung, k.standardBeurteilung, { onchange: "pzStandardHinweis('vw-standard')" }) : ''}</div>
       </div>
       <p class="field-hint">Kennzahlen mit Zielwert pflegen Sie an der Kachel der Konzern-Landkarte.</p>
     </div>
@@ -507,12 +505,16 @@ async function vwHoldingSpeichern(id) {
   const alt = vwHolding(k);
   kt.ziel = _vwWert('vw-ziel');
   k.prozesseigner = _vwWert('vw-eigner');
-  k.standardisierung = _vwWert('vw-standard');
+  if (typeof pzStandardGewaehlt === 'function') {
+    k.standardisierung = pzStandardGewaehlt('vw-standard');
+    const beurteilung = pzStandardBeurteilungGewaehlt('vw-standard');
+    if (beurteilung) k.standardBeurteilung = beurteilung; else delete k.standardBeurteilung;
+  }
   const neu = vwHolding(k);
   const teile = [];
   if (alt.ziel !== neu.ziel) teile.push('Ziel');
   if (alt.eigner !== neu.eigner) teile.push(`Prozesseigner: ${alt.eigner || '(niemand)'} → ${neu.eigner || '(niemand)'}`);
-  if (alt.standard !== neu.standard) teile.push('Standardisierung');
+  if (alt.standard !== neu.standard || alt.beurteilung !== neu.beurteilung) teile.push('Standardisierung');
   closeModal();
   await lkSpeichern('Gespeichert ✓', `Holding ${k.name}: ${teile.join(', ') || 'unverändert'}`);
 }
@@ -675,7 +677,7 @@ function vwDrucken() {
     return `<h2>${esc((typeof lkNrText === 'function' ? lkNrText(k) + ' ' : '') + k.name)}</h2>
       <table class="holding"><tr><td><b>Ziel</b></td><td>${h.ziel ? esc(h.ziel) : '<span class="rot">nicht festgelegt</span>'}</td></tr>
         <tr><td><b>Prozesseigner</b></td><td>${h.eigner ? esc(_vwName(h.eigner)) : '<span class="rot">nicht benannt</span>'}</td></tr>
-        <tr><td><b>Standardisierung</b></td><td>${std ? esc(std.label) : 'nicht entschieden'}</td></tr></table>
+        <tr><td><b>Standardisierung</b></td><td>${std ? esc(std.label) + (h.beurteilung ? '. ' + esc(h.beurteilung) : '') : 'nicht entschieden'}</td></tr></table>
       ${mx.werke.length ? `<table><thead>${kopf}</thead><tbody>${zeilen}</tbody></table>` : '<p class="muted">Noch keine Werke.</p>'}`;
   }).join('');
   const html = `<!doctype html><html lang="de"><head><meta charset="utf-8">
