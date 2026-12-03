@@ -814,7 +814,7 @@ async function spReplaceDocContent(driveId, itemId, bytes, contentType) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType || 'application/octet-stream' },
     body: bytes,
   });
-  if (!resp.ok) throw new Error(`Upload ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+  if (!resp.ok) throw new Error(spUploadFehler(resp.status, await resp.text(), ''));
   return resp.json();
 }
 
@@ -831,7 +831,7 @@ async function spUploadToFolder(driveId, folderItemId, filename, bytes, contentT
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType || 'application/octet-stream' },
     body: bytes,
   });
-  if (!resp.ok) throw new Error(`Upload ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+  if (!resp.ok) throw new Error(spUploadFehler(resp.status, await resp.text(), safe));
   return resp.json();
 }
 
@@ -1487,7 +1487,7 @@ async function spIsmsUploadVersion(driveItemId, bytes, contentType, comment) {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType || 'application/octet-stream' },
       body: bytes,
     });
-    if (!resp.ok) throw new Error(`Upload ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+    if (!resp.ok) throw new Error(spUploadFehler(resp.status, await resp.text(), ''));
     const out = await resp.json();
     if (checkedOut) { await _post(`${item}/checkin`, token, { comment: comment, checkInAs: 'published' }); checkedOut = false; }
     return out;
@@ -2285,6 +2285,7 @@ async function spSaveProcess(name, xml, werk) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => res.status);
+    if (res.status === 403) throw new Error(spUploadFehler(403, t, fname));
     throw new Error(`Speichern fehlgeschlagen (${res.status}): ${String(t).slice(0, 200)}`);
   }
   _procXml.clear();   // der Stand ändert sich ohnehin, aber sicher ist sicher
@@ -4299,8 +4300,41 @@ async function _uploadFile(token, path, bytes, contentType) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType },
     body: bytes,
   });
-  if (!resp.ok) throw new Error(`Upload ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+  if (!resp.ok) throw new Error(spUploadFehler(resp.status, await resp.text(), path));
   return resp.json();
+}
+
+/*
+ * Das Schreibrecht auf einen Reiter vergibt das RMS. Ob jemand die Datei dahinter
+ * ändern darf, entscheidet SharePoint selbst. Fehlt dort das Recht, kam bisher nur
+ * „Upload 403: accessDenied“ an, und niemand wusste, welche Datei gemeint war
+ * (Governance-Struktur, 03.12.2026). Darum nennt die Meldung jetzt die Datei.
+ */
+
+/** Welche Dateien ein Reiter beim Speichern im Konfig-Ordner der App-Site schreibt. */
+const SP_REITER_DATEIEN = {
+  govstruktur: [GOV_STRUKTUR_DATEI],
+  prozesse:    [LANDKARTE_DATEI, PROZESSINDEX_DATEI],   // der Index wird beim Speichern eines Modells mitgeschrieben
+  notfall:     [LANDKARTE_DATEI],                        // Krisenstab und Notfallkarte stehen in der Landkarte
+  handbuch:    [SP.handbuchDatei],
+  wissen:      [SP.wissenDatei],
+  vorfaelle:   [SP.vorfaelleDatei],
+  abdeckung:   ['soa-config.json', 'reifegrad-config.json'],
+};
+
+/** Die Dateien eines Reiters (leer, wenn er nichts im Konfig-Ordner schreibt). */
+function spReiterDateien(view) { return (SP_REITER_DATEIEN[view] || []).slice(); }
+
+/** Fehlertext eines gescheiterten Uploads; bei 403 mit Dateiname und dem fehlenden Recht. */
+function spUploadFehler(status, text, pfad) {
+  if (status === 403) {
+    let datei = String(pfad || '').split('/').pop() || '';
+    try { datei = decodeURIComponent(datei); } catch (e) { /* bleibt, wie er ist */ }
+    const wo = datei ? `„${datei}“` : 'diese Datei';
+    return `Keine Schreibrechte in SharePoint auf ${wo}. Das Schreibrecht im RMS reicht dafür nicht. `
+      + 'In SharePoint fehlt das Recht „Bearbeiten“ auf die Datei, die RMS-Administration kann es vergeben. (403)';
+  }
+  return `Upload ${status}: ${String(text || '').slice(0, 200)}`;
 }
 
 /*

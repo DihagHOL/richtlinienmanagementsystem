@@ -392,6 +392,7 @@ function _reiterBereichHtml() {
       Eintrag reicht). <b>Admins</b> haben immer Zugriff, <b>Schreiben</b> schließt <b>Lesen</b> ein
       (nur Lesen = Reiter sichtbar, aber nicht bearbeitbar); bei „Wissen" bedeutet „S" pflegen.
       „Einstellungen" bleibt bewusst Admins vorbehalten.
+      ${_rrSharePointHinweis()}
     </div>
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><h2>Wer darf welchen Reiter?</h2></div>
@@ -522,6 +523,37 @@ function _rrEintraege() {
       : rang[a.art] - rang[b.art]);
 }
 
+/* Schreiben auf manchen Reitern speichert in Dateien im Konfig-Ordner der App-Site.
+   Dort prüft SharePoint selbst: Ohne „Bearbeiten“ auf die Datei scheitert das
+   Speichern mit 403, auch wenn das RMS „S“ zeigt. Das RMS vergibt dieses Recht nicht. */
+
+/** Die Dateien, die ein Reiter beim Speichern schreibt (leer = keine im Konfig-Ordner). */
+function _rrDateien(view) {
+  return (typeof spReiterDateien === 'function') ? spReiterDateien(view) : [];
+}
+
+/** Satz für den Hinweiskasten: welche Reiter zusätzlich SharePoint-Rechte brauchen. */
+function _rrSharePointHinweis() {
+  const reiter = (typeof GOVERNABLE_TABS !== 'undefined' ? GOVERNABLE_TABS : [])
+    .filter(t => _rrDateien(t.view).length).map(t => t.kurz || t.label);
+  if (!reiter.length) return '';
+  return `<br><b>* Schreiben braucht zusätzlich SharePoint:</b> ${esc(reiter.join(', '))} speichern in Dateien
+      im Ordner der App. Wer dort „S“ bekommt, braucht in SharePoint „Bearbeiten“ auf die Datei des Reiters,
+      sonst scheitert das Speichern mit 403. Das RMS vergibt dieses Recht nicht.`;
+}
+
+/** Warnung beim Vergeben von „S“, wenn der Reiter in Dateien der App-Site schreibt. */
+function _rrSchreibWarnung(view, key) {
+  const dateien = _rrDateien(view);
+  if (!dateien.length) return '';
+  const t = (typeof GOVERNABLE_TABS !== 'undefined' ? GOVERNABLE_TABS : []).find(x => x.view === view);
+  const name = t ? (t.kurz || t.label) : view;
+  const wer = (typeof istDomaenenEintrag === 'function' && istDomaenenEintrag(key)) ? 'die Gesellschaft'
+    : (typeof istGruppenEintrag === 'function' && istGruppenEintrag(key)) ? 'die Gruppe' : 'die Person';
+  return `„${name}“ speichert in ${dateien.join(' und ')}. Bitte ${wer} in SharePoint mit „Bearbeiten“ `
+    + `auf ${dateien.length > 1 ? 'diese Dateien' : 'diese Datei'} berechtigen, sonst scheitert das Speichern mit 403.`;
+}
+
 /** Recht eines Trägers auf einem Reiter: '-' | 'L' | 'S'. */
 function _rrStufe(view, key) {
   const e = (((_cfgEdit && _cfgEdit.reiterRechte) || {})[view]) || {};
@@ -562,7 +594,11 @@ function rrRenderBody() {
   const zeilen = _rrGefiltert(alle, _rrSuche, _rrReiterFilter);
   const kopf = `<tr style="text-align:left;color:var(--c-muted);font-size:.75rem">
       <th style="padding:6px 8px;position:sticky;left:0;background:var(--c-bg);min-width:230px">Person / Gruppe</th>
-      ${GOVERNABLE_TABS.map(t => `<th title="${esc(t.label)}" style="padding:6px 4px;text-align:center;font-weight:600">${esc(t.kurz || t.label)}</th>`).join('')}
+      ${GOVERNABLE_TABS.map(t => {
+        const dateien = _rrDateien(t.view);
+        const titel = dateien.length ? `${t.label}. Schreiben braucht zusätzlich „Bearbeiten“ in SharePoint auf ${dateien.join(', ')}` : t.label;
+        return `<th title="${esc(titel)}" style="padding:6px 4px;text-align:center;font-weight:600">${esc(t.kurz || t.label)}${dateien.length ? '*' : ''}</th>`;
+      }).join('')}
       <th style="width:38px"></th></tr>`;
 
   const zelle = (t, e) => {
@@ -586,7 +622,7 @@ function rrRenderBody() {
           <tbody>${GOVERNABLE_TABS.map(t => {
             const st = _rrStufe(t.view, e.key);
             return `<tr>
-              <td style="padding:3px 8px">${esc(t.label)}</td>
+              <td style="padding:3px 8px">${esc(t.label)}${_rrDateien(t.view).length ? `<span class="field-hint" title="${esc('Schreiben braucht zusätzlich „Bearbeiten“ in SharePoint auf ' + _rrDateien(t.view).join(', '))}"> *</span>` : ''}</td>
               <td style="padding:3px 8px;text-align:center"><input type="checkbox" ${st !== '-' ? 'checked' : ''} onchange="rrToggle(${jsArg(t.view)},'lesen',${jsArg(e.key)},this.checked)"></td>
               <td style="padding:3px 8px;text-align:center"><input type="checkbox" ${st === 'S' ? 'checked' : ''} onchange="rrToggle(${jsArg(t.view)},'schreiben',${jsArg(e.key)},this.checked)"></td>
             </tr>`;
@@ -624,7 +660,7 @@ function rrRenderBody() {
   const kopfzeile = `<div class="field-hint" style="margin-bottom:8px">
       ${personen} Person(en), ${gruppen} Gruppe(n), ${gesellschaften} Gesellschaft(en) · ${freigaben} Freigabe(n)
       ${zeilen.length !== alle.length ? ` · <b>${zeilen.length}</b> passen zum Filter` : ''}
-      · <b>L</b> = Lesen, <b>S</b> = Schreiben</div>`;
+      · <b>L</b> = Lesen, <b>S</b> = Schreiben${GOVERNABLE_TABS.some(t => _rrDateien(t.view).length) ? ' · <b>*</b> = Schreiben braucht zusätzlich SharePoint-Rechte' : ''}</div>`;
 
   host.innerHTML = kopfzeile + (zeilen.length
     ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
@@ -636,6 +672,7 @@ function rrRenderBody() {
 
 /** Stufe setzen; 'S' schließt 'L' ein. Der Eintrag bleibt sichtbar, auch wenn nichts mehr gesetzt ist. */
 function _rrSetzen(view, key, stufe) {
+  const vorher = _rrStufe(view, key);
   if (!_cfgEdit.reiterRechte) _cfgEdit.reiterRechte = {};
   const e = _cfgEdit.reiterRechte[view] = _cfgEdit.reiterRechte[view] || { lesen: [], schreiben: [] };
   const ohne = (arr) => (arr || []).filter(x => String(x).toLowerCase() !== key);
@@ -645,6 +682,8 @@ function _rrSetzen(view, key, stufe) {
   if (stufe === 'S') { e.schreiben.push(key); e.lesen.push(key); }
   if (!_rrExtra.includes(key)) _rrExtra.push(key);
   rrRenderBody();
+  const warnung = (stufe === 'S' && vorher !== 'S') ? _rrSchreibWarnung(view, key) : '';
+  if (warnung && typeof toast === 'function') toast(warnung, 'info', 9000);
 }
 
 /** Zelle weiterschalten: kein Zugriff → Lesen → Schreiben → kein Zugriff. */

@@ -1084,7 +1084,9 @@ function workflowBadge(status) {
  * 6000, weil seine Meldung länger zu lesen ist. Das Argument fiel still weg.
  * Gefunden hat das die Typprüfung (TS2554), nicht das Auge.
  */
-function toast(msg, type = '', dauer = 3200) {
+function toast(msg, type = '', dauer) {
+  // Ohne Angabe bleibt eine lange Meldung länger stehen, damit man sie zu Ende lesen kann.
+  if (!(dauer > 0)) dauer = Math.min(12000, Math.max(3200, String(msg || '').length * 60));
   const c = document.getElementById('toast-c');
   if (!c) return;
   c.setAttribute('role', 'status');
