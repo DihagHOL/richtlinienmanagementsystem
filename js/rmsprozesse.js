@@ -1030,7 +1030,7 @@ Ende: POC bestanden` },
     beschreibung: [
       'Jedes Werk führt seine Landkarte, dazu kommt die Ebene Konzern: Bereiche als Zeilen, Führungs-, Kern- und Unterstützungsprozesse als Kacheln mit fester Prozess-Nr.',
       'Eine neue Karte entsteht aus einer Vorlage oder aus der Karte eines anderen Werks; danach wird angepasst, wo das Werk abweicht. Verweise zwischen Kacheln sind Unterprozesse, Kette und Querbezüge; ein Unterprozess wird einmal gepflegt und mehrfach verwendet.',
-      'Jede Kachel trägt Geltungsbereich, Verantwortliche, Modelle und Regelwerke. Lücken zeigen Verknüpfungen, Matrix und Mindmap; jede Änderung steht im Versionsverlauf.',
+      'Jede Kachel trägt Geltungsbereich, Verantwortliche, Modelle und Regelwerke. Lücken zeigen Matrix und Mindmap; jede Änderung steht im Versionsverlauf.',
     ],
     norm: 'ISO 27001 Klausel 4.4; ISO 9001 Abschnitt 4.4',
     schritte: `Start: Werk ohne oder mit veralteter Landkarte
