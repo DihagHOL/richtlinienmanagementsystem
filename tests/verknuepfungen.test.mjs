@@ -190,7 +190,7 @@ w("delete lkKachelVonId('vertrieb').regelwerke;");
 ok(!/spSaveLandkarte/.test(vk), 'Die Mindmap speichert keine eigene Kopie der Landkarte');
 ok(/spSaveProcess\(/.test(vk), 'Zugeordnete Regelwerke landen in der BPMN-Datei – dort gehören sie hin');
 ok(/_procLinkCache/.test(vk), 'Die BPMN-Verknüpfungen kommen aus dem vorhandenen Cache');
-ok(/knopf\('netz', '🕸 Verknüpfungen'/.test(proz), 'Der Reiter hat den dritten Umschalter');
+ok(/knopf\('netz', '🧠 Mindmap'/.test(proz), 'Der Reiter hat den dritten Umschalter, die Mindmap');
 ok(/_prozModus === 'netz'/.test(proz), 'Und zeichnet die Ansicht');
 ok(/function lkZuVerknuepfungen/.test(lies('js/landkarte.js')),
   'Aus der Landkarte führt ein Knopf direkt in die Mindmap');

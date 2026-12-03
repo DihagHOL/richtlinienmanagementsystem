@@ -193,7 +193,7 @@ function prozessModusLeiste(aktiv) {
   return `<div style="display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap">
       ${knopf('karte', '🗺 Landkarte', 'Prozesslandschaft mit Geltungsbereich und Modell')}
       ${knopf('gesamt', '🧭 Gesamtkarte', 'Konzernkarte und alle Prozesse des RMS auf einer Karte: Bereiche, Ketten, Gesamtprozess, Themen, Unter- und Nebenprozesse, Abhängigkeiten. Zum Hineinzoomen')}
-      ${knopf('netz', '🕸 Verknüpfungen', 'Wer hängt woran: Prozesse, Modelle, Regelwerke, Standorte')}
+      ${knopf('netz', '🧠 Mindmap', 'Was das RMS ist und was wovon abhängt: Gesamtbild, Übersicht als Baum, Abhängigkeiten, Nahsicht')}
       ${knopf('matrix', '👤 Matrix', 'Wer ist für welchen Prozess zuständig, und wo fehlt noch etwas')}
       ${knopf('kette', '🏛 Verantwortung', 'Wer verantwortet den Prozess: Holding, Werk und Rollen im Ablauf')}
       ${knopf('backlog', '📌 Backlog', 'Woran gerade gearbeitet wird: Lebenszyklus, Priorität, Prozesseigner, Überprüfung')}

@@ -1,9 +1,14 @@
 'use strict';
 
 /**
- * Verknüpfungen – Ansicht „🕸 Verknüpfungen" im Reiter Prozesse
- * =============================================================
+ * Verknüpfungen – Ansichten unter „🧠 Mindmap" im Reiter Prozesse
+ * ===============================================================
  * Wer hängt woran? Prozess ↔ Modell ↔ Regelwerk ↔ Standort als Mindmap.
+ *
+ * Die erste Ansicht, das Gesamtbild (was das RMS ist und was wovon abhängt),
+ * zeichnet rmsmindmap.js. Sie braucht den Graphen unten nicht und erscheint
+ * deshalb sofort. Übersicht, Abhängigkeiten und Nahsicht lesen ihn beim
+ * ersten Aufruf.
  *
  * Der Aufbau ist der, den Prozessmanagement-Werkzeuge (Signavio, ADONIS, BIC)
  * „Beziehungsansicht" nennen: <b>ein Objekt im Mittelpunkt, seine Beziehungen
@@ -25,7 +30,7 @@
 
 let _vkGraph = null;        // { knoten: Map, kanten: [] }
 let _vkLaden = false;
-let _vkAnsicht = 'baum';    // 'baum' = Übersicht, 'fokus' = radiale Nahsicht
+let _vkAnsicht = 'gesamtbild'; // 'gesamtbild' (rmsmindmap.js) · 'baum' = Übersicht · 'abhaengig' · 'fokus' = radiale Nahsicht
 let _vkFokus = '';          // Knoten-Kennung; '' = Gesamtsicht
 let _vkPfad = [];           // Verlauf der besuchten Knoten
 
@@ -301,6 +306,7 @@ function _vkGegenrichtung(typ) {
 async function initVerknuepfungen() {
   const mount = document.getElementById('prozesse-mount');
   if (!mount) return;
+  if (_vkAnsicht === 'gesamtbild' && typeof mmZeichnen === 'function') { mmZeichnen(mount); return; }
   if (!_vkGraph && !_vkLaden) {
     _vkLaden = true;
     const anzahl = (typeof _processes !== 'undefined' && Array.isArray(_processes)) ? _processes.length : 0;
@@ -333,26 +339,46 @@ function vkZurueck() {
 function vkGesamt() { _vkFokus = ''; _vkPfad = []; renderVerknuepfungen(); }
 
 function vkSetAnsicht(a) {
-  _vkAnsicht = ['fokus', 'abhaengig'].includes(a) ? a : 'baum';
+  _vkAnsichtSetzen(a);
+  // Das Gesamtbild braucht den Graphen nicht, die anderen lesen ihn beim ersten Mal.
+  if (_vkAnsicht !== 'gesamtbild' && !_vkGraph) { initVerknuepfungen(); return; }
+  renderVerknuepfungen();
+}
+
+function _vkAnsichtSetzen(a) {
+  _vkAnsicht = ['gesamtbild', 'fokus', 'abhaengig'].includes(a) ? a : 'baum';
+  if (_vkAnsicht === 'gesamtbild' && typeof mmZeichnen !== 'function') _vkAnsicht = 'baum';
   // Der Baum-Zeichner bedient beide Baumansichten – er muss wissen, welche.
   if (typeof vbModusSetzen === 'function') {
     if (_vkAnsicht === 'abhaengig') vbModusSetzen('abhaengig', vbWurzelId());
     else if (_vkAnsicht === 'baum') vbModusSetzen('baum', '');
   }
-  renderVerknuepfungen();
+}
+
+/**
+ * Aus der Landkarte: diesen Knoten in der Nahsicht zeigen. Vorgemerkt wird
+ * vor dem Umschalten des Reiters, gezeichnet, sobald der Graph steht. Wie bei
+ * vkAbhaengigWunsch liefe sonst der Fokus ins Leere, solange der Graph lädt.
+ */
+function vkFokusWunsch(id) {
+  _vkAnsicht = 'fokus';
+  _vkFokus = id || '';
+  _vkPfad = [];
 }
 
 /** Umschalter zwischen Übersicht (Baum) und Nahsicht (Fokus). */
 function _vkAnsichtLeiste() {
   const knopf = (key, label, titel) => `<button class="btn btn-sm ${_vkAnsicht === key ? 'btn-primary' : 'btn-ghost'}"
       onclick="vkSetAnsicht(${jsArg(key)})" title="${titel}">${label}</button>`;
-  return `${knopf('baum', '🌳 Übersicht', 'Die ganze Landschaft als Baum, aufklappbar')}
+  return `${typeof mmZeichnen === 'function' ? knopf('gesamtbild', '🧠 Gesamtbild', 'Was das RMS ist: Regelwerke, Prozesse, der Querschnitt für beide und was wovon abhängt') : ''}
+    ${knopf('baum', '🌳 Übersicht', 'Die ganze Landschaft als Baum, aufklappbar')}
     ${knopf('abhaengig', '🔎 Abhängigkeiten', 'Einen Prozess suchen und sehen, was daran hängt, über Werke hinweg')}
     ${knopf('fokus', '🎯 Nahsicht', 'Ein Objekt in der Mitte, ringsum seine Beziehungen')}`;
 }
 
 /** Nach einer Änderung an der Landkarte: Graph neu bauen, Ansicht behalten. */
 async function vkNachLandkarte() {
+  if (_vkAnsicht === 'gesamtbild') { renderVerknuepfungen(); return; }
   if (!_vkGraph) return;
   try { _vkGraph = await vkGraphBauen(); } catch (e) { /* alte Sicht bleibt stehen */ }
   renderVerknuepfungen();
@@ -360,7 +386,12 @@ async function vkNachLandkarte() {
 
 function renderVerknuepfungen() {
   const mount = document.getElementById('prozesse-mount');
-  if (!mount || !_vkGraph) return;
+  if (!mount) return;
+  if (_vkAnsicht === 'gesamtbild') {
+    if (typeof mmZeichnen === 'function') return mmZeichnen(mount);
+    _vkAnsicht = 'baum';   // ohne rmsmindmap.js bleibt die Übersicht der Einstieg
+  }
+  if (!_vkGraph) return;
   if (_vkAnsicht === 'abhaengig' && typeof vbRenderHtml === 'function') return _vkAbhaengigAnsicht(mount);
   if (_vkAnsicht === 'baum' && typeof vbRenderHtml === 'function') return _vkBaumAnsicht(mount);
   const mitte = _vkFokus || 'wurzel';

@@ -1270,6 +1270,129 @@ body.demo-mode .main { padding-bottom: 64px; }
 .pz-kpi-ampel { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; flex: none; }
 .pz-kpi-vorgabe { font-size: .8rem; color: var(--c-muted); padding: 1px 0; }
 
+/* ── Mindmap „Gesamtbild“ (rmsmindmap.js): RMS, Regelwerke, Prozesse, Querschnitt ──
+   Farben nach DIHAG-CD: Navy für das RMS, Azurblau für Regelwerke, Orange für
+   Prozesse, Lichtblau für den Querschnitt, Anthrazit für Text. */
+.mm { container-type: inline-size; color: #1A2644; }
+.mm-kopf { display: grid; grid-template-columns: 1fr minmax(230px, 300px); gap: 24px; align-items: start; margin: 0 0 18px; }
+.mm-titel { margin: 0 0 8px; font-size: 24px; font-weight: 700; line-height: 1.2; color: #1A2644; }
+.mm-titel::after { content: ''; display: block; width: 72px; height: 4px; margin-top: 8px; background: #F08300; border-radius: 2px; }
+.mm-intro { margin: 0; color: #424241; line-height: 1.55; max-width: 900px; }
+.mm-lage { background: #fff; border: 1px solid var(--c-border); border-top: 4px solid #1A2644; border-radius: 10px; padding: 12px 14px; font-size: 13px; }
+.mm-lage-titel { font-weight: 700; margin: 0 0 6px; }
+.mm-lage-zeile { margin: 0 0 6px; line-height: 1.45; color: #424241; }
+.mm-lage-link { background: none; border: 0; padding: 0; color: #17509E; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+.mm-buehne { position: relative; display: grid; grid-template-columns: minmax(210px, 250px) minmax(0, 1fr) minmax(210px, 250px);
+  gap: 0 56px; padding: 22px 18px; background: #f6f8fb; border: 1px solid var(--c-border); border-radius: 14px; }
+.mm-linien { position: absolute; top: 0; left: 0; pointer-events: none; overflow: visible; }
+.mm-spalte { display: flex; flex-direction: column; justify-content: space-around; gap: 14px; position: relative; z-index: 1; }
+.mm-mitte { display: flex; flex-direction: column; gap: 22px; min-width: 0; position: relative; z-index: 1; }
+.mm-mitte .mm-achse { margin: auto 0; }
+
+.mm-kasten { background: #fff; border: 1px solid #dfe6ee; border-left: 5px solid var(--mm-farbe, #99B7CD); border-radius: 10px;
+  padding: 9px 11px; font-size: 12.5px; line-height: 1.4; cursor: pointer; transition: opacity .15s, box-shadow .15s, transform .15s; }
+.mm-kasten:hover, .mm-kasten:focus-visible { box-shadow: 0 4px 14px rgba(26,38,68,.14); outline: none; }
+.mm-kasten:focus-visible { box-shadow: 0 0 0 3px rgba(23,80,158,.35); }
+.mm-kasten-regelwerk { --mm-farbe: #17509E; background: #f2f6fb; }
+.mm-kasten-prozess { --mm-farbe: #F08300; background: #fef6ec; }
+.mm-kasten-quer { --mm-farbe: #99B7CD; background: #fff; }
+.mm-kasten.mm-gewaehlt { box-shadow: 0 0 0 2px #1A2644, 0 4px 14px rgba(26,38,68,.18); }
+.mm-kasten-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin: 0 0 4px; font-size: 13.5px; }
+.mm-kasten-kopf b { flex: 1 1 auto; }
+.mm-kasten-kopf .mm-phase { margin-left: auto; }
+.mm-icon { flex: none; }
+.mm-phase { flex: none; font-size: 10.5px; font-weight: 600; color: #424241; border: 1px solid var(--mm-phase); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+.mm-phase::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--mm-phase); margin-right: 4px; vertical-align: 1px; }
+.mm-kasten ul { margin: 0; padding-left: 16px; color: #424241; }
+.mm-kasten li { margin: 0 0 1px; }
+.mm-stand { margin-top: 5px; font-size: 11.5px; }
+.mm-stand:empty { display: none; }
+.mm-zahl { display: block; font-weight: 700; color: #17509E; }
+.mm-buehne.mm-fokus .mm-kasten:not(.mm-nah):not(.mm-gewaehlt):not(:hover) { opacity: .42; }
+
+.mm-knoten { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  border-radius: 999px; padding: 10px 22px; min-width: 150px; line-height: 1.2; }
+.mm-knoten b { font-size: 19px; }
+.mm-knoten span { font-size: 11.5px; margin-top: 2px; }
+.mm-knoten-regelwerk { background: #17509E; color: #fff; }
+.mm-knoten-prozess { background: #F08300; color: #1A2644; }
+.mm-knoten-quer { background: #99B7CD; color: #1A2644; }
+.mm-knoten-rms { background: #1A2644; color: #fff; padding: 16px 30px; box-shadow: 0 0 0 5px rgba(240,131,0,.35); }
+.mm-knoten-rms b { font-size: 26px; letter-spacing: .5px; }
+.mm-achse { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.mm-quer { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 34px; margin-top: 40px; position: relative; z-index: 1; }
+.mm-quer-raster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; width: 100%; }
+
+.mm-info { background: #fff; border: 1px solid #dfe6ee; border-radius: 10px; padding: 12px 14px; min-height: 250px; font-size: 12.5px; }
+.mm-info-titel { font-weight: 700; font-size: 13.5px; margin: 0 0 8px; }
+.mm-vergleich { width: 100%; border-collapse: collapse; }
+.mm-vergleich th, .mm-vergleich td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid #edf1f5; }
+.mm-vergleich td:first-child { font-weight: 600; white-space: nowrap; color: #1A2644; }
+.mm-vergleich td { color: #424241; }
+.mm-vergleich th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: #1A2644; }
+.mm-th-regelwerk { border-bottom: 3px solid #17509E !important; }
+.mm-th-prozess { border-bottom: 3px solid #F08300 !important; }
+.mm-hinweis { margin: 8px 0 0; color: var(--c-muted); font-size: 12px; }
+.mm-info-kopf { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0 0 8px; }
+.mm-info-seite { color: var(--c-muted); font-size: 12px; flex: 1; }
+.mm-info-raster { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mm-info-raster h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #17509E; }
+.mm-bezuege { list-style: none; margin: 0; padding: 0; }
+.mm-bezuege li { margin: 0 0 6px; color: #424241; line-height: 1.4; }
+.mm-bezuege li span { display: block; margin: 2px 0 0 4px; }
+.mm-info-lage { margin-top: 8px; font-size: 12px; }
+.mm-info-fuss { margin-top: 10px; }
+.mm-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #dfe6ee; border-left: 4px solid var(--mm-farbe, #99B7CD);
+  background: #fff; border-radius: 6px; padding: 2px 8px; font: inherit; font-size: 12px; font-weight: 600; color: #1A2644; cursor: pointer; }
+.mm-chip:hover { background: #f2f6fb; }
+.mm-chip-regelwerk { --mm-farbe: #17509E; }
+.mm-chip-prozess { --mm-farbe: #F08300; }
+.mm-chip-quer { --mm-farbe: #99B7CD; }
+
+.mm-ast { fill: none; stroke-width: 2.2; }
+.mm-ast-regelwerk { stroke: #17509E; opacity: .55; }
+.mm-ast-prozess { stroke: #F08300; opacity: .7; }
+.mm-ast-quer { stroke: #7f9fb8; opacity: .7; }
+.mm-abh { fill: none; stroke: #424241; stroke-width: 1.2; stroke-dasharray: 5 4; opacity: .35; }
+.mm-abh-aktiv { stroke: #1A2644; stroke-width: 2; opacity: .95; }
+.mm-spitze { fill: #424241; opacity: .5; }
+.mm-spitze-aktiv { fill: #1A2644; }
+
+.mm-ketten { margin: 22px 0 0; }
+.mm-ketten h3 { margin: 0 0 10px; font-size: 16px; color: #1A2644; }
+.mm-ketten-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.mm-kette { background: #fff; border: 1px solid var(--c-border); border-radius: 10px; padding: 10px 12px; }
+.mm-kette h4 { margin: 0 0 8px; font-size: 13.5px; }
+.mm-kette-schritte { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; }
+.mm-kette p { margin: 0; font-size: 12.5px; color: #424241; line-height: 1.5; }
+.mm-pfeil { color: #F08300; font-weight: 700; }
+.mm-legende { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; font-size: 12px; color: var(--c-muted); }
+.mm-l { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+.mm-l-regelwerk { border-color: #17509E; }
+.mm-l-prozess { border-color: #F08300; }
+.mm-l-quer { border-color: #99B7CD; }
+.mm-l-abh { border-top: 2px dashed #1A2644; }
+
+/* Schmal: alles untereinander, ohne Linien. */
+@container (max-width: 1060px) {
+  .mm-kopf { grid-template-columns: 1fr; }
+  .mm-buehne { grid-template-columns: 1fr; gap: 16px; }
+  .mm-linien { display: none; }
+  .mm-spalte { justify-content: flex-start; }
+  .mm-spalte-links { order: 2; }
+  .mm-mitte { order: 1; }
+  .mm-spalte-rechts { order: 3; }
+  .mm-quer { order: 4; margin-top: 8px; gap: 14px; }
+  .mm-quer-raster { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .mm-achse { flex-wrap: wrap; justify-content: center; }
+  .mm-info-raster { grid-template-columns: 1fr; }
+}
+@media print {
+  .mm-buehne { background: #fff; }
+  .mm-lage .btn { display: none; }
+}
+
 /* ── Mindmap als Baum: Wurzel links, Äste nach rechts ── */
 .vb-rahmen {
   overflow: auto; border: 1px solid var(--c-border); border-radius: 12px;

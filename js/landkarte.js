@@ -2295,7 +2295,7 @@ function lkKachelOeffnen(id) {
       <button class="btn btn-ghost btn-sm" onclick="lkLinkKopieren(${jsArg(_lkWerk)},${jsArg(k.id)})"
         title="Dauerhafter Link auf diesen Prozess für Mails, Regelwerke, Schulungen">🔗 Link</button>
       <button class="btn btn-outline" onclick="lkZuVerknuepfungen(${jsArg(k.id)})"
-        title="Diesen Prozess in der Mindmap in die Mitte stellen">🕸 Verknüpfungen</button>
+        title="Diesen Prozess in der Mindmap in die Mitte stellen (Nahsicht)">🧠 Mindmap</button>
       ${schreiben ? `<button class="btn btn-outline" onclick="lkKachelBearbeiten(${jsArg(k.id)})">Bearbeiten</button>` : ''}
       <button class="btn btn-primary" onclick="closeModal()">Schließen</button>
     </div>`);
@@ -3486,8 +3486,8 @@ function lkVerlaufZeigen() {
 async function lkZuVerknuepfungen(id) {
   closeModal();
   if (typeof setProzessModus !== 'function') return;
+  // Erst vormerken, dann umschalten: Der Reiter baut den Graphen und zeichnet
+  // die Nahsicht mit diesem Prozess, sobald er steht.
+  if (typeof vkFokusWunsch === 'function') vkFokusWunsch('prozess:' + _lkWerk + ':' + id);
   setProzessModus('netz');
-  // Der Graph wird beim Umschalten aufgebaut; danach den Fokus setzen.
-  if (typeof initVerknuepfungen === 'function') await initVerknuepfungen();
-  if (typeof vkFokus === 'function') vkFokus('prozess:' + _lkWerk + ':' + id);
 }
