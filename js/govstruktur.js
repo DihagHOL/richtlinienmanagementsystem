@@ -72,9 +72,9 @@ let _gsOwner = '';
    Wer zählt, was gilt, zählt sie mit (gsGilt). */
 const GOV_STATUS = {
   gueltig:      { label: 'gültig',                   farbe: '#166534', flaeche: '#dcfce7', rand: '#86efac' },
-  verbesserung: { label: 'in Verbesserung (gültig)', farbe: '#17509E', flaeche: '#e8f0f7', rand: '#99B7CD' },
+  verbesserung: { label: 'in Verbesserung (gültig)', farbe: '#17509E', flaeche: '#dbeafe', rand: '#93c5fd' },
   arbeit:       { label: 'in Arbeit',                farbe: '#92400e', flaeche: '#fef3c7', rand: '#fcd34d' },
-  offen:        { label: 'offen',                    farbe: '#475569', flaeche: '#f1f5f9', rand: '#cbd5e1' },
+  offen:        { label: 'offen',                    farbe: '#991b1b', flaeche: '#fee2e2', rand: '#fca5a5' },
 };
 
 /** Gilt die Regelung? Gültig, auch wenn sie gerade verbessert wird. */

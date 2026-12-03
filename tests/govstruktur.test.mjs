@@ -456,7 +456,8 @@ const kachelHtml = v.felder['govstruktur-mount'].innerHTML;
 ok(/openDetail\(&quot;42&quot;\)|openDetail\("42"\)/.test(kachelHtml), 'Die Kachel öffnet das hinterlegte Regelwerk im RMS');
 ok(/href="https:\/\/dihag\.sharepoint\.com\/sites\/Legal\/Kodex\.docx" target="_blank" rel="noopener noreferrer"/.test(kachelHtml),
   'Und das Dokument in einem neuen Fenster');
-ok(/background:#e8f0f7/.test(kachelHtml), 'Die Kachel trägt die Farbe des neuen Stands');
+ok(/background:#dbeafe/.test(kachelHtml), 'Die Kachel des neuen Stands ist blau');
+ok(v.w('GOV_STATUS.offen.flaeche') === '#fee2e2' && v.w('GOV_STATUS.offen.farbe') === '#991b1b', 'Offen ist rot');
 v.w('gsStatusFilter("verbesserung")');
 ok(v.w('gsGefiltert().length') === 1, 'Nach dem neuen Stand lässt sich filtern');
 v.w('gsStatusFilter(""); gsSuche("Kodex.docx")');

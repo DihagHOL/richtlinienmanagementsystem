@@ -713,7 +713,7 @@ function _dokuSections() {
         <li style="${li}">Jede Regelung als <b>Kachel</b> mit Verantwortung und Stand:
           <b>gültig</b> (grün, final abgelegt), <b>in Verbesserung (gültig)</b> (blau, gilt weiter und wird
           überarbeitet, zählt im Managementhandbuch als gültig), <b>in Arbeit</b> (gelb, in Erarbeitung oder Prüfung),
-          <b>offen</b> (grau, noch nicht begonnen).</li>
+          <b>offen</b> (rot, noch nicht begonnen).</li>
         <li style="${li}">Oben die <b>Kennzahlen</b> mit Fortschrittsbalken. Ein Klick darauf filtert nach diesem Stand.</li>
         <li style="${li}"><b>Suche</b> über Titel, Verantwortung und Kategorie, dazu ein Filter nach Verantwortlichen.</li>
         <li style="${li}"><b>Regelungen bearbeiten:</b> Kachel anklicken öffnet die Regelung (Titel, Kategorie, Ebene, Verantwortung, Stand, Dokument/Version/Datum); das <b>+</b> in einer Zelle legt dort eine neue an, mit Kategorie und Ebene schon vorbelegt. Gespeichert wird sofort, es gibt keinen extra Speichern-Knopf.</li>
