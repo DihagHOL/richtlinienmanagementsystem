@@ -1041,7 +1041,7 @@ Prozessmanagement: Verweise zwischen Prozessen pflegen
 Prozessmanagement: Verantwortliche und Geltungsbereich eintragen
 Prozessmanagement: Modelle und Regelwerke verknüpfen
 System: Kreise und doppelte Namen abweisen
-Prozessmanagement: Lücken in Matrix und Verknüpfungen prüfen
+Prozessmanagement: Lücken in Matrix und Mindmap prüfen
 Prozessmanagement: Alle Lücken geschlossen? | nein: Fehlende Angaben nachtragen | zurück: Verantwortliche und Geltungsbereich eintragen
 System: Änderungen im Versionsverlauf vermerken
 Ende: Landkarte aktuell` },
