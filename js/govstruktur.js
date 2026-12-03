@@ -37,8 +37,11 @@ const GOV_KATEGORIEN = [
 /** Stand der zugrunde liegenden Mappe. */
 const GOV_STAND = "12.08.2026";
 
-/** Ein Eintrag: { kategorie, art, titel, owner, status, … }.
- *  status: 'gueltig' (final abgelegt) | 'arbeit' (in Erarbeitung/Prüfung) | 'offen' (noch nicht begonnen).
+/** Ein Eintrag: { kategorie, art, titel, owner, status, hinterlegt, … }.
+ *  status: 'gueltig' (final abgelegt) | 'verbesserung' (gilt, wird überarbeitet) |
+ *          'arbeit' (in Erarbeitung/Prüfung) | 'offen' (noch nicht begonnen).
+ *  hinterlegt: [{ typ: 'regelwerk', id, titel } | { typ: 'dokument', titel, url }], die Richtlinien
+ *          und Regelwerke zur Regelung (Regelwerk im RMS, Datei im Governance-Board oder ein Link).
  *  Titel und Verantwortung stehen unverändert so in der Mappe. */
 /* Die Regelungen stehen in governance-struktur.json auf SharePoint, nicht im Programm. */
 const GOV_EINTRAEGE = [];
@@ -62,14 +65,20 @@ let _gsDaten = null;        // { eintraege: [], weitere: [], stand: '' } – der
 let _gsGeaendertAm = '';    // Zeitstempel der gespeicherten Datei (Gleichzeitigkeits-Schutz)
 let _gsGeladen = false;
 let _gsSuche = '';
-let _gsStatus = '';         // '' | 'gueltig' | 'arbeit' | 'offen'
+let _gsStatus = '';         // '' oder ein Schlüssel aus GOV_STATUS
 let _gsOwner = '';
 
+/* „In Verbesserung“ gilt weiter: Die Regelung ist in Kraft und wird überarbeitet.
+   Wer zählt, was gilt, zählt sie mit (gsGilt). */
 const GOV_STATUS = {
-  gueltig: { label: 'gültig',    farbe: '#166534', flaeche: '#dcfce7', rand: '#86efac' },
-  arbeit:  { label: 'in Arbeit', farbe: '#92400e', flaeche: '#fef3c7', rand: '#fcd34d' },
-  offen:   { label: 'offen',     farbe: '#475569', flaeche: '#f1f5f9', rand: '#cbd5e1' },
+  gueltig:      { label: 'gültig',                   farbe: '#166534', flaeche: '#dcfce7', rand: '#86efac' },
+  verbesserung: { label: 'in Verbesserung (gültig)', farbe: '#17509E', flaeche: '#e8f0f7', rand: '#99B7CD' },
+  arbeit:       { label: 'in Arbeit',                farbe: '#92400e', flaeche: '#fef3c7', rand: '#fcd34d' },
+  offen:        { label: 'offen',                    farbe: '#475569', flaeche: '#f1f5f9', rand: '#cbd5e1' },
 };
+
+/** Gilt die Regelung? Gültig, auch wenn sie gerade verbessert wird. */
+function gsGilt(status) { return status === 'gueltig' || status === 'verbesserung'; }
 
 /** Darf die angemeldete Person Regelungen pflegen? */
 function gsDarfSchreiben() {
@@ -156,7 +165,8 @@ function gsGefiltert() {
   return gsEintraege().filter(e => {
     if (_gsStatus && e.status !== _gsStatus) return false;
     if (_gsOwner && !gsOwnerListe(e.owner).some(o => o === _gsOwner)) return false;
-    if (q && !(`${e.titel} ${e.owner} ${e.kategorie} ${e.art} ${e.dokument || ''}`).toLowerCase().includes(q)) return false;
+    const hinterlegt = gsHinterlegt(e).map(h => h.titel).join(' ');
+    if (q && !(`${e.titel} ${e.owner} ${e.kategorie} ${e.art} ${e.dokument || ''} ${hinterlegt}`).toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -355,7 +365,8 @@ function renderGovStruktur() {
   const anteil = (n) => Math.round(n / Math.max(1, gesamt) * 100);
   const schreiben = gsDarfSchreiben();
 
-  const balken = ['gueltig', 'arbeit', 'offen'].map(st =>
+  const staende = Object.keys(GOV_STATUS);
+  const balken = staende.map(st =>
     `<div title="${zahl(st)} ${GOV_STATUS[st].label}" style="width:${anteil(zahl(st))}%;background:${GOV_STATUS[st].rand}"></div>`).join('');
 
   const kopf = `
@@ -372,7 +383,7 @@ function renderGovStruktur() {
     </div>
     <div class="gs-kennzahlen">
       <div class="gs-kz"><span class="n">${gesamt}</span><span class="l">Regelungen</span></div>
-      ${['gueltig', 'arbeit', 'offen'].map(st => `
+      ${staende.map(st => `
         <div class="gs-kz" style="cursor:pointer" onclick="gsStatusFilter(${jsArg(_gsStatus === st ? '' : st)})"
           title="Nach diesem Stand filtern">
           <span class="n" style="color:${GOV_STATUS[st].farbe}">${zahl(st)}</span>
@@ -414,9 +425,156 @@ function gsKachel(e, schreiben) {
         <span class="o">${esc(e.owner || 'noch offen')}</span>
         <span class="s" style="color:${st.farbe}">${esc(st.label)}</span>
       </div>
-      ${treffer ? `<button class="gs-link" onclick="event.stopPropagation();openDetail(${jsArg(treffer.id)})"
-        title="Dieses Regelwerk liegt bereits im RMS">→ im RMS</button>` : ''}
+      ${gsHinterlegtLinks(e, treffer)}
     </div>`;
+}
+
+/* ── Hinterlegte Richtlinien und Regelwerke ──
+   Zu jeder Regelung lässt sich hinterlegen, wo sie steht: ein Regelwerk im RMS,
+   eine Datei aus dem Governance-Board oder ein Link auf ein Dokument in SharePoint.
+   Ohne Eintrag sucht die Kachel wie bisher ein Regelwerk mit passendem Titel. */
+
+/** Nur Links ins Netz, keine anderen Schemata (javascript: und Ähnliches). */
+function _gsLinkOk(url) { return /^https?:\/\/[^\s]+$/i.test(String(url || '').trim()); }
+
+/** Die gültigen Hinterlegungen einer Regelung. */
+function gsHinterlegt(e) {
+  return (e && Array.isArray(e.hinterlegt) ? e.hinterlegt : []).filter(h => h && (
+    (h.typ === 'regelwerk' && h.id) || (h.typ === 'dokument' && _gsLinkOk(h.url))));
+}
+
+/** Das Regelwerk im RMS zu einer Kennung (oder null, wenn es nicht mehr da ist). */
+function _gsPolicy(id) {
+  return ((typeof State !== 'undefined' && State.policies) || []).find(p => String(p.id) === String(id)) || null;
+}
+
+function _gsKurz(t, n = 34) { const s = String(t || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+/** Ein Link zu einer Hinterlegung, für Kachel und Dialog. */
+function _gsHinterlegtLink(h, n) {
+  if (h.typ === 'regelwerk') {
+    const p = _gsPolicy(h.id);
+    const titel = (p && p.title) || h.titel || 'Regelwerk';
+    return p
+      ? `<button class="gs-link" onclick="event.stopPropagation();openDetail(${jsArg(String(p.id))})"
+          title="Regelwerk im RMS öffnen: ${esc(titel)}">→ ${esc(_gsKurz(titel, n))}</button>`
+      : `<span class="gs-link aus" title="Dieses Regelwerk steht nicht mehr im RMS">${esc(_gsKurz(titel, n))}</span>`;
+  }
+  return `<a class="gs-link" href="${esc(sichereUrl(h.url))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"
+      title="Dokument öffnen: ${esc(h.titel || h.url)}">📄 ${esc(_gsKurz(h.titel || 'Dokument', n))}</a>`;
+}
+
+/** Die Links unter einer Kachel: Hinterlegtes, sonst der Titeltreffer im RMS. */
+function gsHinterlegtLinks(e, treffer) {
+  const liste = gsHinterlegt(e);
+  if (!liste.length) {
+    return treffer ? `<button class="gs-link" onclick="event.stopPropagation();openDetail(${jsArg(treffer.id)})"
+        title="Dieses Regelwerk liegt bereits im RMS">→ im RMS</button>` : '';
+  }
+  const mehr = liste.length > 3 ? `<span class="gs-link-mehr">+${liste.length - 3}</span>` : '';
+  return `<div class="gs-links">${liste.slice(0, 3).map(h => _gsHinterlegtLink(h)).join('')}${mehr}</div>`;
+}
+
+let _gsGovDocs = null;   // Dateien im Governance-Board, einmal je Sitzung gelesen
+
+/** Vorschläge für das Feld „Hinterlegen“: Regelwerke im RMS und Dateien im Governance-Board. */
+function _gsVorschlaege() {
+  const pol = ((typeof State !== 'undefined' && State.policies) || [])
+    .filter(p => p && p.title).map(p => `Regelwerk: ${p.title}`);
+  const docs = (_gsGovDocs || []).map(d => `Dokument: ${d.folder ? d.folder + '/' : ''}${d.name}`);
+  return [...new Set([...pol, ...docs])];
+}
+
+function _gsVorschlaegeHtml() { return _gsVorschlaege().map(v => `<option value="${esc(v)}"></option>`).join(''); }
+
+/** Die Dateien des Governance-Boards nachladen und ins Feld bringen (still, wenn es nicht geht). */
+async function _gsGovDocsNachladen() {
+  if (_gsGovDocs || typeof spGetGovDocs !== 'function') return;
+  try { _gsGovDocs = await spGetGovDocs(); } catch (err) { _gsGovDocs = []; console.warn('[govstruktur] Governance-Board nicht lesbar:', err.message); }
+  const dl = document.getElementById('gs-hinterlegbar');
+  if (dl) dl.innerHTML = _gsVorschlaegeHtml();
+}
+
+/** Das Feld im Dialog: Liste, Eingabe mit Vorschlägen, Knopf. */
+function _gsHinterlegtFeld() {
+  return `<div class="form-group full">
+      <label>Hinterlegte Richtlinien und Regelwerke</label>
+      <div id="gs-hinterlegt">${_gsHinterlegtListe()}</div>
+      <div style="display:flex;gap:6px;margin-top:6px">
+        <input type="text" id="gs-f-hinterlegen" list="gs-hinterlegbar" style="${_gsFeld}"
+          placeholder="Regelwerk oder Dokument suchen, oder einen Link einfügen"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();gsHinterlegen()}">
+        <datalist id="gs-hinterlegbar">${_gsVorschlaegeHtml()}</datalist>
+        <button type="button" class="btn btn-outline btn-sm" onclick="gsHinterlegen()">Hinterlegen</button>
+      </div>
+      <span class="field-hint">Ein Regelwerk aus dem RMS, eine Datei aus dem Governance-Board oder ein Link
+        auf ein Dokument in SharePoint. Gespeichert wird mit der Regelung.</span>
+    </div>`;
+}
+
+function _gsHinterlegtListe() {
+  const liste = (_gsEdit && Array.isArray(_gsEdit.hinterlegt)) ? _gsEdit.hinterlegt : [];
+  if (!liste.length) return '<span class="field-hint">Noch nichts hinterlegt.</span>';
+  return liste.map((h, j) => `<div class="gs-hinterlegt-zeile">
+      <span>${h.typ === 'regelwerk' ? '📋' : '📄'}</span>
+      <span class="t">${_gsHinterlegtLink(h, 60)}</span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="gsHinterlegtEntfernen(${j})" title="Nicht mehr hinterlegen">✕</button>
+    </div>`).join('');
+}
+
+/** Den Titel eines Links aus dem Dateinamen nehmen, wenn er einen hat. */
+function _gsTitelAusUrl(url) {
+  let teil = String(url || '').split(/[?#]/)[0].split('/').filter(Boolean).pop() || '';
+  try { teil = decodeURIComponent(teil); } catch (err) { /* bleibt */ }
+  return /\.[a-z0-9]{2,5}$/i.test(teil) ? teil : 'Dokument (Link)';
+}
+
+/** Was im Feld steht, als Hinterlegung übernehmen. */
+function gsHinterlegen() {
+  if (!_gsEdit) return;
+  const feld = document.getElementById('gs-f-hinterlegen');
+  const roh = String((feld && feld.value) || '').trim();
+  if (!roh) return;
+  let neu = null;
+  const istLink = /^[a-z][a-z0-9+.-]*:\/\//i.test(roh) || /^(javascript|data|vbscript|file):/i.test(roh);
+  if (istLink) {
+    if (!_gsLinkOk(roh)) { toast('Bitte einen Link beginnend mit https:// einfügen.', 'error'); return; }
+    neu = { typ: 'dokument', titel: _gsTitelAusUrl(roh), url: roh };
+  } else {
+    const name = roh.replace(/^(Regelwerk|Dokument):\s*/, '').toLowerCase();
+    const nurDok = /^Dokument:/.test(roh), nurRw = /^Regelwerk:/.test(roh);
+    const p = nurDok ? null : ((typeof State !== 'undefined' && State.policies) || [])
+      .find(x => x && String(x.title || '').toLowerCase() === name);
+    if (p) neu = { typ: 'regelwerk', id: String(p.id), titel: p.title };
+    else if (!nurRw) {
+      const d = (_gsGovDocs || []).find(x => `${x.folder ? x.folder + '/' : ''}${x.name}`.toLowerCase() === name
+        || String(x.name).toLowerCase() === name);
+      if (d && _gsLinkOk(d.webUrl)) neu = { typ: 'dokument', titel: d.name, url: d.webUrl };
+    }
+  }
+  if (!neu) { toast('Nichts gefunden. Bitte aus den Vorschlägen wählen oder einen Link einfügen.', 'error'); return; }
+  if (!Array.isArray(_gsEdit.hinterlegt)) _gsEdit.hinterlegt = [];
+  const doppelt = _gsEdit.hinterlegt.some(h => (neu.typ === 'regelwerk' ? h.id === neu.id : h.url === neu.url));
+  if (doppelt) { toast('Das ist schon hinterlegt.', 'error'); return; }
+  _gsEdit.hinterlegt.push(neu);
+  if (feld) feld.value = '';
+  const host = document.getElementById('gs-hinterlegt');
+  if (host) host.innerHTML = _gsHinterlegtListe();
+}
+
+function gsHinterlegtEntfernen(j) {
+  if (!_gsEdit || !Array.isArray(_gsEdit.hinterlegt)) return;
+  _gsEdit.hinterlegt.splice(j, 1);
+  const host = document.getElementById('gs-hinterlegt');
+  if (host) host.innerHTML = _gsHinterlegtListe();
+}
+
+/** Hinterlegtes aus dem Dialog an den Eintrag schreiben (leer = Feld weg). */
+function _gsHinterlegtUebernehmen(ziel) {
+  const liste = (_gsEdit && Array.isArray(_gsEdit.hinterlegt)) ? gsHinterlegt({ hinterlegt: _gsEdit.hinterlegt }) : [];
+  if (liste.length) ziel.hinterlegt = liste.map(h => ({ ...h }));
+  else delete ziel.hinterlegt;
+  return ziel;
 }
 
 function gsMatrixHtml(rows, schreiben) {
@@ -505,7 +663,7 @@ function gsWeitereHtml(schreiben) {
             ${schreiben ? `onclick="gsWeitereBearbeiten(${i})" role="button" tabindex="0"
               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();gsWeitereBearbeiten(${i})}"` : ''}>
             <span class="gs-punkt" style="background:${(GOV_STATUS[e.status] || GOV_STATUS.offen).rand}"></span>
-            <span class="gs-zeile-t">${esc(e.titel)}</span>
+            <span class="gs-zeile-t">${esc(e.titel)}${gsHinterlegt(e).length ? ` <span class="gs-links">${gsHinterlegt(e).map(h => _gsHinterlegtLink(h, 28)).join('')}</span>` : ''}</span>
             <span class="gs-zeile-m">${esc(e.owner || '–')}</span>
           </div>`;
       }).join('')}</div></div>`).join('')}
@@ -542,7 +700,7 @@ function gsBearbeiten(i) {
 
 function gsDialog(entwurf, index) {
   if (!gsDarfSchreiben()) return;
-  _gsEdit = { entwurf, index };
+  _gsEdit = { entwurf, index, hinterlegt: gsHinterlegt(entwurf).map(h => ({ ...h })) };
   const e = entwurf;
   const kategorien = gsKategorien();
   openModal(`
@@ -595,6 +753,7 @@ function gsDialog(entwurf, index) {
           <label>Datum (optional)</label>
           <input type="text" id="gs-f-datum" value="${esc(e.datum || '')}" style="${_gsFeld}" placeholder="TT.MM.JJJJ">
         </div>
+        ${_gsHinterlegtFeld()}
       </div>
     </div>
     <div class="modal-footer">
@@ -602,6 +761,7 @@ function gsDialog(entwurf, index) {
       <button class="btn btn-outline" onclick="closeModal()">Abbrechen</button>
       <button class="btn btn-primary" onclick="gsUebernehmen()">${index < 0 ? 'Anlegen' : 'Speichern'}</button>
     </div>`, false, { label: 'Regelung bearbeiten' });
+  _gsGovDocsNachladen();
 }
 
 async function gsUebernehmen() {
@@ -619,8 +779,8 @@ async function gsUebernehmen() {
   e.status = e.status || 'offen';
 
   const neu = _gsEdit.index < 0;
-  if (neu) _gsDaten.eintraege.push(e);
-  else _gsDaten.eintraege[_gsEdit.index] = { ..._gsDaten.eintraege[_gsEdit.index], ...e, statusRoh: undefined };
+  if (neu) _gsDaten.eintraege.push(_gsHinterlegtUebernehmen(e));
+  else _gsDaten.eintraege[_gsEdit.index] = _gsHinterlegtUebernehmen({ ..._gsDaten.eintraege[_gsEdit.index], ...e, statusRoh: undefined });
   closeModal();
   _gsEdit = null;
   renderGovStruktur();
@@ -652,7 +812,7 @@ function gsWeitereBearbeiten(i) {
 
 function gsWeitereDialog(entwurf, index) {
   if (!gsDarfSchreiben()) return;
-  _gsEdit = { entwurf, index, weitere: true };
+  _gsEdit = { entwurf, index, weitere: true, hinterlegt: gsHinterlegt(entwurf).map(h => ({ ...h })) };
   const bereiche = [...new Set(gsWeitere().map(x => x.bereich))];
   openModal(`
     <div class="modal-header">
@@ -682,6 +842,7 @@ function gsWeitereDialog(entwurf, index) {
               `<option value="${k}"${k === entwurf.status ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}
           </select>
         </div>
+        ${_gsHinterlegtFeld()}
       </div>
     </div>
     <div class="modal-footer">
@@ -689,6 +850,7 @@ function gsWeitereDialog(entwurf, index) {
       <button class="btn btn-outline" onclick="closeModal()">Abbrechen</button>
       <button class="btn btn-primary" onclick="gsWeitereUebernehmen()">${index < 0 ? 'Anlegen' : 'Speichern'}</button>
     </div>`, false, { label: 'Eintrag bearbeiten' });
+  _gsGovDocsNachladen();
 }
 
 async function gsWeitereUebernehmen() {
@@ -700,8 +862,8 @@ async function gsWeitereUebernehmen() {
   Object.keys(e).forEach(k => { if (!e[k]) delete e[k]; });
   e.status = e.status || 'offen';
   const neu = _gsEdit.index < 0;
-  if (neu) _gsDaten.weitere.push(e);
-  else _gsDaten.weitere[_gsEdit.index] = { ..._gsDaten.weitere[_gsEdit.index], ...e, statusRoh: undefined };
+  if (neu) _gsDaten.weitere.push(_gsHinterlegtUebernehmen(e));
+  else _gsDaten.weitere[_gsEdit.index] = _gsHinterlegtUebernehmen({ ..._gsDaten.weitere[_gsEdit.index], ...e, statusRoh: undefined });
   closeModal();
   _gsEdit = null;
   renderGovStruktur();

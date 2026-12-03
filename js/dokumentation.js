@@ -711,7 +711,8 @@ function _dokuSections() {
       <h3 style="${h3}">Was die Matrix zeigt</h3>
       <ul style="${ol}">
         <li style="${li}">Jede Regelung als <b>Kachel</b> mit Verantwortung und Stand:
-          <b>gültig</b> (grün, final abgelegt), <b>in Arbeit</b> (gelb, in Erarbeitung oder Prüfung),
+          <b>gültig</b> (grün, final abgelegt), <b>in Verbesserung (gültig)</b> (blau, gilt weiter und wird
+          überarbeitet, zählt im Managementhandbuch als gültig), <b>in Arbeit</b> (gelb, in Erarbeitung oder Prüfung),
           <b>offen</b> (grau, noch nicht begonnen).</li>
         <li style="${li}">Oben die <b>Kennzahlen</b> mit Fortschrittsbalken. Ein Klick darauf filtert nach diesem Stand.</li>
         <li style="${li}"><b>Suche</b> über Titel, Verantwortung und Kategorie, dazu ein Filter nach Verantwortlichen.</li>
@@ -720,7 +721,7 @@ function _dokuSections() {
         <li style="${li}"><b>Versionsverlauf:</b> Über der Matrix steht, <b>wer</b> zuletzt <b>was</b> geändert hat und <b>wann</b>. Ein Klick öffnet die Liste der letzten 100 Änderungen. Ältere Fassungen der Datei bewahrt SharePoint zusätzlich auf.</li>
         <li style="${li}"><b>Zeilen und Spalten bearbeiten:</b> Auch die Beschriftungen sind Daten. Ein Klick auf einen <b>Zeilen- oder Spaltenkopf</b> benennt ihn um (bei Ebenen zusätzlich die Erklärung), die Pfeile daneben verschieben ihn, <b>+ Ebene</b> und <b>+ Kategorie</b> legen neue an. Eine <b>Zeile</b> lässt sich auch am Kopf greifen und auf einen anderen Zeilenkopf <b>ziehen</b>, sie nimmt dann dessen Platz ein. Eine Kategorie, die im Dialog einer Regelung neu eingetippt wurde, steht zunächst unten und lässt sich genauso einsortieren. Beim Umbenennen ziehen alle Regelungen mit, die daran hängen. Eine Zeile oder Spalte mit Inhalt wird nicht einfach gelöscht. Die App fragt, wohin die Regelungen umziehen sollen.</li>
         <li style="${li}"><b>Eigenes Recht für den Aufbau:</b> Regelungen pflegen darf, wer Schreibrecht auf den Reiter hat. Zeilen und Spalten ändern darf nur, wer in den Einstellungen unter <b>„Governance-Struktur: Zeilen &amp; Spalten ändern"</b> steht (Admins immer). Eine umbenannte Ebene betrifft schließlich alles, was daran hängt.</li>
-        <li style="${li}">Liegt eine Regelung bereits als Regelwerk im RMS, führt <b>„→ im RMS"</b> direkt hin.</li>
+        <li style="${li}"><b>Richtlinien und Regelwerke hinterlegen:</b> Im Dialog jeder Regelung (auch bei Leitbild, Politik und KBV) lassen sich hinterlegen: ein <b>Regelwerk aus dem RMS</b>, eine <b>Datei aus dem Governance-Board</b> oder ein <b>Link</b> auf ein Dokument in SharePoint. Die Kachel zeigt bis zu drei davon als Links. Ist nichts hinterlegt, führt <b>„→ im RMS"</b> wie bisher zu einem Regelwerk mit passendem Titel.</li>
         <li style="${li}">Leere Ebenen bekommen keine Spalte: Was es nirgends gibt, verstopft die Ansicht nicht.</li>
       </ul>
       <div style="${hint}">📄 <b>Quelle:</b> die Zuständigkeiten-Mappe des Corporate-Governance-Boards

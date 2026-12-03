@@ -13,7 +13,7 @@ import vm from 'vm';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire as _requireFuerHelfer } from 'module';
-const { jsArg } = _requireFuerHelfer(import.meta.url)('../js/util.js');   // echter Helfer für Inline-Handler
+const { jsArg, sichereUrl } = _requireFuerHelfer(import.meta.url)('../js/util.js');   // echter Helfer für Inline-Handler
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 let pass = 0, fail = 0;
@@ -74,7 +74,7 @@ function umgebung(opt = {}) {
     },
   };
   ctx.globalThis = ctx;
-  ctx.jsArg ??= jsArg; vm.createContext(ctx);
+  ctx.jsArg ??= jsArg; ctx.sichereUrl ??= sichereUrl; vm.createContext(ctx);
   vm.runInContext(quelle, ctx);
   vm.runInContext(`GOV_EINTRAEGE.push(...${JSON.stringify(startbestand(vm.runInContext('GOV_KATEGORIEN', ctx)))});
     GOV_WEITERE.push(...${JSON.stringify(WEITERE)});`, ctx);
@@ -411,6 +411,76 @@ ok(!/gsKatZiehStart|gsKatAblegen/.test(sNur.felder['govstruktur-mount'].innerHTM
 sNur.ctx.gsKatZiehStart(ev(), 6);
 await sNur.ctx.gsKatAblegen(ev(), th(), 0);
 ok(sNur.zustand.gespeichert.length === 0, 'Und gespeichert wird nichts');
+
+/* ── 8e) Stand „in Verbesserung“ und hinterlegte Richtlinien und Regelwerke ── */
+const v = umgebung();
+await v.ctx.initGovStruktur();
+const vs = (id, wert) => { v.el(id).value = wert; };
+ok(v.w('Object.keys(GOV_STATUS).join()') === 'gueltig,verbesserung,arbeit,offen', 'Neuer Stand zwischen gültig und in Arbeit');
+ok(v.w('gsGilt("verbesserung")') === true && v.w('gsGilt("gueltig")') === true && v.w('gsGilt("arbeit")') === false,
+  'In Verbesserung gilt weiter');
+ok(/in Verbesserung \(gültig\)/.test(v.felder['govstruktur-mount'].innerHTML), 'Die Kennzahlen zeigen den neuen Stand');
+
+v.w('gsBearbeiten(0);');
+ok(/Hinterlegte Richtlinien und Regelwerke/.test(v.zustand.modal) && /value="Regelwerk: Informationssicherheit"/.test(v.zustand.modal),
+  'Der Dialog bietet das Hinterlegen an, mit den Regelwerken des RMS als Vorschlag');
+ok(/in Verbesserung \(gültig\)/.test(v.zustand.modal), 'Und den neuen Stand zur Auswahl');
+const hinterlege = (text) => { vs('gs-f-hinterlegen', text); v.w('gsHinterlegen()'); return v.w('JSON.stringify(_gsEdit.hinterlegt)'); };
+let hl = JSON.parse(hinterlege('Regelwerk: Informationssicherheit'));
+ok(hl.length === 1 && hl[0].typ === 'regelwerk' && hl[0].id === '42', 'Ein Regelwerk aus dem RMS lässt sich hinterlegen');
+ok(v.el('gs-f-hinterlegen').value === '' && /Informationssicherheit/.test(v.el('gs-hinterlegt').innerHTML), 'Das Feld leert sich, die Liste zeigt es');
+hinterlege('informationssicherheit');
+ok(v.zustand.toasts.at(-1) === 'Das ist schon hinterlegt.', 'Zweimal dasselbe geht nicht (auch ohne Vorsilbe, klein geschrieben)');
+hl = JSON.parse(hinterlege('https://dihag.sharepoint.com/sites/Legal/Freigegebene%20Dokumente/Richtlinie%20Reisen.pdf'));
+ok(hl.length === 2 && hl[1].typ === 'dokument' && hl[1].titel === 'Richtlinie Reisen.pdf', 'Ein Link wird hinterlegt, der Titel kommt aus dem Dateinamen');
+hl = JSON.parse(hinterlege('https://dihag.sharepoint.com/:w:/s/Legal/EabcXYZ?e=1'));
+ok(hl[2].titel === 'Dokument (Link)', 'Ein Freigabelink ohne Dateinamen heißt „Dokument (Link)“');
+hinterlege('javascript:alert(1)');
+ok(JSON.parse(v.w('JSON.stringify(_gsEdit.hinterlegt)')).length === 3 && /https:\/\//.test(v.zustand.toasts.at(-1)), 'Andere Schemata als http(s) werden abgelehnt');
+hinterlege('Gibt es nicht');
+ok(/Nichts gefunden/.test(v.zustand.toasts.at(-1)), 'Unbekanntes wird nicht hinterlegt');
+v.w(`_gsGovDocs = [{ name: 'Kodex.docx', folder: 'Entwürfe', webUrl: 'https://dihag.sharepoint.com/sites/Legal/Kodex.docx' }];`);
+ok(/value="Dokument: Entwürfe\/Kodex.docx"/.test(v.w('_gsVorschlaegeHtml()')), 'Dateien des Governance-Boards stehen in den Vorschlägen');
+hl = JSON.parse(hinterlege('Dokument: Entwürfe/Kodex.docx'));
+ok(hl.length === 4 && hl[3].url === 'https://dihag.sharepoint.com/sites/Legal/Kodex.docx', 'Eine Datei aus dem Governance-Board lässt sich hinterlegen');
+v.w('gsHinterlegtEntfernen(2);');
+ok(JSON.parse(v.w('JSON.stringify(_gsEdit.hinterlegt)')).length === 3, 'Und wieder entfernen');
+
+const e0 = v.w('JSON.parse(JSON.stringify(gsEintraege()[0]))');
+vs('gs-f-titel', e0.titel); vs('gs-f-kategorie', e0.kategorie); vs('gs-f-art', e0.art); vs('gs-f-owner', e0.owner || '');
+vs('gs-f-status', 'verbesserung'); vs('gs-f-dokument', ''); vs('gs-f-version', ''); vs('gs-f-datum', '');
+await v.ctx.gsUebernehmen();
+const gespeichert0 = v.zustand.gespeichert.at(-1).eintraege[0];
+ok(gespeichert0.status === 'verbesserung' && gespeichert0.hinterlegt.length === 3, 'Gespeichert: neuer Stand und drei Hinterlegungen');
+const kachelHtml = v.felder['govstruktur-mount'].innerHTML;
+ok(/openDetail\(&quot;42&quot;\)|openDetail\("42"\)/.test(kachelHtml), 'Die Kachel öffnet das hinterlegte Regelwerk im RMS');
+ok(/href="https:\/\/dihag\.sharepoint\.com\/sites\/Legal\/Kodex\.docx" target="_blank" rel="noopener noreferrer"/.test(kachelHtml),
+  'Und das Dokument in einem neuen Fenster');
+ok(/background:#e8f0f7/.test(kachelHtml), 'Die Kachel trägt die Farbe des neuen Stands');
+v.w('gsStatusFilter("verbesserung")');
+ok(v.w('gsGefiltert().length') === 1, 'Nach dem neuen Stand lässt sich filtern');
+v.w('gsStatusFilter(""); gsSuche("Kodex.docx")');
+ok(v.w('gsGefiltert().length') === 1, 'Die Suche findet Regelungen auch über das Hinterlegte');
+v.w('gsSuche("")');
+
+// Alles entfernen: das Feld verschwindet aus der Datei
+v.w('gsBearbeiten(0); gsHinterlegtEntfernen(0); gsHinterlegtEntfernen(0); gsHinterlegtEntfernen(0);');
+await v.ctx.gsUebernehmen();
+ok(!('hinterlegt' in v.zustand.gespeichert.at(-1).eintraege[0]), 'Ohne Hinterlegung bleibt die Datei schlank');
+
+// Unsaubere Daten von Hand: ungültige Einträge werden nicht gezeigt
+v.w(`gsEintraege()[0].hinterlegt = [{ typ: 'dokument', titel: 'x', url: 'javascript:alert(1)' }, { typ: 'regelwerk', id: '999', titel: 'Weg' }];`);
+const kaputtHtml = v.w('gsHinterlegtLinks(gsEintraege()[0], null)');
+ok(!/javascript:/.test(kaputtHtml) && /nicht mehr im RMS/.test(kaputtHtml), 'Ein Link mit falschem Schema erscheint nicht, ein fehlendes Regelwerk ist durchgestrichen');
+
+// Auch die Einträge außerhalb der Pyramide
+v.w('gsWeitereBearbeiten(0);');
+ok(/Hinterlegte Richtlinien und Regelwerke/.test(v.zustand.modal), 'Auch Leitbild, Politik und KBV bekommen das Feld');
+hinterlege('https://dihag.sharepoint.com/sites/Legal/Leitbild.pdf');
+const w0 = v.w('JSON.parse(JSON.stringify(gsWeitere()[0]))');
+vs('gs-w-titel', w0.titel); vs('gs-w-bereich', w0.bereich); vs('gs-w-owner', w0.owner || ''); vs('gs-w-status', 'verbesserung');
+await v.ctx.gsWeitereUebernehmen();
+ok(v.zustand.gespeichert.at(-1).weitere[0].hinterlegt[0].titel === 'Leitbild.pdf', 'Und speichern es');
 
 /* ── 9) Gleichzeitigkeit ── */
 const c = umgebung({ meta: 'fremd' });

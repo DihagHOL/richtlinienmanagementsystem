@@ -35,7 +35,9 @@ const MH_STATUS = {
   teils: { symbol: '◐', label: 'teils hergeleitet, Lücke genannt', kurz: 'teils', farbe: '#F08300' },
   offen: { symbol: '○', label: 'offen, Entscheidung nötig', kurz: 'offen', farbe: '#b91c1c' },
 };
-const MH_REGELWERK_STATUS = { gueltig: 'gültig', arbeit: 'in Arbeit', offen: 'offen' };
+const MH_REGELWERK_STATUS = { gueltig: 'gültig', verbesserung: 'in Verbesserung (gültig)', arbeit: 'in Arbeit', offen: 'offen' };
+/** Gilt eine Regelung? Auch „in Verbesserung“ gilt weiter. */
+const _mhGilt = (s) => s === 'gueltig' || s === 'verbesserung';
 const MH_SYSTEME = 'ISO 9001, ISO 14001, ISO 45001, ISO 50001 und ISO 27001 (integriertes Managementsystem)';
 
 /** Die Reiter, in denen eine Angabe gepflegt wird. */
@@ -109,15 +111,15 @@ function mhBauen(q) {
   const politikOffen = [];
   if (!gov) politikOffen.push('Das Konzernregelwerk (Governance-Struktur) war nicht lesbar, die Politik kann nicht beschrieben werden.');
   else if (!unternehmenspolitik.length) politikOffen.push('Eine Unternehmenspolitik ist im Konzernregelwerk nicht geführt. Sie ist von der Geschäftsführung festzulegen.');
-  else if (!unternehmenspolitik.some(e => e.status === 'gueltig')) politikOffen.push(`Die Unternehmenspolitik ist noch nicht gültig (Status: ${sl(unternehmenspolitik[0].status)}). Entscheidung: Geschäftsführung.`);
-  const politikNochNicht = politik.filter(e => e.status !== 'gueltig' && !unternehmenspolitik.includes(e)).map(e => e.titel);
+  else if (!unternehmenspolitik.some(e => _mhGilt(e.status))) politikOffen.push(`Die Unternehmenspolitik ist noch nicht gültig (Status: ${sl(unternehmenspolitik[0].status)}). Entscheidung: Geschäftsführung.`);
+  const politikNochNicht = politik.filter(e => !_mhGilt(e.status) && !unternehmenspolitik.includes(e)).map(e => e.titel);
   if (politikNochNicht.length) politikOffen.push(`Noch nicht gültig: ${politikNochNicht.join('; ')}.`);
 
   // Konzernregelwerk nach Dokumentenart (Pyramide der Governance-Struktur).
   const arten = gov && Array.isArray(gov.arten) ? gov.arten : [];
   const artZeilen = arten.map(a => {
     const rel = govEintraege.filter(e => e.art === a.key);
-    return [a.key, String(a.erklaerung || ''), String(rel.filter(e => e.status === 'gueltig').length),
+    return [a.key, String(a.erklaerung || ''), String(rel.filter(e => _mhGilt(e.status)).length),
       String(rel.filter(e => e.status === 'arbeit').length), String(rel.filter(e => e.status === 'offen').length)];
   }).filter(z => z.slice(2).some(n => n !== '0'));
 

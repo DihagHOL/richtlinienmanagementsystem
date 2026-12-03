@@ -308,4 +308,16 @@ ok(/\.mh-dok\b/.test(lies('css/style.css')) && /\.mh-chip-offen\b/.test(lies('cs
 const kern = lies('js/managementhandbuch.js');
 ok(!/spCreate|createList|\/lists\//.test(kern), 'Das Modul legt nichts in SharePoint an, nur die eine Datei');
 
+/* ── „In Verbesserung“ gilt weiter (Governance-Struktur, 03.12.2026) ── */
+const offenText = (x) => x.kapitel.flatMap(k2 => k2.offen).join(' ');
+ok(/Unternehmenspolitik ist noch nicht gültig/.test(offenText(d)), 'Grundfall: Eine Unternehmenspolitik in Arbeit gilt noch nicht');
+const govV = JSON.parse(JSON.stringify(gov));
+govV.weitere[0].status = 'verbesserung';
+govV.eintraege[1].status = 'verbesserung';
+const dv = mitKatalog(Object.assign(quellen(), { gov: govV }));
+ok(!/Unternehmenspolitik ist noch nicht gültig/.test(offenText(dv)), 'Eine Unternehmenspolitik in Verbesserung gilt');
+const artTab = dv.kapitel.flatMap(k2 => k2.tabellen).find(t => t.titel === 'Konzernregelwerk nach Dokumentenart');
+ok(artTab && artTab.zeilen.find(z => z[0] === 'Handbuch')[2] === '2' && artTab.zeilen.find(z => z[0] === 'Handbuch')[3] === '0',
+  'In der Pyramide zählt eine Regelung in Verbesserung bei „gültig“');
+
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`); process.exit(fail ? 1 : 0);
