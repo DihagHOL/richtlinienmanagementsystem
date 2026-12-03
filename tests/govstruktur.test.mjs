@@ -299,7 +299,7 @@ ok(kw('gsEintraege().length') === 70, 'Keine einzige ist dabei verloren gegangen
 
 const einzeln = umgebung();
 await einzeln.ctx.initGovStruktur();
-einzeln.w('_gsDaten.arten = [{ key: "Nur eine", erklaerung: "" }]; _gsDaten.kategorien = ["Nur eine"];');
+einzeln.w('_gsDaten.arten = [{ key: "Nur eine", erklaerung: "" }]; _gsDaten.kategorien = ["Nur eine"]; _gsDaten.eintraege = [{ kategorie: "Nur eine", art: "Nur eine", titel: "X", status: "offen" }];');
 await einzeln.ctx.gsEbeneLoeschen(0);
 await einzeln.ctx.gsKategorieLoeschen(0);
 ok(einzeln.w('_gsDaten.arten.length') === 1 && einzeln.w('_gsDaten.kategorien.length') === 1,
@@ -334,6 +334,83 @@ const alt2 = umgebung({ geladen: { daten: { eintraege: [{ kategorie: 'Compliance
 await alt2.ctx.initGovStruktur();
 ok(alt2.w('gsArten().length') === 7 && alt2.w('gsKategorien().length') === 7,
   'Eine Fassung ohne gepflegte Köpfe fällt auf den Startbestand zurück');
+
+/* ── 8d) Zeilen, die nur an Regelungen stehen, und Zeilen ziehen ──
+   Anlass 03.12.2026: Im Dialog wurde bei acht Regelungen eine neue Kategorie eingetippt.
+   Die Zeile erschien unten, stand aber nicht in der gepflegten Reihenfolge. Die Pfeile
+   zählten in der angezeigten Liste, griffen ins Leere und schrieben null in die Datei. */
+const KATS = ['Allgemein', 'Recht', 'Compliance', 'Finanzen', 'Nachhaltigkeit', null, null, 'HR'];
+const regel = (kategorie, titel) => ({ kategorie, art: 'Konzernrichtlinie', titel, owner: '', status: 'offen' });
+const kaputtGeladen = { daten: {
+  arten: [{ key: 'Policy', erklaerung: '' }, { key: 'Konzernrichtlinie', erklaerung: '' }],
+  kategorien: KATS,
+  eintraege: [regel('Allgemein', 'A'), regel('Finanzen', 'F'), regel('HR', 'H'), regel('Security / IMS', 'S1'), regel('Security / IMS', 'S2')],
+}, geaendertAm: 'z' };
+const s = umgebung({ geladen: JSON.parse(JSON.stringify(kaputtGeladen)) });
+await s.ctx.initGovStruktur();
+ok(JSON.stringify(s.w('gsKategorien()')) === JSON.stringify(['Allgemein', 'Recht', 'Compliance', 'Finanzen', 'Nachhaltigkeit', 'HR', 'Security / IMS']),
+  'Leere Zeilen aus der Datei fallen weg, die Zeile nur an Regelungen steht hinten');
+ok(!/>null<|>undefined</.test(s.felder['govstruktur-mount'].innerHTML), 'In der Matrix steht keine Zeile „null“');
+
+await s.ctx.gsKategorieVerschieben(6, -1);
+ok(s.w('gsKategorien()[5]') === 'Security / IMS' && s.w('gsKategorien()[6]') === 'HR',
+  'Der Pfeil nach oben bewegt genau diese Zeile');
+const sGespeichert = s.zustand.gespeichert.at(-1);
+ok(sGespeichert.kategorien.length === 7 && sGespeichert.kategorien.every(k => typeof k === 'string' && k),
+  'Gespeichert wird eine Liste ohne Lücken, die Zeile ist jetzt gepflegt');
+ok(sGespeichert.historie[0].was === 'Kategorie „Security / IMS“ nach oben verschoben', 'Der Verlauf nennt die richtige Zeile');
+
+// Über den Rand: nichts geschieht, nichts wird gespeichert
+const sVorher = s.zustand.gespeichert.length;
+await s.ctx.gsKategorieVerschieben(0, -1);
+await s.ctx.gsKategorieVerschieben(6, 1);
+await s.ctx.gsKategorieVerschieben(99, -1);
+ok(s.zustand.gespeichert.length === sVorher && s.w('_gsDaten.kategorien.length') === 7,
+  'Über den Rand hinaus oder mit falschem Platz passiert nichts');
+
+// Ziehen: Security auf Nachhaltigkeit legen, dann steht sie unter Finanzen
+const th = () => { const cls = new Set(); return { classList: { add: (...c) => c.forEach(x => cls.add(x)), remove: (...c) => c.forEach(x => cls.delete(x)) }, cls }; };
+const ev = () => ({ preventDefault() { this.verhindert = true; }, dataTransfer: { setData() {}, effectAllowed: '', dropEffect: '' }, target: null });
+s.ctx.gsKatZiehStart(ev(), 5);
+const ziel = th(); const ueber = ev();
+s.ctx.gsKatZiehUeber(ueber, ziel, 4);
+ok(ueber.verhindert && ziel.cls.has('ziel-oben'), 'Beim Ziehen nach oben zeigt eine Linie über dem Ziel, wohin die Zeile kommt');
+await s.ctx.gsKatAblegen(ev(), ziel, 4);
+ok(JSON.stringify(s.w('gsKategorien()')) === JSON.stringify(['Allgemein', 'Recht', 'Compliance', 'Finanzen', 'Security / IMS', 'Nachhaltigkeit', 'HR']),
+  'Abgelegt auf Nachhaltigkeit steht Security unter Finanzen');
+ok(s.zustand.gespeichert.at(-1).historie[0].was === 'Kategorie „Security / IMS“ unter „Finanzen“ verschoben',
+  'Ein Speichern, der Verlauf sagt, wo die Zeile jetzt steht');
+ok(s.w('gsEintraege().filter(e => e.kategorie === "Security / IMS").length') === 2, 'Die Regelungen der Zeile bleiben an ihr');
+
+// Nach unten ziehen: die Zeile nimmt den Platz des Ziels ein
+s.ctx.gsKatZiehStart(ev(), 0);
+const ziel2 = th(); s.ctx.gsKatZiehUeber(ev(), ziel2, 2);
+ok(ziel2.cls.has('ziel-unten'), 'Nach unten zeigt die Linie unter dem Ziel');
+await s.ctx.gsKatAblegen(ev(), ziel2, 2);
+ok(s.w('gsKategorien().slice(0, 3).join("|")') === 'Recht|Compliance|Allgemein', 'Nach unten gezogen nimmt sie den Platz des Ziels ein');
+await s.ctx.gsKatAblegen(ev(), th(), 1);
+ok(s.w('gsKategorien()[1]') === 'Compliance', 'Ablegen ohne Ziehen ändert nichts');
+
+// Kacheln und Zeilen kommen sich nicht ins Gehege
+s.ctx.gsKatZiehStart(ev(), 3);
+const zelle = ev(); s.ctx.gsZiehUeber(zelle, { classList: { add() {} } });
+ok(!zelle.verhindert, 'Eine gezogene Zeile lässt sich nicht in einer Zelle ablegen');
+s.w('_gsKatZieht = -1;');
+s.ctx.gsZiehStart(ev(), 0);
+const kopfZiel = ev(); s.ctx.gsKatZiehUeber(kopfZiel, th(), 1);
+ok(!kopfZiel.verhindert, 'Eine gezogene Kachel lässt sich nicht auf einem Zeilenkopf ablegen');
+s.w('_gsZieht = -1;');
+
+const sHtml = s.felder['govstruktur-mount'].innerHTML;
+ok(/draggable="true" ondragstart="gsKatZiehStart\(event,\d\)"/.test(sHtml) && /ondrop="gsKatAblegen\(event,this,\d\)"/.test(sHtml),
+  'Zeilenköpfe lassen sich greifen und nehmen Zeilen an');
+ok(/Zeile nach oben">↑</.test(sHtml) && /Zeile nach unten">↓</.test(sHtml), 'Die Pfeile der Zeilen zeigen nach oben und unten');
+const sNur = umgebung({ struktur: false, geladen: JSON.parse(JSON.stringify(kaputtGeladen)) });
+await sNur.ctx.initGovStruktur();
+ok(!/gsKatZiehStart|gsKatAblegen/.test(sNur.felder['govstruktur-mount'].innerHTML), 'Ohne Recht auf den Aufbau ist nichts greifbar');
+sNur.ctx.gsKatZiehStart(ev(), 6);
+await sNur.ctx.gsKatAblegen(ev(), th(), 0);
+ok(sNur.zustand.gespeichert.length === 0, 'Und gespeichert wird nichts');
 
 /* ── 9) Gleichzeitigkeit ── */
 const c = umgebung({ meta: 'fremd' });

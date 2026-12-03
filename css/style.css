@@ -845,6 +845,10 @@ body.demo-mode .main { padding-bottom: 64px; }
 .gs-kachel[draggable="true"] { cursor: grab; }
 .gs-kachel.zieht { opacity: .4; }
 .gs-tabelle td.ziel { outline: 2px dashed var(--c-primary); outline-offset: -3px; background: #eff6ff; }
+.gs-kat .gs-kopf[draggable="true"] { cursor: grab; }
+.gs-tabelle th.gs-kat.zieht { opacity: .45; }
+.gs-tabelle th.gs-kat.ziel-oben { box-shadow: inset 0 3px 0 var(--c-primary); background: #eff6ff; }
+.gs-tabelle th.gs-kat.ziel-unten { box-shadow: inset 0 -3px 0 var(--c-primary); background: #eff6ff; }
 .gs-verlauf { font-size: .8rem; color: var(--c-muted); margin: 0 0 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gs-verlauf b { color: var(--c-text); font-weight: 600; }
 .gs-verlauf-tbl { border-collapse: collapse; width: 100%; font-size: .82rem; }

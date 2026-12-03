@@ -106,27 +106,37 @@ function gsArten() {
     ? _gsDaten.arten : GOV_ARTEN;
   // Was in Einträgen steht, aber in keiner Spalte, würde sonst unsichtbar –
   // deshalb defensiv ergänzen (z. B. nach einem Import von Hand).
-  const out = arten.slice();
+  const out = [];
+  arten.forEach(a => { if (a && _gsKopfGueltig(a.key) && !out.some(x => x.key === a.key)) out.push(a); });
   gsEintraege().forEach(e => {
-    if (e.art && !out.some(a => a.key === e.art)) out.push({ key: e.art, erklaerung: '' });
+    if (_gsKopfGueltig(e.art) && !out.some(a => a.key === e.art)) out.push({ key: e.art, erklaerung: '' });
   });
   return out;
 }
 
-/** Zeilen der Matrix. */
+/** Ein Zeilen- oder Spaltenkopf braucht einen Namen. */
+function _gsKopfGueltig(k) { return typeof k === 'string' && k.trim() !== ''; }
+
+/** Zeilen der Matrix: die gepflegte Reihenfolge, dahinter Kategorien, die nur an
+ *  Regelungen stehen (etwa im Dialog neu eingetippt). Leere Werte fallen weg. */
 function gsKategorien() {
-  const basis = (_gsDaten && Array.isArray(_gsDaten.kategorien) && _gsDaten.kategorien.length)
+  const basis = (_gsDaten && Array.isArray(_gsDaten.kategorien) && _gsDaten.kategorien.some(_gsKopfGueltig))
     ? _gsDaten.kategorien : GOV_KATEGORIEN;
-  const out = [...basis];
-  gsEintraege().forEach(e => { if (e.kategorie && !out.includes(e.kategorie)) out.push(e.kategorie); });
+  const out = [];
+  const nimm = (k) => { if (_gsKopfGueltig(k) && !out.includes(k)) out.push(k); };
+  basis.forEach(nimm);
+  gsEintraege().forEach(e => nimm(e.kategorie));
   return out;
 }
 
-/** Zeilen/Spalten im Arbeitsstand festschreiben (vor dem Ändern eines Kopfes). */
+/** Zeilen und Spalten im Arbeitsstand festschreiben, bevor ein Kopf sich ändert.
+ *  Immer so, wie die Matrix sie zeigt: Die Knöpfe zählen in der angezeigten Liste.
+ *  Stand eine Zeile nur an Regelungen und nicht in der gepflegten Liste, zeigten
+ *  die Pfeile ins Leere und schrieben null in die Datei (03.12.2026). */
 function _gsKoepfeSichern() {
   if (!_gsDaten) return;
-  if (!Array.isArray(_gsDaten.arten) || !_gsDaten.arten.length) _gsDaten.arten = JSON.parse(JSON.stringify(gsArten()));
-  if (!Array.isArray(_gsDaten.kategorien) || !_gsDaten.kategorien.length) _gsDaten.kategorien = gsKategorien();
+  _gsDaten.arten = JSON.parse(JSON.stringify(gsArten()));
+  _gsDaten.kategorien = gsKategorien();
 }
 
 /** Mehrere Verantwortliche stehen als „A/B/C“ oder „A, B“. */
@@ -221,8 +231,10 @@ async function gsDatenLaden() {
     if (gespeichert && gespeichert.daten && Array.isArray(gespeichert.daten.eintraege)) {
       const d = gespeichert.daten;
       _gsDaten = {
-        arten: (Array.isArray(d.arten) && d.arten.length) ? d.arten : JSON.parse(JSON.stringify(GOV_ARTEN)),
-        kategorien: (Array.isArray(d.kategorien) && d.kategorien.length) ? d.kategorien : [...GOV_KATEGORIEN],
+        arten: (Array.isArray(d.arten) && d.arten.some(a => a && _gsKopfGueltig(a.key)))
+          ? d.arten.filter(a => a && _gsKopfGueltig(a.key)) : JSON.parse(JSON.stringify(GOV_ARTEN)),
+        kategorien: (Array.isArray(d.kategorien) && d.kategorien.some(_gsKopfGueltig))
+          ? d.kategorien.filter(_gsKopfGueltig) : [...GOV_KATEGORIEN],
         eintraege: d.eintraege,
         weitere: Array.isArray(d.weitere) ? d.weitere : [],
         historie: Array.isArray(d.historie) ? d.historie : [],
@@ -352,7 +364,7 @@ function renderGovStruktur() {
       (Verbindlichkeitsebene). ${schreiben
         ? 'Kachel anklicken zum Bearbeiten, <b>ziehen</b> verschiebt sie in eine andere Zelle, <b>+</b> legt dort eine neue an.'
           + (gsDarfStruktur()
-            ? ' Zeilen und Spalten lassen sich über ihre Köpfe umbenennen, verschieben und ergänzen.'
+            ? ' Zeilen und Spalten lassen sich über ihre Köpfe umbenennen, verschieben und ergänzen. Eine Zeile lässt sich auch am Kopf greifen und an ihren neuen Platz ziehen.'
             : ' Den <b>Aufbau</b> (Zeilen und Spalten) ändert nur, wer dafür eigens freigeschaltet ist.')
         : '👁 Nur-Lese-Zugriff. Änderungen sind gesperrt.'}
       Startbestand aus der Zuständigkeiten-Mappe des Corporate-Governance-Boards,
@@ -418,7 +430,7 @@ function gsMatrixHtml(rows, schreiben) {
       title="${esc(titel)}">${zeichen}</button>`;
 
   const kopf = `<tr>
-      <th class="gs-ecke">Kategorie${struktur ? ' <span class="gs-hinweis">Kopf anklicken zum Umbenennen</span>' : ''}</th>
+      <th class="gs-ecke">Kategorie${struktur ? ' <span class="gs-hinweis">Kopf anklicken zum Umbenennen, Zeile am Kopf ziehen zum Verschieben</span>' : ''}</th>
       ${arten.map((a, i) => `<th title="${esc(a.erklaerung || a.key)}">
         <div class="gs-kopf${struktur ? ' klickbar' : ''}"
           ${struktur ? `onclick="gsEbeneBearbeiten(${i})" role="button" tabindex="0"
@@ -436,15 +448,18 @@ function gsMatrixHtml(rows, schreiben) {
   const koerper = kategorien.map((k, ki) => {
     const inZeile = rows.filter(e => e.kategorie === k);
     return `<tr>
-      <th class="gs-kat">
+      <th class="gs-kat"${struktur ? ` ondragover="gsKatZiehUeber(event,this,${ki})" ondragleave="gsKatZiehRaus(this)"
+          ondrop="gsKatAblegen(event,this,${ki})"` : ''}>
         <div class="gs-kopf${struktur ? ' klickbar' : ''}"
           ${struktur ? `onclick="gsKategorieBearbeiten(${ki})" role="button" tabindex="0"
+            draggable="true" ondragstart="gsKatZiehStart(event,${ki})" ondragend="gsKatZiehEnde(event)"
+            title="Anklicken zum Umbenennen, ziehen zum Verschieben"
             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();gsKategorieBearbeiten(${ki})}"` : ''}>
           <span class="gs-kopf-t">${esc(k)}</span>
           <span class="gs-n">${inZeile.length}</span>
           ${struktur ? `<span class="gs-pfeile">
-            ${ki > 0 ? pfeil('gsKategorieVerschieben', ki, -1, '‹', 'Zeile nach oben') : ''}
-            ${ki < kategorien.length - 1 ? pfeil('gsKategorieVerschieben', ki, 1, '›', 'Zeile nach unten') : ''}
+            ${ki > 0 ? pfeil('gsKategorieVerschieben', ki, -1, '↑', 'Zeile nach oben') : ''}
+            ${ki < kategorien.length - 1 ? pfeil('gsKategorieVerschieben', ki, 1, '↓', 'Zeile nach unten') : ''}
           </span>` : ''}
         </div></th>
       ${arten.map((a, ai) => {
@@ -872,7 +887,7 @@ async function gsEbeneVerschieben(i, richtung) {
   if (!gsDarfStruktur()) { toast('Den Aufbau der Governance-Struktur darf nur ändern, wer dafür freigeschaltet ist.', 'error'); return; }
   _gsKoepfeSichern();
   const j = i + richtung;
-  if (j < 0 || j >= _gsDaten.arten.length) return;
+  if (!(i >= 0 && i < _gsDaten.arten.length) || j < 0 || j >= _gsDaten.arten.length) return;
   const [a] = _gsDaten.arten.splice(i, 1);
   _gsDaten.arten.splice(j, 0, a);
   renderGovStruktur();
@@ -976,15 +991,71 @@ async function gsKategorieUmziehenUndLoeschen(i) {
     `Kategorie „${alt}“ entfernt, Regelungen nach „${ziel}“ verschoben`);
 }
 
+/** Eine Zeile von Platz `von` auf Platz `nach` setzen. @returns ihr Name, oder '' wenn nichts geschah. */
+function _gsKategorieUmsetzen(von, nach) {
+  const liste = _gsDaten && _gsDaten.kategorien;
+  if (!Array.isArray(liste) || von === nach) return '';
+  if (!(von >= 0 && von < liste.length) || !(nach >= 0 && nach < liste.length)) return '';
+  const [k] = liste.splice(von, 1);
+  liste.splice(nach, 0, k);
+  return k;
+}
+
 async function gsKategorieVerschieben(i, richtung) {
   if (!gsDarfStruktur()) { toast('Den Aufbau der Governance-Struktur darf nur ändern, wer dafür freigeschaltet ist.', 'error'); return; }
   _gsKoepfeSichern();
-  const j = i + richtung;
-  if (j < 0 || j >= _gsDaten.kategorien.length) return;
-  const [k] = _gsDaten.kategorien.splice(i, 1);
-  _gsDaten.kategorien.splice(j, 0, k);
+  const k = _gsKategorieUmsetzen(i, i + richtung);
+  if (!k) return;
   renderGovStruktur();
   await gsSpeichern('Reihenfolge gespeichert ✓', `Kategorie „${k}“ nach ${richtung < 0 ? 'oben' : 'unten'} verschoben`);
+}
+
+/* Zeilen ziehen: Der Kopf einer Zeile lässt sich greifen und auf einen anderen
+   Zeilenkopf legen. Die Zeile nimmt dessen Platz ein, ein Speichern statt vieler
+   Pfeilklicks. Kacheln und Zeilen stören sich nicht: Jede Seite nimmt nur an,
+   was bei ihr gestartet wurde. */
+let _gsKatZieht = -1;   // Platz der gerade gezogenen Zeile
+
+function gsKatZiehStart(ev, ki) {
+  if (!gsDarfStruktur()) return;
+  _gsKatZieht = ki;
+  try {
+    ev.dataTransfer.effectAllowed = 'move';
+    ev.dataTransfer.setData('text/plain', 'kategorie:' + ki);   // Firefox braucht Nutzlast
+  } catch (e) { /* egal, der Platz steht in _gsKatZieht */ }
+  const th = ev.target && ev.target.closest ? ev.target.closest('th') : null;
+  if (th && th.classList) th.classList.add('zieht');
+}
+
+function gsKatZiehEnde() {
+  _gsKatZieht = -1;
+  document.querySelectorAll('.gs-tabelle th.gs-kat').forEach(th => th.classList.remove('zieht', 'ziel-oben', 'ziel-unten'));
+}
+
+function gsKatZiehUeber(ev, th, ki) {
+  if (_gsKatZieht < 0 || ki === _gsKatZieht) return;
+  ev.preventDefault();                       // ohne das lehnt der Browser das Ablegen ab
+  ev.dataTransfer.dropEffect = 'move';
+  if (th && th.classList) th.classList.add(ki < _gsKatZieht ? 'ziel-oben' : 'ziel-unten');
+}
+
+function gsKatZiehRaus(th) { if (th && th.classList) th.classList.remove('ziel-oben', 'ziel-unten'); }
+
+async function gsKatAblegen(ev, th, ki) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  gsKatZiehRaus(th);
+  const von = _gsKatZieht;
+  _gsKatZieht = -1;
+  if (!(von >= 0) || von === ki) return;
+  if (!gsDarfStruktur()) { toast('Den Aufbau der Governance-Struktur darf nur ändern, wer dafür freigeschaltet ist.', 'error'); return; }
+  _gsKoepfeSichern();
+  const k = _gsKategorieUmsetzen(von, ki);
+  if (!k) return;
+  renderGovStruktur();
+  const liste = _gsDaten.kategorien;
+  const platz = liste.indexOf(k);
+  const lage = platz > 0 ? `unter „${liste[platz - 1]}“` : 'an den Anfang';
+  await gsSpeichern('Reihenfolge gespeichert ✓', `Kategorie „${k}“ ${lage} verschoben`);
 }
 
 /** Rückfrage, wenn an einer Zeile/Spalte noch Regelungen hängen. */
