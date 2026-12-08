@@ -158,6 +158,15 @@ ok(w(`lkKurzname('erika.muster@beispiel.de')`) === 'Muster' && w(`lkKurzname('ma
 w(`renderLandkarte();`);
 ok(/<span class="lk-kachel-person" title="Dr\. Erika Muster">👤 <span data-lk-kurz="erika\.muster@beispiel\.de">Muster<\/span>/.test(mount.innerHTML),
   'Die Kachel zeigt den Nachnamen, der volle Name steht im Hinweis');
+ok(/title="1 von 4 Schritten mit beschriebenem Ablauf">1\/4 beschrieben</.test(mount.innerHTML),
+  'Die Kette zeigt auf der Karte, wie viele Schritte beschrieben sind');
+ok((mount.innerHTML.match(/lk-kachel-offen" title="Verantwortlich für die Kette: offen">👤 offen</g) || []).length === 4,
+  'Die vier Ketten ohne Verantwortliche (mit der Themenkette) zeigen „👤 offen“, Prozesse ohne Person nicht');
+ok(/0\/1 beschrieben/.test(mount.innerHTML) && !/0\/0 beschrieben/.test(mount.innerHTML),
+  'Leere Ketten zeigen keine Zahl');
+w(`var _altP = _processes; _processes = null; renderLandkarte();`);
+ok(!/\d+\/\d+ beschrieben/.test(mount.innerHTML), 'Solange die Modelle fehlen, steht keine falsche Null auf der Karte');
+w(`_processes = _altP; renderLandkarte();`);
 w(`_lkMembers = null;`);
 
 /* ── 4) Gestaltung ── */

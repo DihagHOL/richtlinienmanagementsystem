@@ -1296,10 +1296,31 @@ function _lkEbeneMarker(k) {
   return teile.join('');
 }
 
+/**
+ * Wer die Kette verantwortet, als Kurzname. Steht dort niemand, zeigt die Kette
+ * „👤 offen“: Die Lücke soll auf der Karte zu sehen sein, ohne jede Kette zu öffnen.
+ * Prozesse ohne Person bleiben ohne Angabe.
+ */
+function _lkPersonHtml(k, pille) {
+  const person = (typeof lkVerantwortlich === 'function') ? lkVerantwortlich(k) : '';
+  const kl = pille ? 'lk-ebene-marke lk-kachel-person' : 'lk-kachel-person';
+  if (person) return `<span class="${kl}" title="${esc(lkPersonName(person))}">👤 <span data-lk-kurz="${esc(person)}">${esc(lkKurzname(person))}</span></span>`;
+  if (!lkIstKette(k)) return '';
+  return `<span class="${kl} lk-kachel-offen" title="Verantwortlich für die Kette: offen">👤 offen</span>`;
+}
+
+/** „2/6 beschrieben“: wie viele Schritte der Kette einen Ablauf haben (wie oben in der Linie). */
+function _lkStandHtml(k) {
+  if (!lkIstKette(k) || typeof _processes === 'undefined' || !Array.isArray(_processes)) return '';
+  const schritte = lkKettenSchritte(k);
+  if (!schritte.length) return '';
+  const ja = schritte.filter(s => s.modelle > 0).length;
+  return `<span class="lk-ebene-marke lk-stand" title="${ja} von ${schritte.length} Schritten mit beschriebenem Ablauf">${ja}/${schritte.length} beschrieben</span>`;
+}
+
 function _lkKachelHtml(k, i, band, schreiben) {
   const aus = !lkGiltDort(k, _lkFilter);
   const g = _lkGeltungKurz(k);
-  const person = (typeof lkVerantwortlich === 'function') ? lkVerantwortlich(k) : '';
   const typ = lkTyp(lkTypVon(k, band));
   const ablauf = lkIstProzess(k);
   return `<div class="lk-kachel${aus ? ' lk-aus' : ''}${typ ? '' : ' lk-kategorie'}${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, band)}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
@@ -1309,9 +1330,9 @@ function _lkKachelHtml(k, i, band, schreiben) {
         ${k.unter ? `<div class="lk-kachel-unter">${esc(k.unter)}</div>` : ''}
         ${_lkUnterbaumHtml(_lkWerk, k, [])}
         <div class="lk-kachel-fuss">
-          ${person ? `<span class="lk-kachel-person" title="${esc(lkPersonName(person))}">👤 <span data-lk-kurz="${esc(person)}">${esc(lkKurzname(person))}</span></span>` : ''}
+          ${_lkPersonHtml(k)}
           ${g ? `<span class="lk-kachel-geltung">${esc(g)}</span>` : ''}
-          ${_lkEbeneMarker(k)}
+          ${_lkEbeneMarker(k)}${_lkStandHtml(k)}
           ${ablauf && (typeof nfKachelMarker === 'function') ? nfKachelMarker(k) : ''}
           ${_lkPzMarker(k)}
           ${_lkGliederungZeichen(_lkWerk, k)}
@@ -1330,7 +1351,7 @@ function _lkPfeilHtml(k, i, schreiben) {
       ${ablauf ? _lkStatusPunkt(k) : ''}<b>${esc(k.name)}</b>${lkNrText(k) ? `<span class="lk-pfeil-nr" title="Prozess-Nr.">${esc(lkNrText(k))}</span>` : ''}${ablauf && (typeof nfKachelMarker === 'function') ? ' ' + nfKachelMarker(k) : ''}${_lkPzMarker(k)}
       ${k.unter ? `<span class="lk-pfeil-unter">${esc(k.unter)}</span>` : ''}
       ${g ? `<span class="lk-pfeil-geltung">${esc(g)}</span>` : ''}
-      ${_lkEbeneMarker(k) ? `<span class="lk-pfeil-ebene">${_lkEbeneMarker(k)}</span>` : ''}
+      ${_lkEbeneMarker(k) || _lkPersonHtml(k, true) ? `<span class="lk-pfeil-ebene">${_lkPersonHtml(k, true)}${_lkEbeneMarker(k)}${_lkStandHtml(k)}</span>` : ''}
       <span class="lk-pfeil-gliederung">${_lkGliederungZeichen(_lkWerk, k)}</span>
       ${_lkUnterbaumHtml(_lkWerk, k, [])}
     </div>`;

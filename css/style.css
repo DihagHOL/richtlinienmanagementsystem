@@ -971,6 +971,9 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .lk-ebene-offen { border-color: #b45309; color: #b45309; }
 .lk-pfeil-ebene { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .lk-pfeil .lk-ebene-marke { color: #fff; border-color: rgba(255,255,255,.85); }
+.lk-kachel-person.lk-kachel-offen { color: #b45309; }
+.lk-pfeil .lk-kachel-person { font-size: .66rem; font-weight: 700; }
+.lk-pfeil .lk-kachel-person.lk-kachel-offen { color: #fff; background: rgba(0,0,0,.18); }
 .lk-zeile-archiv { opacity: .85; }
 .lk-archiv-zu { padding: 8px 12px; }
 .lk-ebene-block { font-size: .84rem; background: #f8fafc; border-left: 3px solid var(--c-primary); border-radius: 0 8px 8px 0; padding: 6px 10px; margin: 0 0 12px; line-height: 1.5; }
