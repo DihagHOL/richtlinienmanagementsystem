@@ -2332,8 +2332,62 @@ function lkKettenSchritte(k, werk) {
       .filter(v => (v.art === 'nutzt' || v.art === 'folgt') && !inKette.has(sch(v)) && sch(v) !== selbst).map(mitKette);
     const ein = lkVerweiseAuf(x.werk, x.kachel.id)
       .filter(v => (v.art === 'nutzt' || v.art === 'folgt') && !inKette.has(sch(v)) && sch(v) !== selbst).map(mitKette);
-    return { werk: x.werk, kachel: x.kachel, modelle: lkProzesseVon(x.kachel, x.werk).length, rollen, ein, aus, neben: neben(x) };
+    return { werk: x.werk, kachel: x.kachel, modelle: lkProzesseVon(x.kachel, x.werk).length, rollen, ein, aus, neben: neben(x),
+      regeln: _lkRegelnVon(x.kachel, x.werk), werkzeuge: lkWerkzeugeVon(x.kachel) };
   });
+}
+
+/* ── Regeln und Werkzeug eines Schritts (Ebene 3 und 4) ──────────────────
+ * Regeln: die Regelwerke an der Kachel und die in ihren Modellen verknüpften
+ * (Zwischenspeicher der Prozessliste, fehlende liest die Linie nach).
+ * Werkzeug: das Feld „werkzeuge“ der Kachel (Assets aus dem Register) und,
+ * solange dort nichts steht, die Anwendungen aus den Notfallangaben.
+ */
+let _lkAssetListe = null;   // Assetregister für die Werkzeuge; null = noch nicht geladen
+
+function _lkRegelnVon(kachel, werk) {
+  const ids = new Set((Array.isArray(kachel.regelwerke) ? kachel.regelwerke : []).map(String));
+  let fehlen = 0;
+  lkProzesseVon(kachel, werk).forEach(m => {
+    const e = (typeof procLinksVon === 'function') ? procLinksVon(m.itemId + '|' + (m.modified || '')) : null;
+    if (e) e.p.forEach(id => ids.add(String(id))); else fehlen++;
+  });
+  return { ids: [...ids], fehlen };
+}
+
+function _lkAssetVon(id) {
+  const liste = Array.isArray(_lkAssetListe) ? _lkAssetListe
+    : ((typeof _nfAssets !== 'undefined' && Array.isArray(_nfAssets)) ? _nfAssets : []);
+  const s = String(id);
+  return liste.find(a => String(a.id) === s || (a.quelleId && String(a.quelleId) === s)) || null;
+}
+
+/** Eine Anwendung, mit der gearbeitet wird (keine Server, Netze, Gebäude). */
+function _lkIstAnwendung(a) { return !!a && /hardware \/ software|anwendung|software/i.test(String(a.kategorie || '')); }
+
+/** Von der IT selbst gebaut: Hersteller, Betreiber oder Tags nennen die Eigenentwicklung. */
+function lkIstEigenentwicklung(a) {
+  return !!a && /eigenentwicklung/i.test([a.hersteller, a.betreiber, Array.isArray(a.tags) ? a.tags.join(' ') : a.tags].join(' '));
+}
+
+/** Werkzeuge einer Kachel: [{ id, title, quelle: 'karte'|'notfall', eigen }]. */
+function lkWerkzeugeVon(kachel) {
+  const out = [];
+  const gesehen = new Set();
+  const dazu = (roh, quelle) => {
+    const id = String((roh && typeof roh === 'object') ? (roh.id || '') : (roh || '')).trim();
+    if (!id || gesehen.has(id)) return;
+    const a = _lkAssetVon(id);
+    if (quelle === 'notfall' && !_lkIstAnwendung(a)) return;
+    gesehen.add(id);
+    out.push({ id, title: a ? (a.title || a.titel || '') : ((roh && roh.title) || ''), quelle, eigen: lkIstEigenentwicklung(a) });
+  };
+  (Array.isArray(kachel.werkzeuge) ? kachel.werkzeuge : []).forEach(id => dazu(id, 'karte'));
+  if (!out.length) {
+    const bcm = (kachel.bcm && Array.isArray(kachel.bcm.assets)) ? kachel.bcm.assets : [];
+    bcm.forEach(a => dazu(a, 'notfall'));
+  }
+  return out;
 }
 
 /** Rollen aus den Bahnen der Modelle einer Kachel, soweit sie schon gelesen sind (Zwischenspeicher der Verantwortung). */
@@ -2350,19 +2404,38 @@ let _lkLinieAuswahl = null;   // { kette, i }: der zuletzt gezeigte Schritt, ble
  * neu zeichnen. Gespeichert wird nichts: Die Rollen gehören zu den Modellen.
  */
 async function _lkLinieRollenLaden(k) {
-  if (typeof _vwBahnenCache === 'undefined' || typeof vwBahnenAusXml !== 'function' || typeof spGetProcessXml !== 'function') return;
+  if (typeof spGetProcessXml !== 'function') return;
+  const bahnen = typeof _vwBahnenCache !== 'undefined' && typeof vwBahnenAusXml === 'function';
+  const links = typeof procLinksVon === 'function' && typeof procEintragAusXml === 'function' && typeof procLinksMerken === 'function';
   const offen = [];
-  lkKettenSchritte(k).filter(s => !s.rollen.length).forEach(s => lkProzesseVon(s.kachel, s.werk).forEach(m => {
-    if (!(m.itemId in _vwBahnenCache) && !offen.some(o => o.itemId === m.itemId)) offen.push(m);
+  lkKettenSchritte(k).forEach(s => lkProzesseVon(s.kachel, s.werk).forEach(m => {
+    const ohneRolle = bahnen && !s.rollen.length && !(m.itemId in _vwBahnenCache);
+    const ohneLink = links && !procLinksVon(m.itemId + '|' + (m.modified || ''));
+    if ((ohneRolle || ohneLink) && !offen.some(o => o.m.itemId === m.itemId)) offen.push({ m, ohneRolle, ohneLink });
   }));
   if (!offen.length) return;
   for (let i = 0; i < offen.length; i += 8) {
-    await Promise.all(offen.slice(i, i + 8).map(async m => {
-      try { _vwBahnenCache[m.itemId] = vwBahnenAusXml(await spGetProcessXml(m.itemId, (typeof spProzessStand === 'function') ? spProzessStand(m) : '')); }
-      catch (e) { _vwBahnenCache[m.itemId] = null; }
+    await Promise.all(offen.slice(i, i + 8).map(async ({ m, ohneRolle, ohneLink }) => {
+      try {
+        const xml = await spGetProcessXml(m.itemId, (typeof spProzessStand === 'function') ? spProzessStand(m) : '');
+        if (ohneRolle) _vwBahnenCache[m.itemId] = vwBahnenAusXml(xml);
+        if (ohneLink) procLinksMerken(m.itemId + '|' + (m.modified || ''), procEintragAusXml(xml), true);
+      } catch (e) { if (ohneRolle) _vwBahnenCache[m.itemId] = null; }
     }));
   }
+  if (links) procLinksMerken(null);   // einmal speichern
   _lkLinieNeuZeichnen(k);
+}
+
+/** Das Assetregister für die Werkzeuge einmal laden (die Notfall-Ansicht teilt es, wenn sie es schon hat). */
+async function _lkAssetsLaden() {
+  if (Array.isArray(_lkAssetListe)) return false;
+  if (typeof _nfAssets !== 'undefined' && Array.isArray(_nfAssets) && _nfAssets.length) { _lkAssetListe = _nfAssets; return true; }
+  const lader = (typeof spGetAssetsVereint === 'function') ? spGetAssetsVereint : ((typeof spGetAssets === 'function') ? spGetAssets : null);
+  if (!lader) return false;
+  _lkAssetListe = [];
+  try { _lkAssetListe = (await lader()) || []; } catch (e) { _lkAssetListe = []; }
+  return true;
 }
 
 /** Die Linie im offenen Dialog neu zeichnen; der gewählte Schritt bleibt gewählt. */
@@ -2384,7 +2457,10 @@ async function _lkLinieNachladen(k) {
     for (let i = 0; i < 50 && !Array.isArray(_processes); i++) await new Promise(r => setTimeout(r, 300));
     _lkLinieNeuZeichnen(k);
   }
-  await _lkLinieRollenLaden(k);
+  await Promise.all([
+    _lkAssetsLaden().then(neu => { if (neu) _lkLinieNeuZeichnen(k); }),
+    _lkLinieRollenLaden(k),
+  ]);
 }
 
 /** Die Kette als Linie: ein Punkt je Schritt, gefüllt, wenn ein Ablauf hinterlegt ist. */
@@ -2395,13 +2471,26 @@ function _lkLinieHtml(k, schritte) {
 /** Ein Punkt der Linie. `i` ist die Stelle in der ganzen Liste der Schritte. */
 function _lkHaltestelle(k, s, i, klassen) {
   const anschluss = s.ein.length + s.aus.length;
+  const r = s.regeln.ids.length, w = s.werkzeuge.length;
+  const eigen = s.werkzeuge.filter(x => x.eigen);
   if (s.modelle) klassen.push('lk-hs-ja');
+  if (eigen.length) klassen.push('lk-hs-it');
+  const zelle = (an, inhalt, titel) => `<span class="${an ? 'lk-eb-an' : ''}" title="${esc(titel)}">${inhalt}</span>`;
+  const ebenen = [
+    s.rollen.length ? 'wer: ' + s.rollen[0] : 'wer: offen',
+    s.modelle ? 'Ablauf beschrieben' : 'Ablauf offen',
+    r ? r + ' Regelwerk' + (r === 1 ? '' : 'e') : 'Regeln offen',
+    w ? w + ' Werkzeug' + (w === 1 ? '' : 'e') : 'Werkzeug offen',
+  ];
   return `<button type="button" class="${klassen.join(' ')}" aria-pressed="false"
       onclick="lkLinieZeigen(${jsArg(k.id)},${i})"
-      title="${esc(s.kachel.name)}${s.modelle ? '' : ': Ablauf noch nicht beschrieben'}">
+      title="${esc(s.kachel.name + ': ' + ebenen.join(', '))}">
     <span class="lk-pkt" aria-hidden="true"></span>
     <span class="lk-hs-name">${esc(s.kachel.name)}</span>
     <span class="lk-hs-wer">${s.rollen.length ? esc(s.rollen[0]) : 'wer: offen'}</span>
+    <span class="lk-eb" aria-hidden="true">${zelle(s.rollen.length, '👤', ebenen[0])}${zelle(s.modelle, '🔀', ebenen[1])}${
+      zelle(r, '§' + (r ? ' ' + r : ''), ebenen[2])}${zelle(w, '🛠' + (w ? ' ' + w : ''), ebenen[3])}</span>
+    ${eigen.length ? `<span class="lk-hs-tool" title="Werkzeug der IT">${esc(eigen[0].title || 'Werkzeug der IT')}${eigen.length > 1 ? ' +' + (eigen.length - 1) : ''}</span>` : ''}
     ${anschluss ? `<span class="lk-hs-um" title="Anschluss an eine andere Kette">⇄ ${anschluss}</span>` : ''}
   </button>`;
 }
@@ -2409,6 +2498,9 @@ function _lkHaltestelle(k, s, i, klassen) {
 function _lkLinieInnen(k, schritte) {
   const n = schritte.length;
   const beschrieben = schritte.filter(s => s.modelle > 0).length;
+  const mitRegeln = schritte.filter(s => s.regeln.ids.length).length;
+  const mitWerkzeug = schritte.filter(s => s.werkzeuge.length).length;
+  const mitIt = schritte.some(s => s.werkzeuge.some(x => x.eigen));
   const eigner = String(k.prozesseigner || '').trim() || lkVerantwortlich(k);
   const offen = '<span class="lk-offen">offen</span>';
   const haupt = schritte.map((s, i) => ({ s, i })).filter(x => !x.s.neben);
@@ -2427,12 +2519,13 @@ function _lkLinieInnen(k, schritte) {
   };
   return `<div class="lk-linie-kopf">
       <span>Verantwortlich: <b>${eigner ? `<span data-lk-upn="${esc(eigner)}">${esc(lkPersonName(eigner))}</span>` : offen}</b></span>
-      <span>${n} Schritt${n === 1 ? '' : 'e'} · ${beschrieben} beschrieben</span>
+      <span title="Schritte mit beschriebenem Ablauf, mit Regelwerken, mit Werkzeug">${n} Schritt${n === 1 ? '' : 'e'} · ${beschrieben} beschrieben · Regeln ${mitRegeln}/${n} · Werkzeug ${mitWerkzeug}/${n}</span>
     </div>
     ${haupt.length ? reihe(haupt, false) : ''}
     ${neben.length ? `<div class="lk-linie-neben-titel">${haupt.length ? 'Daneben, ohne feste Reihenfolge' : 'Ohne feste Reihenfolge'}</div>${reihe(neben, true)}` : ''}
     <div class="lk-linie-legende"><span class="lk-pkt-mini lk-pkt-mini-ja"></span> Ablauf beschrieben
-      <span class="lk-pkt-mini"></span> noch offen · ⇄ Anschluss an eine andere Kette</div>
+      <span class="lk-pkt-mini"></span> noch offen · 👤 wer · 🔀 Ablauf · § Regeln · 🛠 Werkzeug · ⇄ Anschluss an eine andere Kette${
+      mitIt ? ' · <span class="lk-pkt-mini lk-pkt-mini-it"></span> Werkzeug der IT' : ''}</div>
     <div id="lk-linie-det" class="lk-linie-det" aria-live="polite">
       <span class="field-hint">Einen Schritt anklicken: Was passiert dort, wer macht es, wohin geht es danach.</span>
     </div>`;
@@ -2457,6 +2550,8 @@ function _lkLinieDetailHtml(k, i) {
     ['Ablauf', modelle.length
       ? `${modelle.length} Modell${modelle.length === 1 ? '' : 'e'} <button class="btn btn-outline btn-sm" onclick="lkModellAusDialog(${jsArg(modelle[0].itemId)})">Ablauf öffnen</button>`
       : 'noch nicht beschrieben'],
+    ['Regeln', _lkRegelnHtml(s.regeln) || offen],
+    ['Werkzeug', _lkWerkzeugHtml(s.werkzeuge) || offen],
     ['Gilt für', gb ? esc(gb) + (lkIstOffen(s.kachel, 'geltung') ? ' · ' + offen : '') : offen],
   ];
   if (s.ein.length) zeilen.push(['Kommt auch von', s.ein.map(sprung).join('<br>')]);
@@ -2466,6 +2561,25 @@ function _lkLinieDetailHtml(k, i) {
   return `<div class="lk-linie-det-kopf"><b>${name(s)}</b>
       <button class="btn btn-ghost btn-sm" onclick="${oeffnen}">Prozess öffnen</button></div>
     <table class="lk-linie-tab">${zeilen.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</table>`;
+}
+
+function _lkRegelnHtml(regeln) {
+  const pol = (id) => (typeof policyZuId === 'function') ? policyZuId(id)
+    : ((typeof State !== 'undefined' && Array.isArray(State.policies)) ? State.policies.find(p => String(p.id) === String(id)) : null);
+  const teile = regeln.ids.map(id => {
+    const p = pol(id);
+    if (!p) return `<span class="field-hint">Regelwerk ${esc(id)}: nicht gefunden</span>`;
+    return `<a href="#" onclick="closeModal();focusPolicyCard(${jsArg(String(p.id))});return false">${esc(p.title || '')}</a>${
+      p.status ? ` <span class="field-hint">· ${esc(p.status)}</span>` : ''}`;
+  });
+  if (regeln.fehlen) teile.push('<span class="field-hint">aus den Modellen wird gelesen …</span>');
+  return teile.join('<br>');
+}
+
+function _lkWerkzeugHtml(werkzeuge) {
+  const notfall = werkzeuge.some(x => x.quelle === 'notfall');
+  const teile = werkzeuge.map(x => `${esc(x.title || 'Asset ' + x.id)}${x.eigen ? ' <span class="lk-it-tag">IT</span>' : ''}`);
+  return teile.length ? teile.join('<br>') + (notfall ? '<div class="field-hint">aus den Notfallangaben (Anwendungen)</div>' : '') : '';
 }
 
 /** Einen Schritt der Linie zeigen (Klick auf den Punkt). */

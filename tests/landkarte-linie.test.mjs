@@ -195,6 +195,33 @@ ok(/Zurück zur Kette „Bedarf bis Zahlung“/.test(modal) && /Bedarf erfassen 
 w(`lkHerkunftVergessen();`);
 ok(w(`lkModellZurueckKnopf()`) === '', 'Nach der Liste ist der Weg vergessen');
 
+/* ── 3e) Vier Ebenen je Schritt: Regeln und Werkzeug ── */
+w(`State.policies = [{ id: 7, title: 'Einkaufsrichtlinie', status: 'Entwurf' }];
+  _lkAssetListe = [{ id: 'a1', title: 'Bedarfsanfrage', kategorie: 'Hardware / Software', hersteller: 'DIHAG IT (Eigenentwicklung)' },
+                   { id: 'a2', title: 'SAP R/3', kategorie: 'Hardware / Software' }, { id: 'a3', title: 'Server', kategorie: 'server' }];
+  lkKachelVonId('p-bestellen').regelwerke = ['7', '99'];
+  lkKachelVonId('p-melden').werkzeuge = ['a1'];
+  lkKachelVonId('p-zahlen').bcm = { assets: [{ id: 'a2' }, { id: 'a3' }] };
+  lkKachelOeffnen('k-einkauf');`);
+ok(/4 Schritte · 1 beschrieben · Regeln 1\/4 · Werkzeug 2\/4/.test(modal), 'Der Kopf zählt Ablauf, Regeln und Werkzeug');
+ok(/class="lk-hs lk-hs-anfang lk-hs-ja lk-hs-it"/.test(modal) && /<span class="lk-hs-tool" title="Werkzeug der IT">Bedarfsanfrage<\/span>/.test(modal),
+  'Ein Werkzeug der IT markiert den Schritt und steht darunter');
+ok(/<span class="lk-eb-an" title="2 Regelwerke">§ 2<\/span>/.test(modal) && /<span class="" title="Regeln offen">§<\/span>/.test(modal),
+  'Unter jedem Punkt: Regeln gezählt, fehlende grau');
+ok(/Werkzeug der IT<\/div>/.test(modal), 'Die Legende erklärt die Markierung');
+w(`lkLinieZeigen('k-einkauf', 1);`);
+ok(/Einkaufsrichtlinie<\/a> <span class="field-hint">· Entwurf<\/span>/.test(det.innerHTML) && /Regelwerk 99: nicht gefunden/.test(det.innerHTML),
+  'Im Schritt: Regelwerke mit Status, ein fehlendes als „nicht gefunden“');
+w(`lkLinieZeigen('k-einkauf', 2);`);
+ok(/SAP R\/3/.test(det.innerHTML) && !/Server/.test(det.innerHTML) && /aus den Notfallangaben/.test(det.innerHTML),
+  'Ohne eigenes Feld: nur Anwendungen aus den Notfallangaben, keine Server');
+w(`lkLinieZeigen('k-einkauf', 0);`);
+ok(/Bedarfsanfrage <span class="lk-it-tag">IT<\/span>/.test(det.innerHTML), 'Das Werkzeug der IT trägt die Marke');
+w(`lkKachelVonId('p-zahlen').werkzeuge = ['a1']; lkKachelOeffnen('k-einkauf'); lkLinieZeigen('k-einkauf', 2);`);
+ok(!/SAP R\/3/.test(det.innerHTML) && /Bedarfsanfrage/.test(det.innerHTML), 'Das eigene Feld hat Vorrang vor den Notfallangaben');
+w(`delete lkKachelVonId('p-bestellen').regelwerke; delete lkKachelVonId('p-melden').werkzeuge; delete lkKachelVonId('p-zahlen').werkzeuge;
+  delete lkKachelVonId('p-zahlen').bcm; _lkAssetListe = null; State.policies = [];`);
+
 /* ── 4) Gestaltung ── */
 const css = lies('css/style.css');
 ok(/\.lk-linie \{[^}]*grid-template-columns: repeat\(var\(--n\)/.test(css) && /\.lk-hs\.lk-hs-ja \.lk-pkt/.test(css), 'Linie und gefüllte Punkte sind gestaltet');

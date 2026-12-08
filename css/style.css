@@ -2060,3 +2060,11 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .lk-linie-lose .lk-hs::before, .lk-linie-lose .lk-hs::after { display: none; }
 .lk-linie-neben-titel { font-size: .76rem; font-weight: 700; color: var(--c-muted); margin: 10px 0 0; }
 .lk-zurueck { margin: -4px 0 10px -8px; }
+/* Vier Ebenen je Schritt der Linie: wer, Ablauf, Regeln, Werkzeug */
+.lk-eb { display: flex; justify-content: center; gap: 2px; margin: 4px auto 0; flex-wrap: wrap; }
+.lk-eb > span { font-size: .66rem; line-height: 16px; min-width: 18px; padding: 0 3px; border-radius: 3px; background: #f1f5f9; color: #94a3b8; filter: grayscale(1); opacity: .7; }
+.lk-eb > span.lk-eb-an { background: #dbeafe; color: #1e3a8a; filter: none; opacity: 1; }
+.lk-hs-it .lk-pkt { outline: 3px solid #5DCAA5; outline-offset: 2px; }
+.lk-hs-tool { display: inline-block; align-self: center; margin: 4px auto 0; font-size: .66rem; font-weight: 700; padding: 0 6px; border-radius: 999px; background: #E1F5EE; color: #085041; }
+.lk-it-tag { font-size: .62rem; font-weight: 700; padding: 0 5px; border-radius: 999px; background: #E1F5EE; color: #085041; }
+.lk-pkt-mini-it { background: var(--c-primary); outline: 2px solid #5DCAA5; outline-offset: 1px; }
