@@ -104,6 +104,9 @@ ok(/verantwortet Erika Muster/.test(t('kette')) && /die 3 Schritte/.test(t('kett
 ok(!/@/.test(halte.map(h => h.text + (h.liste || []).join(' ')).join(' ')), 'Keine Adresse in den Texten');
 ok(/Bedarf melden: Bedarf erfassen und genehmigen\./.test(t('schritt')) && /Antragsteller und Einkauf/.test(t('schritt')) && /Danach: Bestellen/.test(t('schritt')), 'Schritt: was, wer, danach');
 ok(/1 Modell hinterlegt/.test(t('prozess')) && /1 Regelwerk/.test(t('prozess')) && /Werkzeug: Bestellportal/.test(t('prozess')), 'Prozess: Ablauf, Regeln, Werkzeug');
+w(`lkKachelVonId('p-melden').regelwerke = ['7', '99']; State.policies = [{ id: '7', title: 'Richtlinie' }]`);
+ok(/Die Regeln, also was dabei gilt: 1 Regelwerk\./.test(w(`vfProzesseRoute({}).find(h => h.key === 'prozess').text`)), 'Ein Regelwerk, das es nicht gibt, zählt nicht mit');
+w(`lkKachelVonId('p-melden').regelwerke = ['7']; State.policies = []`);
 ok(/Bedarf melden macht, gehört zur Kette Bedarf bis Zahlung, und die verantwortet Erika Muster/.test(t('zurueck')), 'Der Weg zurück');
 ok(/1 von 3 Schritten Regeln und 2 von 3 ein Werkzeug/.test(t('ebenen')), 'Vier Ebenen mit Zahlen der Kette');
 ok(/hier Bestellportal/.test(t('it')) && /2 Prozesse mit Werkzeugen, die die IT selbst gebaut hat: Bestellportal/.test(t('it')), 'Beitrag der IT: nur Eigenentwicklungen');

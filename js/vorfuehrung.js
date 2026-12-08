@@ -61,6 +61,13 @@ function _vfListe(a) {
 
 const _vfMehrzahl = (n, eins, viele) => n + ' ' + (n === 1 ? eins : viele);
 
+/** Gibt es das Regelwerk im RMS? Ohne geladene Regelwerke zählt jede Kennung. */
+function _vfRegelDa(id) {
+  if (typeof policyZuId === 'function') return !!policyZuId(id);
+  const alle = (typeof State !== 'undefined' && Array.isArray(State.policies)) ? State.policies : [];
+  return !alle.length || alle.some(p => String(p.id) === String(id));
+}
+
 /** Ketten im Kerngeschäft: wie viele, wie viele ohne Verantwortlichen, wie viel beschrieben. */
 function vfKern() {
   const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k) && lkBandTyp(k.band) === 'kern');
@@ -110,7 +117,7 @@ function vfProzesseRoute(wahl) {
     if (i1 < 0) i1 = 0;
     const st = s[i1];
     const naechster = st.neben ? null : s.slice(i1 + 1).find(x => !x.neben);
-    const regeln = st.regeln ? st.regeln.ids.length : 0;
+    const regeln = st.regeln ? st.regeln.ids.filter(_vfRegelDa).length : 0;
     const werkzeuge = (st.werkzeuge || []).map(w => w.title).filter(Boolean);
     const mitRegeln = s.filter(x => x.regeln && x.regeln.ids.length).length;
     const mitWerkzeug = s.filter(x => (x.werkzeuge || []).length).length;
