@@ -177,7 +177,13 @@ vm.runInContext(`_assetColMeta = [
 const ohneLink = vm.runInContext(`_assetFields(${JSON.stringify({ titel: 'Tiegel', beschreibung: 'b', link: { url: '', text: '' } })})`, sctx);
 ok(!('Link' in ohneLink) && !('Attachments' in ohneLink) && ohneLink.Beschreibung === 'b', 'Spalten ohne Typangabe: leer bleibt der Link unangetastet – kein \'\' mehr, das SharePoint mit 500 quittiert');
 const mitLink = vm.runInContext(`_assetFields(${JSON.stringify({ titel: 'Tiegel', link: { url: 'https://x/y', text: 'Doku' } })})`, sctx);
-ok(mitLink.Link && mitLink.Link.Url === 'https://x/y' && mitLink.Link.Description === 'Doku', '… ein gesetzter Link geht als {Url, Description} hinein');
+ok(!('Link' in mitLink), '… und ein gesetzter auch nicht: Graph lehnt {Url, Description} in dieser Spalte mit 400 ab (live geprüft 08.12.2026)');
+ok(vm.runInContext('spAssetLinkSchreibbar()', sctx) === false && /spAssetLinkSchreibbar\(\)/.test(lies('js/assets.js')), 'Beim Speichern sagt die App, dass der Link in SharePoint gepflegt wird');
+vm.runInContext(`_assetColMeta = [{ name: 'Title', displayName: 'Asset', typ: 'text', choices: [] },
+  { name: 'Vertraulichkeit', displayName: 'Vertraulichkeit', typ: 'choice', choices: ['intern', 'vertraulich'] }];
+  _assetCols = new Set(_assetColMeta.map(c => c.name)); _assetMulti = new Set();`, sctx);
+const ohneSchutz = vm.runInContext(`_assetFields(${JSON.stringify({ titel: 'Neu', vertraulichkeit: '' })})`, sctx);
+ok(!('Vertraulichkeit' in ohneSchutz) && ohneSchutz.Title === 'Neu', 'Leere Einzelauswahl wird nicht gesendet (Graph lehnt sie ab), das Asset lässt sich ohne Schutzbedarf anlegen');
 ok(/c\.hyperlinkOrPicture \? 'link' : c\.text \? 'text' : 'unbekannt'/.test(lies('js/sharepoint.js')), 'Beim Lesen der Spalten heißt „keine Typangabe" nicht mehr „Text"');
 vm.runInContext('_sp.assetRegListId = null; _assetColMeta = []; _assetCols = null; _assetMulti = new Set();', sctx);
 const felder = vm.runInContext(`_assetFields(${JSON.stringify(gemappt)})`, sctx);

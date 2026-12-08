@@ -479,6 +479,9 @@ async function saveAsset() {
     await initAssets();
     const l = _amLuecken(a);
     toast(l.fehler.length ? `Gespeichert, ${l.fehler.length} Lücke(n) bleiben` : 'Gespeichert ✓', 'success');
+    if (a.link && a.link.url && typeof spAssetLinkSchreibbar === 'function' && !spAssetLinkSchreibbar()) {
+      toast('Der Link wurde nicht gespeichert: Die Spalte „Link zu den Informationen“ lässt sich nur direkt in SharePoint pflegen.', 'info');
+    }
   } catch (e) {
     a.historie.pop();
     if (btn) { btn.disabled = false; btn.textContent = 'Speichern'; }

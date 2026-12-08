@@ -3601,6 +3601,13 @@ function _assetLookupInfo(name) {
 /** Gibt es diese Spalte in der Liste – unter irgendeinem ihrer Namen? */
 function spAssetSpalteDa(name) { return !!_assetFeld(name); }
 
+/** Lässt sich der Link über die App schreiben? Nur bei einer Spalte mit Typangabe „Hyperlink“. */
+function spAssetLinkSchreibbar() {
+  const ziel = _assetFeld('Link');
+  const meta = ziel ? (_assetColMeta || []).find(c => c.name === ziel) : null;
+  return !!(meta && meta.typ === 'link');
+}
+
 async function _loadAssetCols(token, siteId) {
   try {
     const cols = await _get(`${SP.graphBase}/sites/${siteId}/lists/${_sp.assetRegListId}/columns?$select=name,displayName,choice,boolean,number,dateTime,text,personOrGroup,lookup,hyperlinkOrPicture`, token);
@@ -3796,6 +3803,9 @@ function _assetFields(a) {
       // Mehrfachauswahl (Werke als Standorte) bekommt ein Array, Einzelauswahl den passenden Eintrag.
       if (_assetMulti.has(ziel) || erwartet === 'Werke') wert = (erwartet === 'Werke' ? werke : String(v || '').split(',').map(x => x.trim()).filter(Boolean)).map(x => _assetInWahl(x, meta, _ASSET_WAHLART[erwartet]));
       else wert = _assetInWahl(v, meta, _ASSET_WAHLART[erwartet]);
+      // Eine leere Einzelauswahl lehnt Graph ab (400 „Invalid request“): nicht senden.
+      // Ein Asset ohne Schutzbedarf lässt sich so anlegen, offen bleibt es trotzdem.
+      if (!Array.isArray(wert) && (wert === '' || wert == null)) continue;
     } else if (meta && meta.typ === 'link') {
       wert = link.url ? { Url: link.url, Description: link.text || link.url } : null;
     } else if (meta && meta.typ === 'lookup') {
@@ -3810,9 +3820,11 @@ function _assetFields(a) {
     } else if (meta && meta.typ === 'person') {
       continue;   // Personenfelder schreibt die App nicht
     } else if (meta && meta.typ === 'unbekannt') {
-      // Die Hyperlink-Spalte ohne Typangabe: ein Link geht als {Url, Description};
-      // leer bleibt sie unangetastet. Alles andere Unbekannte lassen wir in Ruhe.
-      if (erwartet === 'Link' && link.url) fields[ziel] = { Url: link.url, Description: link.text || link.url };
+      // Die Hyperlink-Spalte ohne Typangabe (klassisches URL-Feld) lässt sich über
+      // Graph nicht schreiben: {Url, Description} beantwortet Graph mit 400 „Invalid
+      // request“, beim Anlegen wie beim Ändern (live geprüft am 08.12.2026). Der Link
+      // wird dort in SharePoint gepflegt; saveAsset sagt das. Alles andere Unbekannte
+      // lassen wir ebenso in Ruhe.
       continue;
     }
     fields[ziel] = wert;
