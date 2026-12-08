@@ -2068,3 +2068,4 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .lk-hs-tool { display: inline-block; align-self: center; margin: 4px auto 0; font-size: .66rem; font-weight: 700; padding: 0 6px; border-radius: 999px; background: #E1F5EE; color: #085041; }
 .lk-it-tag { font-size: .62rem; font-weight: 700; padding: 0 5px; border-radius: 999px; background: #E1F5EE; color: #085041; }
 .lk-pkt-mini-it { background: var(--c-primary); outline: 2px solid #5DCAA5; outline-offset: 1px; }
+.lk-hs-phase { align-self: center; margin-top: 3px; }

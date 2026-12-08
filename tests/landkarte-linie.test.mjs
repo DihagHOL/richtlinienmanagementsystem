@@ -222,6 +222,31 @@ ok(!/SAP R\/3/.test(det.innerHTML) && /Bedarfsanfrage/.test(det.innerHTML), 'Das
 w(`delete lkKachelVonId('p-bestellen').regelwerke; delete lkKachelVonId('p-melden').werkzeuge; delete lkKachelVonId('p-zahlen').werkzeuge;
   delete lkKachelVonId('p-zahlen').bcm; _lkAssetListe = null; State.policies = [];`);
 
+/* ── 3f) Werkzeuge im Editor, Phase am Schritt ── */
+w(`_lkAssetListe = [{ id: 'a1', title: 'Bedarfsanfrage', kategorie: 'Hardware / Software', hersteller: 'DIHAG IT (Eigenentwicklung)' },
+                   { id: 'a2', title: 'SAP R/3', kategorie: 'Hardware / Software' }, { id: 'a3', title: 'Server', kategorie: 'server' }];
+  _lkEditing = JSON.parse(JSON.stringify(lkKachelVonId('p-melden'))); _lkEditing.werkzeuge = [];`);
+{
+  const liste = w(`_lkWerkzeugListeHtml()`);
+  ok(/Bedarfsanfrage<\/b> <span class="lk-it-tag">IT<\/span>/.test(liste) && /SAP R\/3/.test(liste) && !/Server/.test(liste),
+    'Der Editor bietet Anwendungen an, keine Server, Eigenentwicklungen mit Marke');
+}
+w(`lkWerkzeugUmschalten('a1', true);`);
+ok(w(`_lkWerkzeugListeHtml()`).indexOf('Bedarfsanfrage') < w(`_lkWerkzeugListeHtml()`).indexOf('SAP R/3'), 'Gewählte stehen oben');
+{
+  const text = w(`_lkWerkzeugeUebernehmen(lkKachelVonId('p-melden'), _lkEditing)`);
+  ok(text === 'Werkzeuge: Bedarfsanfrage' && JSON.stringify(w(`lkKachelVonId('p-melden').werkzeuge`)) === '["a1"]', 'Speichern übernimmt die Kennungen und schreibt den Verlauf');
+  w(`_lkEditing.werkzeuge = [];`);
+  ok(w(`_lkWerkzeugeUebernehmen(lkKachelVonId('p-melden'), _lkEditing)`) === 'Werkzeuge: keine' && w(`'werkzeuge' in lkKachelVonId('p-melden')`) === false,
+    'Leer gespeichert: das Feld entfällt');
+}
+w(`_lkEditing = null; _lkAssetListe = null;`);
+w(`globalThis.pzStatus = (k) => k.status || 'identifiziert';
+  globalThis.pzStatusInfo = (s) => ({ label: s === 'poc' ? 'Umsetzung: POC läuft' : 'Identifiziert', kurz: s === 'poc' ? 'POC' : '', farbe: '#F08300' });`);
+ok(/class="lk-pz lk-hs-phase" style="--pz-c:#F08300" title="Phase: Umsetzung: POC läuft">POC</.test(w(`_lkHsPhase({ status: 'poc' })`))
+  && w(`_lkHsPhase({})`) === '', 'Die Phase steht am Schritt, sobald er mehr als identifiziert ist');
+w(`delete globalThis.pzStatus; delete globalThis.pzStatusInfo;`);
+
 /* ── 4) Gestaltung ── */
 const css = lies('css/style.css');
 ok(/\.lk-linie \{[^}]*grid-template-columns: repeat\(var\(--n\)/.test(css) && /\.lk-hs\.lk-hs-ja \.lk-pkt/.test(css), 'Linie und gefüllte Punkte sind gestaltet');

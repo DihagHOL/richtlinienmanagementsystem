@@ -2344,6 +2344,7 @@ function lkKettenSchritte(k, werk) {
  * solange dort nichts steht, die Anwendungen aus den Notfallangaben.
  */
 let _lkAssetListe = null;   // Assetregister für die Werkzeuge; null = noch nicht geladen
+let _lkAssetsLaedt = false;
 
 function _lkRegelnVon(kachel, werk) {
   const ids = new Set((Array.isArray(kachel.regelwerke) ? kachel.regelwerke : []).map(String));
@@ -2434,7 +2435,9 @@ async function _lkAssetsLaden() {
   const lader = (typeof spGetAssetsVereint === 'function') ? spGetAssetsVereint : ((typeof spGetAssets === 'function') ? spGetAssets : null);
   if (!lader) return false;
   _lkAssetListe = [];
+  _lkAssetsLaedt = true;
   try { _lkAssetListe = (await lader()) || []; } catch (e) { _lkAssetListe = []; }
+  _lkAssetsLaedt = false;
   return true;
 }
 
@@ -2488,6 +2491,7 @@ function _lkHaltestelle(k, s, i, klassen) {
     <span class="lk-pkt" aria-hidden="true"></span>
     <span class="lk-hs-name">${esc(s.kachel.name)}</span>
     <span class="lk-hs-wer">${s.rollen.length ? esc(s.rollen[0]) : 'wer: offen'}</span>
+    ${_lkHsPhase(s.kachel)}
     <span class="lk-eb" aria-hidden="true">${zelle(s.rollen.length, '👤', ebenen[0])}${zelle(s.modelle, '🔀', ebenen[1])}${
       zelle(r, '§' + (r ? ' ' + r : ''), ebenen[2])}${zelle(w, '🛠' + (w ? ' ' + w : ''), ebenen[3])}</span>
     ${eigen.length ? `<span class="lk-hs-tool" title="Werkzeug der IT">${esc(eigen[0].title || 'Werkzeug der IT')}${eigen.length > 1 ? ' +' + (eigen.length - 1) : ''}</span>` : ''}
@@ -2561,6 +2565,15 @@ function _lkLinieDetailHtml(k, i) {
   return `<div class="lk-linie-det-kopf"><b>${name(s)}</b>
       <button class="btn btn-ghost btn-sm" onclick="${oeffnen}">Prozess öffnen</button></div>
     <table class="lk-linie-tab">${zeilen.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</table>`;
+}
+
+/** Die Phase eines Schritts, sobald er mehr als „identifiziert“ ist. */
+function _lkHsPhase(kachel) {
+  if (typeof pzStatus !== 'function') return '';
+  const st = pzStatus(kachel);
+  if (st === 'identifiziert') return '';
+  const i = pzStatusInfo(st);
+  return `<span class="lk-pz lk-hs-phase" style="--pz-c:${i.farbe}" title="Phase: ${esc(i.label)}">${esc(i.kurz)}</span>`;
 }
 
 function _lkRegelnHtml(regeln) {
@@ -3443,6 +3456,7 @@ function renderLkEditor() {
         <datalist id="lk-people">${_lkPeopleOptions()}</datalist>
       </div>
       ${_lkPzEditorHtml(k)}
+      ${_lkWerkzeugEditorHtml(k)}
       ${(typeof renderGeltungsbereichSection === 'function') ? renderGeltungsbereichSection(k.geltung, 'lgb') : ''}
     </div>
     <div class="modal-footer">
@@ -3477,6 +3491,66 @@ function _lkDoppelHinweis() {
   if (el && _lkEditing) el.innerHTML = _lkDoppelHinweisText(_lkEditing);
 }
 
+/* ── Werkzeuge (Ebene 4) im Editor ───────────────────────────────────────
+ * Womit der Prozess arbeitet: Anwendungen aus dem Assetregister. Gespeichert
+ * werden nur die Kennungen; Name, Hersteller und Schutzbedarf bleiben im Register.
+ */
+function _lkWerkzeugWaehlbar(a) { return !!a && /hardware \/ software|software|anwendung|cloud/i.test(String(a.kategorie || '')); }
+
+function _lkWerkzeugEditorHtml(k) {
+  if (lkIstKette(k)) return '';
+  if (!Array.isArray(k.werkzeuge)) k.werkzeuge = [];
+  if (_lkAssetListe === null) _lkAssetsLaden().then(() => lkWerkzeugListeNeu());
+  return `<div style="border-top:1px solid var(--c-border);margin-top:6px;padding-top:10px">
+      <div style="font-weight:700;font-size:.9rem;margin-bottom:4px">Werkzeuge</div>
+      <div class="field-hint" style="margin-bottom:6px">Womit der Prozess arbeitet, aus dem Assetregister. Eigenentwicklungen der IT erscheinen an der Kette grün.
+        Bleibt es leer, zeigt die Kette die Anwendungen aus den Notfallangaben.</div>
+      <input type="text" id="lk-wz-filter" placeholder="Suchen, zum Beispiel SAP" oninput="lkWerkzeugListeNeu()" style="width:100%;margin-bottom:6px">
+      <div id="lk-wz-liste" style="max-height:220px;overflow:auto;border:1px solid var(--c-border);border-radius:8px;padding:6px 8px">${_lkWerkzeugListeHtml()}</div>
+    </div>`;
+}
+
+function _lkWerkzeugListeHtml() {
+  const k = _lkEditing;
+  if (!k) return '';
+  if (!Array.isArray(_lkAssetListe) || _lkAssetsLaedt) return '<div class="field-hint">Lade das Assetregister …</div>';
+  const gewaehlt = new Set((k.werkzeuge || []).map(String));
+  const f = String((typeof document !== 'undefined' && document.getElementById('lk-wz-filter') || {}).value || '').toLowerCase().trim();
+  const alle = _lkAssetListe.filter(a => gewaehlt.has(String(a.id)) || (_lkWerkzeugWaehlbar(a) && a.status !== 'außer Betrieb'));
+  const treffer = alle.filter(a => !f || String(a.title || '').toLowerCase().includes(f));
+  const zeile = (a) => `<label class="ack-check" style="display:flex;gap:8px;align-items:center;font-weight:500">
+      <input type="checkbox" ${gewaehlt.has(String(a.id)) ? 'checked' : ''} onchange="lkWerkzeugUmschalten(${jsArg(String(a.id))},this.checked)">
+      <span><b>${esc(a.title || '')}</b>${lkIstEigenentwicklung(a) ? ' <span class="lk-it-tag">IT</span>' : ''} <span style="color:var(--c-faint)">${esc(a.kategorie || '')}</span></span></label>`;
+  const oben = treffer.filter(a => gewaehlt.has(String(a.id)));
+  const rest = treffer.filter(a => !gewaehlt.has(String(a.id)));
+  const html = oben.map(zeile).join('') + rest.map(zeile).join('');
+  return html || '<div class="field-hint">Keine Treffer.</div>';
+}
+
+function lkWerkzeugListeNeu() {
+  const el = (typeof document !== 'undefined') ? document.getElementById('lk-wz-liste') : null;
+  if (el) el.innerHTML = _lkWerkzeugListeHtml();
+}
+
+function lkWerkzeugUmschalten(id, an) {
+  const k = _lkEditing;
+  if (!k) return;
+  const liste = (k.werkzeuge || []).map(String).filter(x => x !== String(id));
+  if (an) liste.push(String(id));
+  k.werkzeuge = liste;
+  lkWerkzeugListeNeu();
+}
+
+/** Werkzeuge an die Kachel übernehmen → Text für den Verlauf ('' = unverändert). */
+function _lkWerkzeugeUebernehmen(ziel, k) {
+  const alt = (Array.isArray(ziel.werkzeuge) ? ziel.werkzeuge : []).map(String);
+  const neu = [...new Set((Array.isArray(k.werkzeuge) ? k.werkzeuge : []).map(String).filter(Boolean))];
+  if (neu.length) ziel.werkzeuge = neu; else delete ziel.werkzeuge;
+  if (alt.join(',') === neu.join(',')) return '';
+  const name = (id) => { const a = _lkAssetVon(id); return a ? a.title : 'Asset ' + id; };
+  return `Werkzeuge: ${neu.length ? neu.map(name).join(', ') : 'keine'}`;
+}
+
 async function lkEditorSpeichern() {
   const k = _lkEditing;
   if (!k) return;
@@ -3495,6 +3569,7 @@ async function lkEditorSpeichern() {
       prozesse: [], regelwerke: [] };
     if (k.art === 'kette') neu.art = 'kette';
     _lkPzUebernehmen(neu, k);
+    _lkWerkzeugeUebernehmen(neu, k);
     lkKacheln().push(neu);
     lkNummernVergeben();
     closeModal();
@@ -3520,6 +3595,8 @@ async function lkEditorSpeichern() {
   ziel.verantwortlich = String(k.verantwortlich || '').trim();
   ziel.vertretung = String(k.vertretung || '').trim();
   const teile = _lkPzUebernehmen(ziel, k);
+  const wz = _lkWerkzeugeUebernehmen(ziel, k);
+  if (wz) teile.push(wz);
   if (alt.name !== name) teile.push(`Name: „${alt.name}" → „${name}"`);
   if (alt.band !== ziel.band) teile.push(`Band: ${_lkBandTitel(alt.band)} → ${_lkBandTitel(ziel.band)}`);
   if (alt.typ !== lkTypLabel(ziel, ziel.band)) teile.push(`Prozesstyp: ${alt.typ} → ${lkTypLabel(ziel, ziel.band)}`);
