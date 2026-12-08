@@ -364,6 +364,8 @@ function lkMitgliederLaden() {
   spGetMembers().then(m => {
     _lkMembers = m || [];
     document.querySelectorAll('datalist#lk-people').forEach(dl => { dl.innerHTML = _lkPeopleOptions(); });
+    // Was mit der Adresse gezeichnet wurde, weil die Liste noch fehlte, bekommt jetzt den Namen.
+    document.querySelectorAll('[data-lk-upn]').forEach(el => { el.textContent = lkPersonName(el.getAttribute('data-lk-upn')); });
   }).catch(() => { _lkMembers = []; });
 }
 
@@ -2285,7 +2287,7 @@ function _lkLinieHtml(k, schritte) {
   const eigner = String(k.prozesseigner || '').trim() || lkVerantwortlich(k);
   const offen = '<span class="lk-offen">offen</span>';
   return `<div class="lk-linie-kopf">
-      <span>Verantwortlich: <b>${eigner ? esc(lkPersonName(eigner)) : offen}</b></span>
+      <span>Verantwortlich: <b>${eigner ? `<span data-lk-upn="${esc(eigner)}">${esc(lkPersonName(eigner))}</span>` : offen}</b></span>
       <span>${n} Schritt${n === 1 ? '' : 'e'} · ${beschrieben} beschrieben</span>
     </div>
     <div class="lk-linie" style="--n:${proZeile}" role="group" aria-label="Schritte der Kette in ihrer Reihenfolge">
@@ -2355,6 +2357,7 @@ function lkKachelOeffnen(id) {
   const k = lkKachelVonId(id);
   if (!k) return;
   const schritte = lkIstKette(k) ? lkKettenSchritte(k) : [];
+  if (schritte.length) lkMitgliederLaden();   // Namen statt Adressen in der Kopfzeile der Linie
   const modelle = lkProzesseVon(k);
   const eigene = lkRegelwerkeVon(k);
   const schreiben = lkDarfSchreiben();

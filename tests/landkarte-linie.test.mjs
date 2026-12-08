@@ -94,7 +94,7 @@ ok(w(`lkKettenSchritte(lkKachelVonId('k-leer')).length`) === 0, 'Eine leere Kett
 /* ── 2) Der Dialog ── */
 w(`lkKachelOeffnen('k-einkauf');`);
 ok(/class="lk-linie"/.test(modal) && /4 Schritte · 1 beschrieben/.test(modal), 'Die Kette zeigt die Linie mit Zahl der Schritte');
-ok(/Verantwortlich: <b>erika\.muster@beispiel\.de<\/b>/.test(modal), 'Oben steht, wer die Kette verantwortet');
+ok(/Verantwortlich: <b><span data-lk-upn="erika\.muster@beispiel\.de">erika\.muster@beispiel\.de<\/span><\/b>/.test(modal), 'Oben steht, wer die Kette verantwortet, mit Adresse zum Nachtragen des Namens');
 ok(modal.indexOf('class="lk-linie"') < modal.indexOf('<details class="lk-mehr">') && /Kette \(Ebene 1\)/.test(modal)
   && modal.indexOf('Kette (Ebene 1)') > modal.indexOf('<details class="lk-mehr">'), 'Verwaltung, Verweise und Regelwerke stehen unter „Mehr“');
 ok((modal.match(/<details/g) || []).length === (modal.match(/<\/details>/g) || []).length, 'Der Abschnitt „Mehr“ ist geschlossen');
