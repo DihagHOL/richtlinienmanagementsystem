@@ -95,6 +95,13 @@ ok(w(`lkKettenSchritte(lkKachelVonId('k-plan')).map(s => s.neben).join()`) === '
 
 /* ── 2) Der Dialog ── */
 w(`lkKachelOeffnen('k-einkauf');`);
+{
+  const typ = w(`lkTypLabel(lkKachelVonId('k-einkauf'), 'unterstuetzung')`);
+  const band = w(`_lkBandTitel('unterstuetzung')`);
+  const doppelt = String(band).toLowerCase().startsWith(String(typ).toLowerCase());
+  ok(modal.includes(`<span class="ic-tag">${band}</span>`) === !doppelt,
+    'Der Bereich steht nur als eigenes Etikett, wenn er nicht dasselbe sagt wie der Typ');
+}
 ok(/class="lk-linie"/.test(modal) && /4 Schritte · 1 beschrieben/.test(modal), 'Die Kette zeigt die Linie mit Zahl der Schritte');
 ok(/Verantwortlich: <b><span data-lk-upn="erika\.muster@beispiel\.de">erika\.muster@beispiel\.de<\/span><\/b>/.test(modal), 'Oben steht, wer die Kette verantwortet, mit Adresse zum Nachtragen des Namens');
 ok(modal.indexOf('class="lk-linie"') < modal.indexOf('<details class="lk-mehr">') && /Kette \(Ebene 1\)/.test(modal)

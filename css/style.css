@@ -2031,7 +2031,7 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .lk-offen { color: #b45309; }
 .lk-linie-kopf { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .86rem; margin: 0 0 4px; }
 .lk-linie { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); row-gap: 14px; margin: 14px 0 6px; }
-.lk-hs { position: relative; background: none; border: 0; border-radius: 8px; padding: 0 4px 6px; cursor: pointer; text-align: center; font: inherit; color: inherit; }
+.lk-hs { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; background: none; border: 0; border-radius: 8px; padding: 0 4px 6px; cursor: pointer; text-align: center; font: inherit; color: inherit; }
 .lk-hs:hover { background: #f1f5f9; }
 .lk-hs:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
 .lk-hs::before, .lk-hs::after { content: ""; position: absolute; top: 9px; height: 4px; background: var(--c-primary); }

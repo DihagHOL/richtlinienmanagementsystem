@@ -1155,6 +1155,13 @@ function _lkBandTitel(key) {
   return b ? b.titel : key;
 }
 
+/** Sagt der Bereich dasselbe wie der Typ („Unterstützungsprozess“ in „Unterstützungsprozesse“)? Dann reicht ein Etikett. */
+function _lkBandDoppelt(k) {
+  const typ = String(lkTypLabel(k, k.band) || '').toLowerCase();
+  const band = String(_lkBandTitel(k.band) || '').toLowerCase();
+  return !!typ && band.startsWith(typ);
+}
+
 /** Führungs- bzw. Unterstützungsband: Balken + Reihe von Kacheln. */
 /**
  * Die Karte: je Band eine Zeile mit Titelspalte links.
@@ -2471,7 +2478,7 @@ function lkKachelOeffnen(id) {
       ${k.unter ? `<p class="ic-desc" style="margin:0 0 12px">${esc(k.unter)}</p>` : ''}
       <div class="ic-tags" style="margin-bottom:14px">
         <span class="ic-tag" style="background:${lkTypFarbe(k, k.band)};color:#fff;border-color:transparent" title="Prozesstyp">${esc(lkTypLabel(k, k.band))}</span>
-        <span class="ic-tag">${esc(_lkBandTitel(k.band))}</span>
+        ${_lkBandDoppelt(k) ? '' : `<span class="ic-tag">${esc(_lkBandTitel(k.band))}</span>`}
         <span class="ic-tag cat">${esc(gb || 'Geltungsbereich nicht gepflegt')}${lkIstOffen(k, 'geltung') ? ' · offen' : ''}</span>
       </div>
       ${schritte.length ? _lkLinieHtml(k, schritte) + '<details class="lk-mehr"><summary>Mehr zur Kette: Verwaltung, Verweise, Regelwerke</summary>' : ''}
