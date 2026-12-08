@@ -227,6 +227,7 @@ async function initProzesse() {
   _destroyModeler();   // evtl. offenen Editor beenden → zurück zur Liste
   _procAnsicht = false;
   _procPfad = [];      // der Weg durch die Unterprozesse endet mit der Liste
+  if (typeof lkHerkunftVergessen === 'function') lkHerkunftVergessen();   // „Zurück zur Kette“ gilt nur bis hier
   if (_processes) renderProzesseAktuell();
   else mount.innerHTML = '<div class="doc-loading">Lade Prozesse …</div>';
   procLinksLaden();
@@ -2170,6 +2171,7 @@ async function openProcessAnsicht(itemId) {
   mount.innerHTML = `
     <div id="proc-ansicht">
       <div class="view-toolbar">
+        ${typeof lkModellZurueckKnopf === 'function' ? lkModellZurueckKnopf() : ''}
         <button class="btn btn-sm btn-ghost" onclick="initProzesse()">← Zurück zur Liste</button>
         ${herkunft ? `<button class="btn btn-sm btn-ghost" onclick="procZurueck()"
           title="Zurück in das Modell, das diesen Unterprozess einbindet">↰ Zurück zu „${esc(herkunft.title)}"</button>` : ''}

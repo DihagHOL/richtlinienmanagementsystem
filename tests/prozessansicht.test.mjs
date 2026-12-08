@@ -200,7 +200,9 @@ ok(datei.includes('_procAnsichtXml') && !datei.includes('_setProcessDoku'),
 ok(/_procSvgFaerben\(svg\)/.test(pjs), 'Das Bild der Ansicht trägt die Farben in sich (für Word und PowerPoint)');
 ok(/await \(_procAnsicht \? openProcessAnsicht\(itemId\) : openProcessEditor\(itemId\)\)/.test(pjs), 'Im Unterprozess liest weiter, wer liest');
 ok(/_procNachpruefenBald\(\); \}\);/.test(pjs) && /_procBefundeMarkieren\(r\);/.test(pjs), 'Im Editor: Befunde live nachgeprüft und im Diagramm markiert');
-ok(/openProcessAnsicht\(\$\{jsArg\(m\.itemId\)\}\)">Öffnen/.test(lies('js/landkarte.js')), 'Landkarte: „Öffnen" zeigt die Ansicht');
+ok(/lkModellAusDialog\(\$\{jsArg\(m\.itemId\)\}\)">Öffnen/.test(lies('js/landkarte.js')) &&
+  /function lkModellAusDialog\(itemId\) \{[^}]*openProcessAnsicht\(itemId\)/.test(lies('js/landkarte.js')),
+  'Landkarte: „Öffnen" zeigt die Ansicht und merkt sich den Weg zurück');
 const vjs = lies('js/verknuepfungen.js');
 ok((vjs.match(/openProcessAnsicht\(/g) || []).length === 3 && !/openProcessEditor/.test(vjs), 'Verknüpfungen: jeder Link auf ein Modell zeigt die Ansicht');
 ok(!/\bdu\b|\bdein/i.test(pjs.slice(pjs.indexOf('/* ── Die Ansicht: lesen statt bauen'), pjs.indexOf('/* ── Hausschema im Editor'))),

@@ -60,6 +60,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<':
 const mount = { innerHTML: '' };
 const det = { innerHTML: '' };
 let modal = '', breit = null;
+const geoeffnet = [];
 const ctx = {
   console, JSON, Date, Array, Object, String, Math, Set, Map, Number, RegExp, Promise,
   esc, jsArg, toast: () => {}, fmtDate: (d) => String(d || '').slice(0, 10),
@@ -68,6 +69,7 @@ const ctx = {
   State: { user: { name: 'Anna Muster' }, policies: [] },
   document: { getElementById: (id) => (id === 'prozesse-mount' ? mount : id === 'lk-linie-det' ? det : null), querySelectorAll: () => [] },
   openModal: (h, w) => { modal = h; breit = !!w; }, closeModal: () => {},
+  openProcessAnsicht: (id) => { geoeffnet.push(id); }, initProzesse: async () => { geoeffnet.push('karte'); },
   geltungsbereichLabel: (a) => (!a || !a.length ? '' : a.includes('ALLE') ? 'Alle Standorte' : a.join(', ')),
   prozessModusLeiste: () => '',
   _processes: [{ itemId: 'm1', title: 'Bedarf erfassen', ordner: 'KONZERN' }],
@@ -121,9 +123,9 @@ ok(!/lk-linie/.test(modal) && breit === false, 'Ein Prozess bleibt wie bisher');
 /* ── 3) Ein Schritt im Detail ── */
 let d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 0)`);
 ok(/P-002 Bedarf melden/.test(d) && /Bedarf erfassen und genehmigen/.test(d) && /Antragsteller, Einkauf, Controlling/.test(d), 'Was passiert und wer es macht');
-ok(/1 Modell /.test(d) && /openProcessAnsicht\(&quot;m1&quot;\)/.test(d), 'Der Ablauf lässt sich öffnen');
+ok(/1 Modell /.test(d) && /lkModellAusDialog\(&quot;m1&quot;\)/.test(d), 'Der Ablauf lässt sich öffnen');
 ok(/Kommt auch von/.test(d) && /Disposition<\/a> <span class="field-hint">· Kette Planung bis Lieferung<\/span>/.test(d), 'Anschluss mit Kette, ohne doppelte Klammer');
-ok(/<th scope="row">Danach<\/th><td>Bestellen/.test(d) && /lkKachelOeffnen\(&quot;p-melden&quot;\)/.test(d), 'Danach folgt der nächste Schritt, der Prozess lässt sich öffnen');
+ok(/<th scope="row">Danach<\/th><td>Bestellen/.test(d) && /lkWeiter\(&quot;KONZERN&quot;,&quot;p-melden&quot;\)/.test(d), 'Danach folgt der nächste Schritt, der Prozess lässt sich öffnen');
 d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 2)`);
 ok(/noch nicht beschrieben/.test(d) && /Was passiert<\/th><td><span class="lk-offen">offen/.test(d) && /Alle Standorte · <span class="lk-offen">offen/.test(d),
   'Fehlendes steht als „offen“');
@@ -168,6 +170,30 @@ w(`var _altP = _processes; _processes = null; renderLandkarte();`);
 ok(!/\d+\/\d+ beschrieben/.test(mount.innerHTML), 'Solange die Modelle fehlen, steht keine falsche Null auf der Karte');
 w(`_processes = _altP; renderLandkarte();`);
 w(`_lkMembers = null;`);
+
+/* ── 3d) Der Weg zurück zur Kette ── */
+w(`lkKachelOeffnen('k-einkauf'); lkLinieZeigen('k-einkauf', 1);`);
+ok(!/lk-zurueck/.test(modal), 'Von der Karte geöffnet: kein Zurück');
+ok(/lkWeiter\(&quot;KONZERN&quot;,&quot;p-bestellen&quot;\)">Prozess öffnen/.test(det.innerHTML), 'Prozess öffnen merkt sich die Kette');
+w(`lkWeiter('KONZERN', 'p-bestellen');`);
+ok(/class="btn btn-ghost btn-sm lk-zurueck" onclick="lkZurueck\(\)">← Zurück zur Kette „Bedarf bis Zahlung“/.test(modal),
+  'Der Prozess zeigt oben „Zurück zur Kette“');
+w(`lkZurueck();`);
+ok(/class="lk-linie"/.test(modal) && /P-003 Bestellen<\/b>/.test(det.innerHTML) && !/lk-zurueck/.test(modal),
+  'Zurück öffnet die Kette mit demselben Schritt');
+w(`lkLinieZeigen('k-einkauf', 0); lkModellAusDialog('m1');`);
+ok(geoeffnet[geoeffnet.length - 1] === 'm1' && /onclick="lkZurueckAusModell\(\)">← Zurück zur Kette „Bedarf bis Zahlung“/.test(w(`lkModellZurueckKnopf()`)),
+  'Das Modell aus der Linie zeigt den Weg zurück zur Kette');
+await w(`lkZurueckAusModell()`);
+ok(geoeffnet[geoeffnet.length - 1] === 'karte' && /class="lk-linie"/.test(modal) && /Bedarf melden<\/b>/.test(det.innerHTML),
+  'Aus dem Modell zurück: Karte, Kette und derselbe Schritt');
+w(`lkLinieZeigen('k-einkauf', 0); lkWeiter('KONZERN', 'p-melden'); lkModellAusDialog('m1');`);
+ok(/Zurück zu „Bedarf melden“/.test(w(`lkModellZurueckKnopf()`)), 'Aus dem Prozess geöffnet: zurück zum Prozess');
+await w(`lkZurueckAusModell()`);
+ok(/Zurück zur Kette „Bedarf bis Zahlung“/.test(modal) && /Bedarf erfassen und genehmigen/.test(modal),
+  'Der Prozess kommt wieder, mit seinem Weg zur Kette');
+w(`lkHerkunftVergessen();`);
+ok(w(`lkModellZurueckKnopf()`) === '', 'Nach der Liste ist der Weg vergessen');
 
 /* ── 4) Gestaltung ── */
 const css = lies('css/style.css');

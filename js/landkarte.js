@@ -2445,7 +2445,7 @@ function _lkLinieDetailHtml(k, i) {
   if (!s) return '';
   const offen = '<span class="lk-offen">offen</span>';
   const name = (x) => esc((lkNrText(x.kachel) ? lkNrText(x.kachel) + ' ' : '') + x.kachel.name);
-  const sprung = (x) => `<a href="#" onclick="closeModal();lkSpringeZu(${jsArg(x.werk)},${jsArg(x.kachel.id)});return false">${esc(x.kachel.name)}</a>${
+  const sprung = (x) => `<a href="#" onclick="lkWeiter(${jsArg(x.werk)},${jsArg(x.kachel.id)});return false">${esc(x.kachel.name)}</a>${
     x.kette && x.kette.id !== k.id ? ` <span class="field-hint">· Kette ${esc(x.kette.name)}</span>` : ''}${
     x.werk !== s.werk ? ` <span class="field-hint">· ${esc(lkWerkLabel(x.werk))}</span>` : ''}`;
   const modelle = lkProzesseVon(s.kachel, s.werk);
@@ -2455,14 +2455,14 @@ function _lkLinieDetailHtml(k, i) {
     ['Was passiert', s.kachel.unter ? esc(s.kachel.unter) : offen],
     ['Wer macht es', s.rollen.length ? esc(s.rollen.join(', ')) : offen],
     ['Ablauf', modelle.length
-      ? `${modelle.length} Modell${modelle.length === 1 ? '' : 'e'} <button class="btn btn-outline btn-sm" onclick="closeModal();openProcessAnsicht(${jsArg(modelle[0].itemId)})">Ablauf öffnen</button>`
+      ? `${modelle.length} Modell${modelle.length === 1 ? '' : 'e'} <button class="btn btn-outline btn-sm" onclick="lkModellAusDialog(${jsArg(modelle[0].itemId)})">Ablauf öffnen</button>`
       : 'noch nicht beschrieben'],
     ['Gilt für', gb ? esc(gb) + (lkIstOffen(s.kachel, 'geltung') ? ' · ' + offen : '') : offen],
   ];
   if (s.ein.length) zeilen.push(['Kommt auch von', s.ein.map(sprung).join('<br>')]);
   if (s.aus.length) zeilen.push(['Gibt weiter an', s.aus.map(sprung).join('<br>')]);
   zeilen.push(['Danach', s.neben ? 'läuft daneben, ohne feste Reihenfolge' : naechster ? esc(naechster.kachel.name) : 'Ende der Kette']);
-  const oeffnen = s.werk === _lkWerk ? `lkKachelOeffnen(${jsArg(s.kachel.id)})` : `closeModal();lkSpringeZu(${jsArg(s.werk)},${jsArg(s.kachel.id)})`;
+  const oeffnen = `lkWeiter(${jsArg(s.werk)},${jsArg(s.kachel.id)})`;
   return `<div class="lk-linie-det-kopf"><b>${name(s)}</b>
       <button class="btn btn-ghost btn-sm" onclick="${oeffnen}">Prozess öffnen</button></div>
     <table class="lk-linie-tab">${zeilen.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</table>`;
@@ -2481,9 +2481,75 @@ function lkLinieZeigen(ketteId, i) {
   });
 }
 
-function lkKachelOeffnen(id) {
+/* ── Der Weg zurück ──────────────────────────────────────────────────────
+ * Wer aus einer Kette einen Prozess oder ein Modell öffnet, soll zurück zur
+ * Kette kommen, zum selben Schritt. Gemerkt wird nur der Ort, von dem aus
+ * geöffnet wurde: Kachel, Werk, gewählter Schritt und dessen eigene Herkunft.
+ */
+let _lkOrt = null;             // der offene Dialog
+let _lkModellHerkunft = null;  // der Dialog, aus dem das offene Modell kam
+
+/** Wo stehen wir gerade? Mit dem gewählten Schritt der Linie. */
+function _lkOrtJetzt() {
+  if (!_lkOrt) return null;
+  const i = (_lkLinieAuswahl && _lkLinieAuswahl.kette === _lkOrt.id) ? _lkLinieAuswahl.i : null;
+  return { werk: _lkOrt.werk, id: _lkOrt.id, i, vorher: _lkOrt.vorher };
+}
+
+/** Einen gemerkten Ort wieder öffnen, mit Werk und gewähltem Schritt. */
+function _lkOrtOeffnen(o) {
+  if (!o) return;
+  if (o.werk && o.werk !== _lkWerk && lkWerkeSichtbar().includes(o.werk)) { _lkWerk = o.werk; renderLandkarte(); }
+  lkKachelOeffnen(o.id, o.vorher);
+  if (o.i !== null && o.i !== undefined) lkLinieZeigen(o.id, o.i);
+}
+
+/** „← Zurück zur Kette …“ oben im Dialog oder in der Modellansicht. */
+function _lkZurueckKnopf(o, aufruf) {
+  if (!o) return '';
+  const z = lkKachelVonId(o.id);
+  if (!z) return '';
+  const text = lkIstKette(z) ? `Zurück zur Kette „${z.name}“` : `Zurück zu „${z.name}“`;
+  return `<button class="btn btn-ghost btn-sm lk-zurueck" onclick="${aufruf}">← ${esc(text)}</button>`;
+}
+
+/** Aus einem Dialog einen anderen Prozess öffnen; der neue Dialog kennt den Weg zurück. */
+function lkWeiter(werk, id) {
+  const her = _lkOrtJetzt();
+  if (werk && werk !== _lkWerk && lkWerkeSichtbar().includes(werk)) { _lkWerk = werk; renderLandkarte(); }
+  lkKachelOeffnen(id, her);
+}
+
+/** Zurück in den Dialog, aus dem dieser geöffnet wurde. */
+function lkZurueck() {
+  const o = _lkOrt && _lkOrt.vorher;
+  if (o) _lkOrtOeffnen(o);
+}
+
+/** Aus einem Dialog ein Modell öffnen; die Modellansicht zeigt dann den Weg zurück. */
+function lkModellAusDialog(itemId) {
+  _lkModellHerkunft = _lkOrtJetzt();
+  closeModal();
+  if (typeof openProcessAnsicht === 'function') openProcessAnsicht(itemId);
+}
+
+/** Knopf für die Modellansicht (prozesse.js). */
+function lkModellZurueckKnopf() { return _lkZurueckKnopf(_lkModellHerkunft, 'lkZurueckAusModell()'); }
+
+/** Wer die Prozesse neu aufbaut (Liste, Karte), vergisst den Weg. */
+function lkHerkunftVergessen() { _lkModellHerkunft = null; }
+
+/** Aus dem Modell zurück: Karte zeigen, dann den Dialog von vorher mit demselben Schritt. */
+async function lkZurueckAusModell() {
+  const o = _lkModellHerkunft;
+  if (typeof initProzesse === 'function') await initProzesse();
+  _lkOrtOeffnen(o);
+}
+
+function lkKachelOeffnen(id, vorher) {
   const k = lkKachelVonId(id);
   if (!k) return;
+  _lkOrt = { werk: _lkWerk, id: k.id, vorher: vorher || null };
   const schritte = lkIstKette(k) ? lkKettenSchritte(k) : [];
   if (schritte.length) lkMitgliederLaden();   // Namen statt Adressen in der Kopfzeile der Linie
   const modelle = lkProzesseVon(k);
@@ -2496,6 +2562,7 @@ function lkKachelOeffnen(id) {
       <button class="modal-close" onclick="closeModal()">×</button>
     </div>
     <div class="modal-body">
+      ${_lkZurueckKnopf(vorher, 'lkZurueck()')}
       ${k.unter ? `<p class="ic-desc" style="margin:0 0 12px">${esc(k.unter)}</p>` : ''}
       <div class="ic-tags" style="margin-bottom:14px">
         <span class="ic-tag" style="background:${lkTypFarbe(k, k.band)};color:#fff;border-color:transparent" title="Prozesstyp">${esc(lkTypLabel(k, k.band))}</span>
@@ -2522,7 +2589,7 @@ function lkKachelOeffnen(id) {
                 (m.ordner || '') === _lkWerk ? '' :
                 ` <span class="ic-tag" title="Die Datei liegt nicht im Ordner dieses Werks">${
                   esc(m.ordner ? lkWerkLabel(m.ordner) : 'ohne Werk')}</span>`}</span>
-              <button class="btn btn-outline btn-sm" onclick="closeModal();openProcessAnsicht(${jsArg(m.itemId)})">Öffnen</button>
+              <button class="btn btn-outline btn-sm" onclick="lkModellAusDialog(${jsArg(m.itemId)})">Öffnen</button>
               ${schreiben ? `<button class="btn btn-ghost btn-sm" onclick="lkModellLoesen(${jsArg(k.id)},${jsArg(m.itemId)})">Lösen</button>` : ''}
             </div>`).join('')
           : (lkIstKette(k) ? '' : `<div class="field-hint" style="margin-bottom:8px">Für diesen Prozess ist noch kein Modell hinterlegt.</div>`)}
