@@ -2069,3 +2069,42 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .lk-it-tag { font-size: .62rem; font-weight: 700; padding: 0 5px; border-radius: 999px; background: #E1F5EE; color: #085041; }
 .lk-pkt-mini-it { background: var(--c-primary); outline: 2px solid #5DCAA5; outline-offset: 1px; }
 .lk-hs-phase { align-self: center; margin-top: 3px; }
+/* Vorstellung: vier Ebenen je Kette und Werkzeuge der IT */
+.vs-tabelle.vs-ebenen { font-size: 19px; line-height: 1.2; }
+.vs-tabelle.vs-ebenen td, .vs-tabelle.vs-ebenen th { padding: 4px 10px; border-bottom: 1px solid #E2E8F0; }
+.vs-tabelle.vs-ebenen th { font-size: 17px; }
+.vs-ebenen .vs-bereich td { font-size: 16px; font-weight: 700; color: #17509E; padding-top: 10px; border-bottom: 2px solid #99B7CD; }
+.vs-e { display: inline-block; min-width: 64px; text-align: center; border-radius: 6px; padding: 1px 8px; font-weight: 700; }
+.vs-e0 { background: #F1F5F9; color: #64748b; }
+.vs-e1 { background: #FEF3C7; color: #92400e; }
+.vs-e2 { background: #DCFCE7; color: #166534; }
+.vs-it { display: inline-block; background: #E1F5EE; color: #085041; border-radius: 999px; padding: 1px 12px; font-size: .85em; font-weight: 700; margin: 1px 0; }
+
+/* Vorführung: Spotlight, sichtbarer Klick, Sprechblase (js/vorfuehrung.js) */
+.vf-spot { position: fixed; z-index: 210; pointer-events: none; border-radius: 10px; outline: 3px solid #F08300; outline-offset: 2px;
+  box-shadow: 0 0 0 9999px rgba(26, 38, 68, .32); transition: left .3s ease, top .3s ease, width .3s ease, height .3s ease; display: none; }
+.vf-blase { position: fixed; z-index: 230; width: min(420px, calc(100vw - 32px)); background: #fff; color: #1A2644; border-radius: 12px;
+  border-top: 5px solid #17509E; box-shadow: 0 12px 40px rgba(26, 38, 68, .35); padding: 12px 16px 12px; font-size: .92rem; line-height: 1.45;
+  transition: left .3s ease, top .3s ease; left: 50%; top: 60%; }
+.vf-blase h4 { margin: 4px 0 6px; font-size: 1.05rem; color: #17509E; }
+.vf-blase p { margin: 0 0 8px; }
+.vf-blase ol { margin: 0 0 8px; padding-left: 20px; }
+.vf-blase ol li { margin: 0 0 4px; }
+.vf-blase.vf-laeuft h4, .vf-blase.vf-laeuft p, .vf-blase.vf-laeuft ol { opacity: .45; }
+.vf-kopf { display: flex; align-items: center; gap: 10px; font-size: .78rem; color: #64748b; }
+.vf-nr { font-weight: 700; white-space: nowrap; }
+.vf-punkte { flex: 1; display: flex; gap: 4px; flex-wrap: wrap; }
+.vf-punkte i { width: 8px; height: 8px; border-radius: 50%; background: #E2E8F0; }
+.vf-punkte i.vf-war { background: #99B7CD; }
+.vf-punkte i.vf-an { background: #F08300; }
+.vf-x { border: 0; background: none; font-size: 1.3rem; line-height: 1; color: #64748b; cursor: pointer; padding: 0 2px; }
+.vf-knoepfe { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.vf-knoepfe .vf-tasten { flex: 1; text-align: center; font-size: .74rem; color: #94a3b8; }
+.vf-feld { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 600; color: #424241; margin: 0 0 8px; }
+.vf-feld select { font-size: .88rem; }
+.vf-klick { position: fixed; z-index: 240; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none;
+  background: rgba(240, 131, 0, .55); box-shadow: 0 0 0 0 rgba(240, 131, 0, .6); animation: vf-klick .65s ease-out forwards; }
+@keyframes vf-klick { 0% { transform: scale(.6); box-shadow: 0 0 0 0 rgba(240, 131, 0, .6); } 60% { transform: scale(1); }
+  100% { transform: scale(1.1); box-shadow: 0 0 0 26px rgba(240, 131, 0, 0); opacity: .2; } }
+.vf-gedrueckt { transform: scale(.97); transition: transform .15s ease; }
+@media (prefers-reduced-motion: reduce) { .vf-spot, .vf-blase { transition: none; } .vf-klick { animation: none; } }

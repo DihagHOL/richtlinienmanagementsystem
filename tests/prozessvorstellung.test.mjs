@@ -60,6 +60,25 @@ ok(/4\/10/.test(html(f, 'stand')) && /2 davon Mischform/.test(html(f, 'stand')) 
 ok(/9\/10/.test(html(f, 'ketten')) && /<li>Kette 0<\/li>/.test(html(f, 'ketten')) && !/<li>Kette 1<\/li>/.test(html(f, 'ketten')), 'Ketten: Zahl mit verantwortlicher Person, offen nur die ohne');
 ok(!/Standardisierung|Beurteilung|Mischform/.test(html(f, 'ketten')), 'Keine Standardisierung je Kette, die wird je Prozess geschätzt');
 ok(/Jede Kette hat eine verantwortliche Person/.test(html(V.pvsFolien(Object.assign({}, daten, { ketten: [{ name: 'K', eigner: 'P' }] })), 'ketten')), 'Alle besetzt: ein Satz statt einer Liste');
+const mitEbenen = V.pvsFolien(Object.assign({}, daten, {
+  ebenen: [{ bereich: 'Unterstützungsprozesse', name: 'P-002 Bedarf bis Zahlung', person: 'Erika Muster', n: 6, ablauf: 2, regeln: 6, werkzeug: 0, it: ['Bedarfsanfrage'] },
+           { bereich: 'Kernprozesse', name: 'P-001 Lead <to> Cash', person: '', n: 6, ablauf: 1, regeln: 2, werkzeug: 3, it: [] }],
+  platzhalter: 5,
+  beitrag: [{ werkzeug: 'RMS', prozesse: [{ name: 'P-047 Regelwerke', phase: 'POC' }, { name: 'B' }, { name: 'C' }, { name: 'D' }, { name: 'E' }] },
+            { werkzeug: 'Bedarfsanfrage', prozesse: [{ name: 'P-012 Bedarfsanforderung', phase: 'Betrieb' }] }],
+}));
+ok(mitEbenen.map(x => x.key).join() === 'titel,fragen,stand,standard,ketten,ebenen,beitrag,laeuft,beispiel-1,weiter', 'Vier Ebenen und Beitrag der IT folgen auf die Ketten');
+{
+  const e = html(mitEbenen, 'ebenen');
+  ok(/vs-e vs-e1">2\/6/.test(e) && /vs-e vs-e2">6\/6/.test(e) && /vs-e vs-e0">0\/6/.test(e), 'Farbe je Anteil: nichts grau, teils gelb, alles grün');
+  ok(/class="vs-bereich"><td colspan="6">Unterstützungsprozesse/.test(e) && /class="vs-bereich"><td colspan="6">Kernprozesse/.test(e), 'Ketten nach Bereich gegliedert');
+  ok(/Lead &lt;to&gt; Cash<\/td><td><span class="vs-offen">offen<\/span>/.test(e) && /<span class="vs-it">Bedarfsanfrage<\/span>/.test(e), 'Ohne Person „offen“, Werkzeuge der IT als Marke, alles maskiert');
+  ok(/5 Ketten sind noch Platzhalter ohne Schritte/.test(e), 'Platzhalter werden gezählt, nicht verschwiegen');
+  const b = html(mitEbenen, 'beitrag');
+  ok(/P-047 Regelwerke <span class="vs-klein">POC<\/span>, B, C <span class="vs-klein">und 2 weitere<\/span>/.test(b) && /P-012 Bedarfsanforderung <span class="vs-klein">Betrieb<\/span>/.test(b),
+    'Beitrag der IT: Prozesse mit Phase, lange Listen gekürzt');
+}
+ok(V.pvsZiele(daten).ebenen.text === 'Landkarte' && V.pvsZiele(daten).beitrag.text === 'Landkarte', 'Beide Folien zeigen im RMS auf die Landkarte');
 const mitAnteil = V.pvsFolien(Object.assign({}, daten, { anteile: [{ name: 'Rechnungseingang <E>', werke: ['Konzern'], anteile: { einheitlich: 55, rahmen: 30, lokal: 15 }, beurteilung: 'Prüfung gleich' }] }));
 ok(mitAnteil.map(x => x.key).join() === 'titel,fragen,stand,standard,anteile,ketten,laeuft,beispiel-1,weiter', 'Eingeschätzte Prozesse: Folie mit Balken nach den Stufen');
 const ba = html(mitAnteil, 'anteile');
@@ -89,7 +108,11 @@ console.log('Eingebunden');
 const quelle = lies('js/prozessvorstellung.js');
 ok(!/@dihag|DIHAG|Gießerei/i.test(quelle), 'Kein Firmenname und keine Adresse im Code');
 ok(/'prozessvorstellung'/.test(lies('js/module.js')), 'Im Modul-Lader für Prozesse');
-ok(/onclick="prozVorstellen\(\)"/.test(lies('js/prozesse.js')) && /ansicht === 'prozesse' && params\.get\('vorstellen'\)/.test(lies('js/app.js')), 'Knopf in der Leiste und Link ?vorstellen');
+ok(/onclick="vfFolien\(\)"/.test(lies('js/vorfuehrung.js')) && /function vfFolien\(\) \{ vfEnde\(\); if \(typeof pvsOeffnen === 'function'\) pvsOeffnen\(\); \}/.test(lies('js/vorfuehrung.js')) && /ansicht === 'prozesse' && params\.get\('vorstellen'\)/.test(lies('js/app.js')), 'Folien aus der Vorführung heraus, Link ?vorstellen startet die Vorführung');
+ok(/async function pvsOeffnen\(start\) \{\n  if \(typeof isCurrentUserAdmin !== 'function' \|\| !isCurrentUserAdmin\(\)\)/.test(quelle)
+  && /async function vsOeffnen\(start\) \{\n  if \(typeof isCurrentUserAdmin !== 'function' \|\| !isCurrentUserAdmin\(\)\)/.test(lies('js/vorstellung.js')),
+  'Beide Vorstellungen öffnen nur für Admins');
+ok(/typeof vsOeffnen === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin\(\) \? '<button/.test(lies('js/notfall.js')), 'Den Knopf im Notfall sehen nur Admins');
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 if (fail) process.exit(1);

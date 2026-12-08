@@ -130,6 +130,40 @@ function pvsFolien(d) {
       'Aus der Konzern-Landkarte'));
   }
 
+  // Vier Ebenen je Kette: wo etwas steht und wo noch nicht. Ohne Ketten mit Schritten keine Folie.
+  const ebenen = d.ebenen || [];
+  if (ebenen.length) {
+    const zelle = (n, m) => `<td><span class="vs-e ${!m || !n ? 'vs-e0' : n >= m ? 'vs-e2' : 'vs-e1'}">${n}/${m}</span></td>`;
+    const bereiche = [];
+    ebenen.forEach(e => { if (!bereiche.includes(e.bereich)) bereiche.push(e.bereich); });
+    folien.push(_pvsFolie('ebenen',
+      `<h2>Vier Ebenen je Kette: wo wir stehen</h2>
+       <table class="vs-tabelle vs-ebenen">
+         <tr><th>Kette</th><th>Verantwortlich</th><th>Ablauf</th><th>Regeln</th><th>Werkzeug</th><th>Werkzeug der IT</th></tr>
+         ${bereiche.map(b => `<tr class="vs-bereich"><td colspan="6">${_pvsEsc(b)}</td></tr>` + ebenen.filter(e => e.bereich === b).map(e =>
+           `<tr><td>${_pvsEsc(e.name)}</td><td>${e.person ? _pvsEsc(e.person) : '<span class="vs-offen">offen</span>'}</td>${
+             zelle(e.ablauf, e.n)}${zelle(e.regeln, e.n)}${zelle(e.werkzeug, e.n)}<td>${(e.it || []).map(x => `<span class="vs-it">${_pvsEsc(x)}</span>`).join(' ')}</td></tr>`).join('')).join('')}
+       </table>`,
+      `Je Kette: Schritte mit beschriebenem Ablauf, mit Regelwerk, mit Werkzeug, von allen Schritten.${d.platzhalter ? ` ${d.platzhalter} Ketten sind noch Platzhalter ohne Schritte.` : ''} Aus der Konzern-Landkarte.`));
+  }
+
+  // Wo die IT beigetragen hat: ihre eigenen Werkzeuge und die Prozesse, an denen sie hängen.
+  const beitrag = d.beitrag || [];
+  if (beitrag.length) {
+    const prozesse = (liste) => {
+      const zeigen = liste.length > 4 ? liste.slice(0, 3) : liste;
+      return zeigen.map(p => `${_pvsEsc(p.name)}${p.phase ? ` <span class="vs-klein">${_pvsEsc(p.phase)}</span>` : ''}`).join(', ')
+        + (liste.length > zeigen.length ? ` <span class="vs-klein">und ${liste.length - zeigen.length} weitere</span>` : '');
+    };
+    folien.push(_pvsFolie('beitrag',
+      `<h2>Wo die IT beigetragen hat</h2>
+       <table class="vs-tabelle vs-eng">
+         <tr><th>Werkzeug der IT</th><th>Prozesse, die damit arbeiten</th></tr>
+         ${beitrag.map(b => `<tr><td><span class="vs-it">${_pvsEsc(b.werkzeug)}</span></td><td>${prozesse(b.prozesse || [])}</td></tr>`).join('')}
+       </table>`,
+      'Eigenentwicklungen der IT laut Assetregister, als Werkzeug an Prozessen der Konzern-Landkarte'));
+  }
+
   const laeuft = d.laeuft || [], text = d.laeuftText || [];
   folien.push(_pvsFolie('laeuft', (laeuft.length || text.length)
     ? `<h2>Was schon läuft</h2>
@@ -276,6 +310,45 @@ function _pvsBeispielVorschlag(alle) {
     .sort((a, b) => rang(a) - rang(b) || String(a.kachel.name).localeCompare(String(b.kachel.name), 'de')).slice(0, 2);
 }
 
+/**
+ * Die vier Ebenen je Kette und die Werkzeuge der IT, aus der Konzern-Landkarte.
+ * Rechnet mit den Funktionen der Landkarte (Schritte, Regeln, Werkzeuge); fehlen
+ * sie, bleiben beide Folien weg.
+ */
+function _pvsEbenen(kk) {
+  const leer = { ebenen: [], platzhalter: 0, beitrag: [] };
+  if (!kk || typeof lkKettenSchritte !== 'function' || typeof lkWerkzeugeVon !== 'function') return leer;
+  const titel = (key) => ((kk.baender || []).find(b => b.key === key) || {}).titel || '';
+  const nr = (k) => (typeof lkNrText === 'function' && lkNrText(k)) ? lkNrText(k) + ' ' : '';
+  const phase = (k) => {
+    if (typeof pzStatus !== 'function') return '';
+    const s = pzStatus(k);
+    return s === 'identifiziert' ? '' : pzStatusInfo(s).kurz;
+  };
+  const ebenen = [];
+  let platzhalter = 0;
+  const beitrag = new Map();
+  (kk.kacheln || []).filter(k => k && k.art === 'kette' && !k.abgeloest).forEach(k => {
+    const s = lkKettenSchritte(k, 'KONZERN');
+    if (!s.length) { platzhalter++; return; }
+    const it = [];
+    s.forEach(x => x.werkzeuge.filter(w => w.eigen).forEach(w => { if (w.title && !it.includes(w.title)) it.push(w.title); }));
+    ebenen.push({ bereich: titel(k.band), name: nr(k) + k.name, person: _pvsName(String(k.verantwortlich || '').trim()),
+      n: s.length, ablauf: s.filter(x => x.modelle > 0).length, regeln: s.filter(x => x.regeln.ids.length).length,
+      werkzeug: s.filter(x => x.werkzeuge.length).length, it });
+  });
+  (kk.kacheln || []).forEach(k => {
+    if (!k || k.art === 'kette') return;
+    lkWerkzeugeVon(k).filter(w => w.eigen && w.title).forEach(w => {
+      if (!beitrag.has(w.title)) beitrag.set(w.title, []);
+      beitrag.get(w.title).push({ name: nr(k) + k.name, phase: phase(k) });
+    });
+  });
+  const reihe = [...beitrag.entries()].map(([werkzeug, prozesse]) => ({ werkzeug, prozesse }))
+    .sort((a, b) => b.prozesse.length - a.prozesse.length || a.werkzeug.localeCompare(b.werkzeug, 'de'));
+  return { ebenen, platzhalter, beitrag: reihe };
+}
+
 function pvsDaten() {
   const kk = _pvsKonzernKarte();
   const angaben = pvsAngaben(kk && kk.prozessVorstellung);
@@ -315,6 +388,8 @@ function pvsDaten() {
     if (!geschaetzt.has(s)) geschaetzt.set(s, { name: e.kachel.name, werke: _pvsWerkeVon(alle, e), anteile: pzStandardAnteile(e.standard.key), beurteilung: e.standard.beurteilung || '' });
   });
 
+  const { ebenen, platzhalter, beitrag } = _pvsEbenen(kk);
+
   const zahlen = {
     gesamt: kz.gesamt, ausgerollt: kz.ausgerollt, inArbeit: kz.inArbeit, mitEigner: kz.mitEigner,
     standardEntschieden: kz.standardEntschieden, misch: misch.length,
@@ -329,6 +404,7 @@ function pvsDaten() {
     zahlen,
     stufen: PZ_STANDARD.map(s => ({ label: s.label, text: s.text })),
     ketten,
+    ebenen, platzhalter, beitrag,
     anteile: [...geschaetzt.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')),
     laeuft: [...betrieb.values()].sort((a, b) => b.werke.length - a.werke.length || a.name.localeCompare(b.name, 'de')),
     laeuftText: pvsZeilen(angaben.laeuft),
@@ -341,10 +417,13 @@ function pvsDaten() {
 /* ── Die Vorstellung am Bildschirm ─────────────────────────────────────── */
 
 async function pvsOeffnen(start) {
+  if (typeof isCurrentUserAdmin !== 'function' || !isCurrentUserAdmin()) { if (typeof toast === 'function') toast('Die Vorstellung ist nur für Admins.', 'error'); return; }
   if (typeof _lkDaten === 'undefined' || !_lkDaten) { if (typeof lkDatenLaden === 'function') await lkDatenLaden(); }
   if (!_lkDaten) return;
   // Die Modelle braucht der Backlog; ohne sie fehlen die Prozesse, die nur als BPMN da sind.
   try { if (typeof _processes !== 'undefined' && !_processes && typeof spListProcesses === 'function') _processes = await spListProcesses(); } catch (e) { /* ohne Modelle weiter */ }
+  // Werkzeuge der Ketten: das Assetregister (Namen, Eigenentwicklung).
+  try { if (typeof _lkAssetsLaden === 'function') await _lkAssetsLaden(); } catch (e) { /* ohne Werkzeugnamen weiter */ }
   // Namen statt Adressen: die Mitarbeiterliste, wie im Bericht der Landkarte.
   try { if (typeof _lkMembers !== 'undefined' && !_lkMembers && typeof spGetMembers === 'function') _lkMembers = (await spGetMembers()) || []; } catch (e) { /* dann eben mit Adresse */ }
   const offen = document.querySelector('.vs-root[aria-label="Vorstellung Prozesse"]');
@@ -382,6 +461,8 @@ function pvsZiele(d) {
     standard: ansicht('kette', 'Verantwortung'),
     anteile: ansicht('backlog', 'Backlog'),
     ketten: ansicht('kette', 'Verantwortung'),
+    ebenen: ansicht('karte', 'Landkarte'),
+    beitrag: ansicht('karte', 'Landkarte'),
     laeuft: ansicht('backlog', 'Backlog'),
     weiter: ansicht('matrix', 'Matrix'),
   };

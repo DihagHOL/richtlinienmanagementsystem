@@ -155,7 +155,7 @@ ok(/erst beim Öffnen, nicht für die ganze Karte/.test(lk),
 
 /* ── 4) Die Ansicht ── */
 w("lkKachelVonId('vertrieb').prozessName = 'Vertrieb'; lkKachelVonId('produktion').prozessId = 'p-2';");
-w("_lkFilter = ''; renderLandkarte();");
+w("renderLandkarte();");
 let html = mount.innerHTML;
 ok(/Führungsprozesse/.test(html) && /Unterstützungsprozesse/.test(html),
   'Führungs- und Unterstützungsband werden gezeichnet');
@@ -240,28 +240,13 @@ await w('lkEditorSpeichern()');
 ok(w("lkKachelVonId('it').typ") === 'kern' && /Prozesstyp: Unterstützungsprozess → Kernprozess/.test(JSON.stringify(w('_lkDaten.historie').slice(-1))), 'Gespeichert – mit dem Wechsel im Verlauf');
 w("lkKachelVonId('it').typ = '';");
 
-w("_lkFilter = 'SHB'; lkKachelVonId('instandhaltung').geltung = ['HOL']; renderLandkarte();");
+w("lkKachelVonId('instandhaltung').geltung = ['HOL']; renderLandkarte();");
 html = mount.innerHTML;
-ok((html.match(/lk-aus/g) || []).length === 1, 'Mit Standortfilter wird ausgegraut, was dort nicht gilt');
-ok(/nicht gelten, sind <b>ausgegraut<\/b>/.test(html),
-  'Ausgegraut statt ausgeblendet – die Landschaft bleibt vergleichbar');
-
-/* Grau kann in der Karte nur eine Ursache haben: diesen Filter. Wer das nicht
-   weiss, sucht den Fehler bei den Daten – deshalb muss es dranstehen. */
-ok(/Der Filter steht auf <b>SHB<\/b>/.test(html) && /1 von 17 Prozessen/.test(html),
-  'Der Hinweis nennt den Filter und zählt, wie viele er gerade ausgraut');
-ok(/onclick="lkSetFilter\(''\)"/.test(html), 'Und lässt sich mit einem Klick aufheben');
-ok(/gilt nicht am Standort SHB \(sondern: HOL\)/.test(html),
-  'Die ausgegraute Kachel sagt selbst, warum – ihr Name allein hilft genau dann nicht');
-
-/* Der Filter gehört zur Karte, die man ansieht. Blieb er beim Werkwechsel
-   stehen, öffnete sich die nächste Karte grau – und niemand brachte das mit
-   einem Filter in Verbindung, den er auf einer anderen gesetzt hatte. */
-w("lkSetWerk('SHB');");
-ok(w('_lkFilter') === '', 'Ein Werkwechsel hebt den Standort-Filter auf');
-w("lkSetWerk('HOL'); _lkFilter = 'SHB'; lkWerkSetzenStill('HOL');");
-ok(w('_lkFilter') === 'SHB', 'Dasselbe Werk noch einmal zu wählen ändert nichts daran');
-w("_lkFilter = ''; lkKachelVonId('instandhaltung').geltung = ['ALLE'];");
+/* Der Standort-Filter „gilt für“ ist raus (08.12.2026): Die Karte zeigt immer alles,
+   der Geltungsbereich steht an der Kachel. */
+ok(!/lk-filter|lkSetFilter|gilt für<\/label>/.test(html) && !/lk-aus/.test(html), 'Kein Standort-Filter mehr, nichts ausgegraut');
+ok(!/_lkFilter|lkSetFilter/.test(lies('js/landkarte.js')), 'Auch im Code ist der Filter weg');
+w("lkKachelVonId('instandhaltung').geltung = ['ALLE'];");
 
 /* ── 5) Verschieben zwischen den Bändern ── */
 const bandVon = (id) => vm.runInContext(`lkKachelVonId(${JSON.stringify(id)}).band`, ctx);
@@ -343,7 +328,7 @@ ok(frei('Vertrieb', 'HOL') === 'Vertrieb 3', 'Und zählt weiter');
 ctx._processes.pop();
 
 /* ── 7e) Tastatur: die Kacheln sind Schaltflächen ── */
-w("_lkFilter = ''; lkSetWerk('HOL'); renderLandkarte();");
+w("lkSetWerk('HOL'); renderLandkarte();");
 const kHtml = mount.innerHTML;
 ok(/role="button" tabindex="0"/.test(kHtml), 'Kacheln sind per Tab erreichbar');
 ok(/onkeydown="if\(event\.key==='Enter'\|\|event\.key===' '\)/.test(kHtml),
@@ -480,7 +465,7 @@ for (const v of w('LK_VORLAGEN')) {
   try {
     w(`lkKarte('HOL').baender = JSON.parse(JSON.stringify(LK_VORLAGEN.find(x => x.key === '${v.key}').karte.baender));
        lkKarte('HOL').kacheln = JSON.parse(JSON.stringify(LK_VORLAGEN.find(x => x.key === '${v.key}').karte.kacheln));
-       _lkFilter = ''; renderLandkarte();`);
+       renderLandkarte();`);
   } catch (e) { fehler = e.message; }
   const bild = mount.innerHTML;
   ok(!fehler, `[${v.key}] zeichnet ohne Fehler${fehler ? ': ' + fehler : ''}`);
@@ -492,7 +477,7 @@ for (const v of w('LK_VORLAGEN')) {
 }
 
 /* ── 9) Prozess-Nummern: eindeutig, einmalig – und Unterprozesse einbinden statt kopieren ── */
-w("_lkDaten = lkStartbestand(); _lkDaten.historie = []; _lkGeladen = true; _lkWerk = 'HOL'; _lkFilter = ''; _lkGeaendertAm = '';");
+w("_lkDaten = lkStartbestand(); _lkDaten.historie = []; _lkGeladen = true; _lkWerk = 'HOL'; _lkGeaendertAm = '';");
 ok(w("lkKacheln().every(k => !k.nr)") && w('lkNummernVergeben()') === 17 && w("lkKacheln().every(k => Number.isInteger(k.nr) && k.nr > 0)") && w('_lkDaten.naechsteNr') === 18,
   'Siebzehn Prozesse, siebzehn Nummern – aus einem Zähler, der weiterzählt');
 ok(w("lkNrText(lkKachelVonId('strategie'))") === 'P-001' && w("lkNrText(lkKachelVonId('qs'))") === 'P-017' && w("lkNrText({})") === '', 'Die Nummer in Worten: P-001 … P-017');

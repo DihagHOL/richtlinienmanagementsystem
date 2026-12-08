@@ -318,6 +318,7 @@ function vsDaten() {
    zeigt ihre Schulungen im selben. Ist die Vorstellung schon offen, etwa nach
    dem Speichern der Angaben, geht es auf derselben Folie weiter. */
 async function vsOeffnen(start) {
+  if (typeof isCurrentUserAdmin !== 'function' || !isCurrentUserAdmin()) { if (typeof toast === 'function') toast('Die Vorstellung ist nur für Admins.', 'error'); return; }
   if (!_lkDaten) return;
   // Die Schaubilder lädt sonst nur die Bibliothek.
   if (typeof sbEinbetten !== 'function' && typeof modulLaden === 'function') { try { await modulLaden('schaubild'); } catch (e) { /* dann ohne Bilder */ } }

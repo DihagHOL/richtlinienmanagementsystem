@@ -485,9 +485,9 @@ async function _ansichtZielOeffnen(ansicht, params) {
     const da = await warteBis(() => typeof nfDeepLink === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);
     if (da && typeof nfDeepLink === 'function') nfDeepLink({ werk: params.get('werk'), modus, asset: params.get('asset'), kachel: params.get('kachel') });
   } else if (ansicht === 'prozesse' && params.get('vorstellen')) {
-    // Aus Wissen: gleich die Vorstellung der Prozesse öffnen, sobald die Landkarte da ist.
-    const da = await warteBis(() => typeof pvsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);
-    if (da) pvsOeffnen();
+    // Aus Wissen: gleich die Vorführung der Prozesse starten, sobald die Landkarte da ist (nur Admins).
+    const da = await warteBis(() => typeof vfProzesseStarten === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);
+    if (da) vfProzesseStarten();
   } else if (ansicht === 'massnahmen' && params.get('massnahme')) {
     if (typeof mnDeepLink === 'function') await mnDeepLink(params.get('massnahme'));
   } else if (ansicht === 'ziele' && params.get('ziel')) {

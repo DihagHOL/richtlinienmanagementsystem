@@ -352,7 +352,6 @@ let _lkDaten = null;         // { version, karten: { WERK: {…} }, historie }
 let _lkGeaendertAm = '';     // Zeitstempel der geladenen Datei (Gleichzeitigkeit)
 let _lkGeladen = false;
 let _lkWerk = LK_START_WERK; // welche Landkarte gerade offen ist
-let _lkFilter = '';          // Standort-Filter innerhalb der Karte ('' = alle)
 let _lkEditing = null;       // Kachel im Bearbeiten-Dialog
 let _lkZiehIndex = -1;       // laufendes Ziehen
 let _lkSuche = '';           // Suche über ALLE Landkarten
@@ -1088,7 +1087,6 @@ function renderLandkarte() {
   const stand = (_lkDaten && Array.isArray(_lkDaten.historie) && _lkDaten.historie.length)
     ? _lkDaten.historie[_lkDaten.historie.length - 1] : null;
 
-  const standorte = (typeof STANDORTE !== 'undefined') ? STANDORTE : [];
   const belegt = lkWerkeMitKarte();
   mount.innerHTML = `
     ${(typeof prozessModusLeiste === 'function') ? prozessModusLeiste('karte') : ''}
@@ -1105,11 +1103,6 @@ function renderLandkarte() {
         ${auswahl.map(w => `<option value="${esc(w)}"${_lkWerk === w ? ' selected' : ''}>${esc(lkWerkLabel(w))}${
           belegt.includes(w) ? '' : ' (leer)'}</option>`).join('')}
       </select>
-      <label class="field-hint" style="margin:0 6px 0 14px">gilt für</label>
-      <select id="lk-filter" onchange="lkSetFilter(this.value)" style="max-width:160px">
-        <option value="">alle</option>
-        ${standorte.map(s => `<option value="${esc(s)}"${_lkFilter === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}
-      </select>
       <div class="search-box" style="margin-left:14px;max-width:230px">
         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg>
         <input type="text" id="lk-suche" value="${esc(_lkSuche)}" aria-label="Prozess in allen Landkarten suchen"
@@ -1122,12 +1115,6 @@ function renderLandkarte() {
       ${lkKacheln().some(k => lkUnterprozesse(k).length) ? `<button class="btn btn-ghost btn-sm"
         onclick="lkAlleAufklappen(${_lkAufgeklappt.size ? 'false' : 'true'})"
         title="Die Gliederung aller Prozesse auf einmal">${_lkAufgeklappt.size ? '⤡ Zuklappen' : '⤢ Gliederung'}</button>` : ''}
-      ${lkKacheln().some(k => lkIstTeilprozess(_lkWerk, k)) ? `<button class="btn btn-ghost btn-sm"
-        onclick="lkTeilprozesseZeigen(${_lkNurHaupt ? 'true' : 'false'})"
-        title="${_lkNurHaupt
-          ? 'Teilprozesse zusätzlich einzeln im Band zeigen'
-          : 'Teilprozesse wieder unter ihren Hauptprozessen einordnen'}">${
-          _lkNurHaupt ? '☰ Teilprozesse' : '☰ nur Hauptprozesse'}</button>` : ''}
       ${kacheln.some(lkIstKette) && typeof lkBerichtOeffnen === 'function' ? `<button class="btn btn-outline btn-sm"
         onclick="lkBerichtOeffnen()" title="Bericht für die Geschäftsführung aus den Daten dieser Karte, zum Drucken oder als PDF">📊 C-Level-Bericht</button>` : ''}
       ${schreiben ? `<button class="btn btn-outline btn-sm" onclick="lkVorlageDialog()" title="Fertige Prozesslandschaft einsetzen">📋 Vorlage</button>` : ''}
@@ -1136,12 +1123,6 @@ function renderLandkarte() {
       ${schreiben ? `<button class="btn btn-outline btn-sm" onclick="lkKachelNeu()">+ Prozess</button>` : ''}
     </div>
     ${_lkTrefferHtml()}
-    ${_lkFilter ? `<div class="col-warning" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px">
-      <span style="flex:1;min-width:220px">Der Filter steht auf <b>${esc(_lkFilter)}</b>: Prozesse, die dort
-        nicht gelten, sind <b>ausgegraut</b>, die Landschaft bleibt dadurch vergleichbar.
-        ${_lkAusgegraut()} von ${lkKacheln().length} Prozessen sind es gerade.</span>
-      <button class="btn btn-outline btn-sm" onclick="lkSetFilter('')">Filter aufheben</button>
-    </div>` : ''}
     ${kacheln.length ? _lkKarteHtml(schreiben) : _lkLeerHtml(schreiben, belegt)}
     <div class="lk-legende">
       <span><i class="lk-punkt lk-punkt-modell"></i> Modell hinterlegt</span>
@@ -1187,7 +1168,7 @@ function _lkZeileHtml(band, nr, schreiben) {
   const alle = lkKacheln();
   const imBand = alle.map((k, i) => ({ k, i })).filter(x => x.k.band === band.key);
   // Der Index i bleibt der in lkKacheln() – daran hängt das Ziehen und Ablegen.
-  const idx = _lkNurHaupt ? imBand.filter(x => !lkIstTeilprozess(_lkWerk, x.k)) : imBand;
+  const idx = imBand.filter(x => !lkIstTeilprozess(_lkWerk, x.k));
   const eingeordnet = imBand.length - idx.length;
   // Ein Band, das einen Prozesstyp meint, trägt dessen Farbe; die anderen die feste Farbe ihrer Kategorie.
   const farbe = lkBandFarbe(band);
@@ -1269,19 +1250,6 @@ function _lkTastatur(id) {
   return ` role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();lkKachelOeffnen(${jsArg(id)})}"`;
 }
 
-/** Wie viele Prozesse der offenen Karte der Filter gerade ausgraut? */
-function _lkAusgegraut() {
-  return _lkFilter ? lkKacheln().filter(k => !lkGiltDort(k, _lkFilter)).length : 0;
-}
-
-/** Der Titel einer Kachel – bei einer ausgegrauten steht dort der Grund.
- *  Nur ihr Name zu zeigen, hilft genau dann nicht, wenn man ihn braucht. */
-function _lkKachelTitel(k, aus) {
-  if (!aus) return k.name;
-  const g = (Array.isArray(k.geltung) ? k.geltung : []).join(', ');
-  return `${k.name}: gilt nicht am Standort ${_lkFilter}` + (g ? ` (sondern: ${g})` : '');
-}
-
 /** Zusatzklassen und Marker für Ketten, Abgelöste und offene Angaben. */
 function _lkEbeneKlassen(k) {
   return (lkIstKette(k) ? ' lk-kette' : '') + (lkIstAbgeloest(k) ? ' lk-abgeloest' : '');
@@ -1319,12 +1287,11 @@ function _lkStandHtml(k) {
 }
 
 function _lkKachelHtml(k, i, band, schreiben) {
-  const aus = !lkGiltDort(k, _lkFilter);
   const g = _lkGeltungKurz(k);
   const typ = lkTyp(lkTypVon(k, band));
   const ablauf = lkIstProzess(k);
-  return `<div class="lk-kachel${aus ? ' lk-aus' : ''}${typ ? '' : ' lk-kategorie'}${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, band)}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
-      onclick="lkKachelOeffnen(${jsArg(k.id)})" aria-label="${esc(k.name + (k.unter ? ': ' + k.unter : ''))}" title="${esc(_lkKachelTitel(k, aus))} · ${esc(lkTypLabel(k, band))}">
+  return `<div class="lk-kachel${typ ? '' : ' lk-kategorie'}${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, band)}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
+      onclick="lkKachelOeffnen(${jsArg(k.id)})" aria-label="${esc(k.name + (k.unter ? ': ' + k.unter : ''))}" title="${esc(k.name)} · ${esc(lkTypLabel(k, band))}">
       <div class="lk-kachel-inhalt">
         <div class="lk-kachel-kopf"><span>${esc(k.name)}</span>${lkNrText(k) ? `<span class="lk-kachel-nr" title="Prozess-Nr., eindeutig, wird nie neu vergeben">${esc(lkNrText(k))}</span>` : ''}${ablauf ? _lkStatusPunkt(k) : ''}</div>
         ${k.unter ? `<div class="lk-kachel-unter">${esc(k.unter)}</div>` : ''}
@@ -1343,11 +1310,10 @@ function _lkKachelHtml(k, i, band, schreiben) {
 }
 
 function _lkPfeilHtml(k, i, schreiben) {
-  const aus = !lkGiltDort(k, _lkFilter);
   const g = _lkGeltungKurz(k);
   const ablauf = lkIstProzess(k);
-  return `<div class="lk-pfeil${aus ? ' lk-aus' : ''}${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, 'kern')}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
-      onclick="lkKachelOeffnen(${jsArg(k.id)})" aria-label="${esc(k.name + (k.unter ? ': ' + k.unter : ''))}" title="${esc(_lkKachelTitel(k, aus))} · ${esc(lkTypLabel(k, 'kern'))}">
+  return `<div class="lk-pfeil${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, 'kern')}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
+      onclick="lkKachelOeffnen(${jsArg(k.id)})" aria-label="${esc(k.name + (k.unter ? ': ' + k.unter : ''))}" title="${esc(k.name)} · ${esc(lkTypLabel(k, 'kern'))}">
       ${ablauf ? _lkStatusPunkt(k) : ''}<b>${esc(k.name)}</b>${lkNrText(k) ? `<span class="lk-pfeil-nr" title="Prozess-Nr.">${esc(lkNrText(k))}</span>` : ''}${ablauf && (typeof nfKachelMarker === 'function') ? ' ' + nfKachelMarker(k) : ''}${_lkPzMarker(k)}
       ${k.unter ? `<span class="lk-pfeil-unter">${esc(k.unter)}</span>` : ''}
       ${g ? `<span class="lk-pfeil-geltung">${esc(g)}</span>` : ''}
@@ -1385,10 +1351,6 @@ function lkSetWerk(w) {
 /** Werk wechseln, ohne die Ansicht zu wechseln – etwa aus der Mindmap heraus. */
 function lkWerkSetzenStill(w) {
   const neu = lkWerkeSichtbar().includes(w) ? w : _lkWerk;
-  // Der Standort-Filter gehört zur Karte, die man ansieht. Blieb er beim
-  // Wechsel stehen, öffnete sich die nächste Karte grau – und niemand brachte
-  // das mit einem Filter in Verbindung, den er auf einer anderen gesetzt hatte.
-  if (neu !== _lkWerk) _lkFilter = '';
   _lkWerk = neu;
 }
 
@@ -1790,7 +1752,6 @@ function lkSpringeZu(werk, id) {
   lkKachelOeffnen(id);
 }
 
-function lkSetFilter(v) { _lkFilter = v || ''; renderLandkarte(); }
 
 async function lkNeuLaden() {
   _lkGeladen = false; _lkDaten = null;
@@ -1939,9 +1900,8 @@ let _lkAufgeklappt = new Set();
 /* Eine Werkslandschaft hat schnell ein gutes Dutzend Hauptprozesse und darunter
    Dutzende Gruppen und Teilprozesse. Alle nebeneinander ins Band zu legen wäre unbrauchbar: Die Karte
    zeigt deshalb die Hauptprozesse, alles Weitere erscheint beim Aufklappen.
-   Versteckt ist nichts – der Schalter holt die Teilprozesse einzeln zurück, und
-   die Suche findet sie ohnehin. */
-let _lkNurHaupt = true;
+   Versteckt ist nichts: Die Gliederung klappt alles auf, und die Suche findet
+   die Teilprozesse ohnehin. */
 
 /**
  * Hängt dieser Prozess als Unterprozess an einem anderen DESSELBEN Werks?
@@ -1953,8 +1913,6 @@ let _lkNurHaupt = true;
 function lkIstTeilprozess(werk, k) {
   return lkHauptprozesseVon(werk, k.id).some(v => v.werk === werk);
 }
-
-function lkTeilprozesseZeigen(an) { _lkNurHaupt = !an; renderLandkarte(); }
 
 /** Die Unterprozesse einer Kachel, aufgelöst. */
 function lkUnterprozesse(k) {

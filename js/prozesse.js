@@ -198,12 +198,13 @@ function prozessModusLeiste(aktiv) {
       ${knopf('kette', '🏛 Verantwortung', 'Wer verantwortet den Prozess: Holding, Werk und Rollen im Ablauf')}
       ${knopf('backlog', '📌 Backlog', 'Woran gerade gearbeitet wird: Lebenszyklus, Priorität, Prozesseigner, Überprüfung')}
       ${knopf('liste', '📋 Modelle', 'Alle BPMN-Modelle als Liste')}
-      ${typeof pvsOeffnen === 'function' ? '<span style="flex:1"></span><button class="btn btn-sm btn-outline" onclick="prozVorstellen()" title="Folien aus den Daten des RMS, für das Gespräch mit Geschäftsführung und Führungskreis">🖥 Vorstellen</button>' : ''}
+      ${typeof vfProzesseStarten === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin() ? '<span style="flex:1"></span><button class="btn btn-sm btn-outline" onclick="prozVorfuehren()" title="Das RMS klickt sich Schritt für Schritt durch die Karte und erklärt jeden Halt. Nur für Admins">▶ Vorführung</button>' : ''}
     </div>`;
 }
 
-/** Die Vorstellung der Prozesse (js/prozessvorstellung.js), nur wo sie geladen ist. */
-function prozVorstellen() { if (typeof pvsOeffnen === 'function') pvsOeffnen(); }
+
+/** Die Vorführung der Prozesse (js/vorfuehrung.js), nur wo sie geladen ist. */
+function prozVorfuehren() { if (typeof vfProzesseStarten === 'function') vfProzesseStarten(); }
 
 function setProzessModus(m) {
   _prozModus = ['liste', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'karte'].includes(m) ? m : 'karte';

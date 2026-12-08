@@ -106,19 +106,16 @@ ok(kette('Formen').join(' → ') === 'Formen → Gießen → Putzen', 'Und die F
 ok(run(`lkKacheln().filter(k => lkIstTeilprozess('AAA', k)).length`) === 9, 'Neun Kacheln sind einem Hauptprozess zugeordnet');
 
 /* ── 5) Und die Karte bleibt lesbar ── */
-ok(run(`_lkNurHaupt`) === true, 'Die Karte zeigt zunächst nur die Hauptprozesse');
 /* Der Kachel-Rumpf trägt genau eine Klasse „lk-kachel" – die inneren Teile
    heißen lk-kachel-kopf, -unter, -fuss. Deshalb auf das Ende der Klasse achten. */
 const kacheln = (html) => (html.match(/class="lk-kachel[" ]/g) || []).length;
 const zeile = run(`_lkZeileHtml({ key: 'unterstuetzung', titel: 'U' }, 0, false)`);
 ok(kacheln(zeile) === 2, `Im Unterstützungsband stehen zwei Kacheln (${kacheln(zeile)})`);
 ok(/2 Prozesse · 2 eingeordnet<\/i>/.test(zeile), 'Und die Bandzeile sagt, wie viele darunter einsortiert sind');
-run(`lkTeilprozesseZeigen(true)`);
-ok(kacheln(run(`_lkZeileHtml({ key: 'unterstuetzung', titel: 'U' }, 0, false)`)) === 4,
-  'Eingeschaltet stehen sie einzeln da – versteckt ist nichts, es ist nur einsortiert');
-run(`lkTeilprozesseZeigen(false)`);
 ok(kacheln(run(`_lkZeileHtml({ key: 'fuehrung', titel: 'F' }, 0, false)`)) === 1, 'Das Führungsband zeigt seinen Hauptprozess');
-ok(/lkTeilprozesseZeigen/.test(lk), 'Der Schalter dafür steht in der Leiste');
+/* Der Schalter „Teilprozesse“ ist raus (08.12.2026): Teilprozesse stehen immer
+   unter ihrem Hauptprozess, die Gliederung klappt sie auf. */
+ok(!/lkTeilprozesseZeigen|_lkNurHaupt|☰ Teilprozesse/.test(lk), 'Kein Schalter „Teilprozesse“ mehr');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
 process.exit(fail ? 1 : 0);
