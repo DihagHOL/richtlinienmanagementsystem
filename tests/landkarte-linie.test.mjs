@@ -115,7 +115,7 @@ ok(!/lk-linie/.test(modal) && breit === false, 'Ein Prozess bleibt wie bisher');
 let d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 0)`);
 ok(/P-002 Bedarf melden/.test(d) && /Bedarf erfassen und genehmigen/.test(d) && /Antragsteller, Einkauf, Controlling/.test(d), 'Was passiert und wer es macht');
 ok(/1 Modell /.test(d) && /openProcessAnsicht\(&quot;m1&quot;\)/.test(d), 'Der Ablauf lässt sich öffnen');
-ok(/Kommt auch von/.test(d) && /Disposition<\/a> <span class="field-hint">\(Planung bis Lieferung\)/.test(d), 'Anschluss mit Kette');
+ok(/Kommt auch von/.test(d) && /Disposition<\/a> <span class="field-hint">· Kette Planung bis Lieferung<\/span>/.test(d), 'Anschluss mit Kette, ohne doppelte Klammer');
 ok(/<th scope="row">Danach<\/th><td>Bestellen/.test(d) && /lkKachelOeffnen\(&quot;p-melden&quot;\)/.test(d), 'Danach folgt der nächste Schritt, der Prozess lässt sich öffnen');
 d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 2)`);
 ok(/noch nicht beschrieben/.test(d) && /Was passiert<\/th><td><span class="lk-offen">offen/.test(d) && /Alle Standorte · <span class="lk-offen">offen/.test(d),
@@ -140,6 +140,18 @@ ok(w(`lkKettenSchritte(lkKachelVonId('k-themen'))[0].rollen.join('|')`) === 'ISB
 ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[0].rollen.join('|')`) === 'Antragsteller|Einkauf|Controlling', 'Gepflegte Rollen gehen vor');
 w(`lkLinieZeigen('k-einkauf', 1);`);
 ok(/Gibt weiter an/.test(det.innerHTML) && /Berechtigungen/.test(det.innerHTML), 'Ein Klick füllt die Angaben unter der Linie');
+
+/* ── 3c) Namen auf den Kacheln ── */
+ok(w(`lkKurzname('erika.muster@beispiel.de')`) === 'Muster', 'Ohne Liste: Nachname aus der Adresse');
+ok(w(`lkKurzname('A.von.Waldow@beispiel.de')`) === 'von Waldow', 'Ohne Liste: „von“ gehört zum Nachnamen');
+ok(w(`lkKurzname('lissitsa@beispiel.de')`) === 'Lissitsa', 'Ohne Liste: klein geschriebene Adresse wird groß');
+w(`_lkMembers = [{ upn: 'erika.muster@beispiel.de', name: 'Dr. Erika Muster' }, { upn: 'max@beispiel.de', name: 'Mustermann, Max' }];`);
+ok(w(`lkKurzname('erika.muster@beispiel.de')`) === 'Muster' && w(`lkKurzname('max@beispiel.de')`) === 'Mustermann',
+  'Mit Liste: Nachname, auch bei „Dr.“ davor und bei „Nachname, Vorname“');
+w(`renderLandkarte();`);
+ok(/<span class="lk-kachel-person" title="Dr\. Erika Muster">👤 <span data-lk-kurz="erika\.muster@beispiel\.de">Muster<\/span>/.test(mount.innerHTML),
+  'Die Kachel zeigt den Nachnamen, der volle Name steht im Hinweis');
+w(`_lkMembers = null;`);
 
 /* ── 4) Gestaltung ── */
 const css = lies('css/style.css');

@@ -366,6 +366,10 @@ function lkMitgliederLaden() {
     document.querySelectorAll('datalist#lk-people').forEach(dl => { dl.innerHTML = _lkPeopleOptions(); });
     // Was mit der Adresse gezeichnet wurde, weil die Liste noch fehlte, bekommt jetzt den Namen.
     document.querySelectorAll('[data-lk-upn]').forEach(el => { el.textContent = lkPersonName(el.getAttribute('data-lk-upn')); });
+    document.querySelectorAll('[data-lk-kurz]').forEach(el => {
+      el.textContent = lkKurzname(el.getAttribute('data-lk-kurz'));
+      if (el.parentElement) el.parentElement.title = lkPersonName(el.getAttribute('data-lk-kurz'));
+    });
   }).catch(() => { _lkMembers = []; });
 }
 
@@ -379,6 +383,25 @@ function lkPersonName(upn) {
   if (!u) return '';
   const t = (_lkMembers || []).find(m => String(m.upn || '').toLowerCase() === u.toLowerCase());
   return (t && t.name) || u;
+}
+
+/**
+ * Kurzer Name für die Kachel: der Nachname, mit „von“, „van“, „de“, „zu“ davor.
+ * Fehlt die Mitarbeiterliste noch, aus der Adresse („A.von.Waldow@…“ → „von Waldow“).
+ */
+function lkKurzname(upn) {
+  const u = String(upn || '').trim();
+  if (!u) return '';
+  const voll = lkPersonName(u);
+  if (voll !== u && voll.includes(',')) return voll.split(',')[0].trim();   // „Nachname, Vorname“
+  const teile = (voll !== u ? voll : u.split('@')[0].replace(/[._]+/g, ' ')).trim().split(/\s+/).filter(Boolean);
+  if (!teile.length) return u;
+  let i = teile.length - 1;
+  while (i > 0 && /^(von|van|de|der|den|zu|zur|vom)$/i.test(teile[i - 1])) i--;
+  const w = teile.slice(i);
+  const z = w.length - 1;
+  w[z] = w[z].charAt(0).toUpperCase() + w[z].slice(1);
+  return w.join(' ');
 }
 
 /** Verantwortliche(r) einer Kachel – '' wenn nicht gepflegt. */
@@ -1041,6 +1064,7 @@ async function initLandkarte() {
     await lkDatenLaden();
   }
   renderLandkarte();
+  lkMitgliederLaden();   // Namen statt Adressen auf den Kacheln, sobald die Liste da ist
   // Wer schreiben darf, macht frisch vergebene Nummern gleich fest – still,
   // ohne Meldung. Danach sind sie in der Datei und für alle dieselben.
   if (_lkNrNeu && lkDarfSchreiben() && typeof spSaveLandkarte === 'function') {
@@ -1278,8 +1302,7 @@ function _lkKachelHtml(k, i, band, schreiben) {
         ${k.unter ? `<div class="lk-kachel-unter">${esc(k.unter)}</div>` : ''}
         ${_lkUnterbaumHtml(_lkWerk, k, [])}
         <div class="lk-kachel-fuss">
-          ${person ? `<span class="lk-kachel-person" title="${esc(person)}">👤 ${esc(
-            (typeof lkPersonName === 'function' ? lkPersonName(person) : person).split(' ')[0])}</span>` : ''}
+          ${person ? `<span class="lk-kachel-person" title="${esc(lkPersonName(person))}">👤 <span data-lk-kurz="${esc(person)}">${esc(lkKurzname(person))}</span></span>` : ''}
           ${g ? `<span class="lk-kachel-geltung">${esc(g)}</span>` : ''}
           ${_lkEbeneMarker(k)}
           ${ablauf && (typeof nfKachelMarker === 'function') ? nfKachelMarker(k) : ''}
@@ -2311,10 +2334,29 @@ async function _lkLinieRollenLaden(k) {
       catch (e) { _vwBahnenCache[m.itemId] = null; }
     }));
   }
-  const host = document.getElementById('lk-linie-wrap');
+  _lkLinieNeuZeichnen(k);
+}
+
+/** Die Linie im offenen Dialog neu zeichnen; der gewählte Schritt bleibt gewählt. */
+function _lkLinieNeuZeichnen(k) {
+  const host = (typeof document !== 'undefined') ? document.getElementById('lk-linie-wrap') : null;
   if (!host || host.getAttribute('data-kette') !== String(k.id)) return;   // inzwischen ein anderer Dialog
   host.innerHTML = _lkLinieInnen(k, lkKettenSchritte(k));
   if (_lkLinieAuswahl && _lkLinieAuswahl.kette === k.id) lkLinieZeigen(k.id, _lkLinieAuswahl.i);
+}
+
+/**
+ * Nach dem Öffnen nachladen, was die Linie braucht. Über einen direkten Link
+ * steht der Dialog, bevor die Liste der Modelle da ist; dann wäre jeder Punkt
+ * leer. Deshalb erst auf die Liste warten (höchstens 15 Sekunden), neu zeichnen,
+ * dann die Rollen lesen.
+ */
+async function _lkLinieNachladen(k) {
+  if (typeof _processes !== 'undefined' && !Array.isArray(_processes)) {
+    for (let i = 0; i < 50 && !Array.isArray(_processes); i++) await new Promise(r => setTimeout(r, 300));
+    _lkLinieNeuZeichnen(k);
+  }
+  await _lkLinieRollenLaden(k);
 }
 
 /** Die Kette als Linie: ein Punkt je Schritt, gefüllt, wenn ein Ablauf hinterlegt ist. */
@@ -2376,7 +2418,7 @@ function _lkLinieDetailHtml(k, i) {
   const offen = '<span class="lk-offen">offen</span>';
   const name = (x) => esc((lkNrText(x.kachel) ? lkNrText(x.kachel) + ' ' : '') + x.kachel.name);
   const sprung = (x) => `<a href="#" onclick="closeModal();lkSpringeZu(${jsArg(x.werk)},${jsArg(x.kachel.id)});return false">${esc(x.kachel.name)}</a>${
-    x.kette && x.kette.id !== k.id ? ` <span class="field-hint">(${esc(x.kette.name)})</span>` : ''}${
+    x.kette && x.kette.id !== k.id ? ` <span class="field-hint">· Kette ${esc(x.kette.name)}</span>` : ''}${
     x.werk !== s.werk ? ` <span class="field-hint">· ${esc(lkWerkLabel(x.werk))}</span>` : ''}`;
   const modelle = lkProzesseVon(s.kachel, s.werk);
   const gb = (typeof geltungsbereichLabel === 'function') ? geltungsbereichLabel(s.kachel.geltung) : '';
@@ -2489,7 +2531,7 @@ function lkKachelOeffnen(id) {
       <button class="btn btn-primary" onclick="closeModal()">Schließen</button>
     </div>`, schritte.length > 0);
   if (modelle.length) _lkRegelwerkeLaden(modelle, k);
-  if (schritte.length) { _lkLinieAuswahl = null; _lkLinieRollenLaden(k); }
+  if (schritte.length) { _lkLinieAuswahl = null; _lkLinieNachladen(k); }
 }
 
 /** Regelwerke aus den BPMN-Dateien holen – erst beim Öffnen, nicht für die ganze Karte.
