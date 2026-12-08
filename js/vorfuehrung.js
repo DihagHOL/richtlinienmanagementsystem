@@ -146,7 +146,8 @@ function vfProzesseRoute(wahl) {
 
     if (it.prozesse) halte.push({ key: 'it', titel: 'Wo die IT beigetragen hat',
       text: (itSchritte.length ? `Grün umrandet sind die Schritte, die mit einem Werkzeug der IT arbeiten, hier ${_vfListe(itNamen)}. ` : '')
-        + `Auf der ganzen Karte arbeiten ${_vfMehrzahl(it.prozesse, 'Prozess', 'Prozesse')} mit Werkzeugen, die die IT selbst gebaut hat: ${_vfListe(it.werkzeuge)}.`,
+        + `Auf der ganzen Karte arbeiten ${_vfMehrzahl(it.prozesse, 'Prozess', 'Prozesse')} mit Werkzeugen, die die IT selbst gebaut hat: `
+        + (it.werkzeuge.length > 5 ? `${it.werkzeuge.slice(0, 4).join(', ')} und ${it.werkzeuge.length - 4} weitere.` : `${_vfListe(it.werkzeuge)}.`),
       aufbau: () => _vfSchritt(k.id, i1), ziel: () => (itSchritte.length ? _vfAlle('.modal .lk-hs-it') : null) || _vfEl('.modal .lk-linie') });
 
     // Der Hebel: ein weiterer beschriebener Schritt, der möglichst überall gilt.
@@ -155,7 +156,9 @@ function vfProzesseRoute(wahl) {
     const hebel = kandidaten.sort((a, b) => breite(b.x) - breite(a.x))[0];
     if (hebel) {
       const h = hebel.x;
-      const gb = (typeof geltungsbereichLabel === 'function') ? geltungsbereichLabel(h.kachel.geltung) : '';
+      const codes = Array.isArray(h.kachel.geltung) ? h.kachel.geltung.filter(Boolean) : [];
+      const gb = codes.length >= 5 && !codes.includes('ALLE') ? `${codes.length} Gesellschaften, von ${codes[0]} bis ${codes[codes.length - 1]}`
+        : (typeof geltungsbereichLabel === 'function') ? geltungsbereichLabel(h.kachel.geltung) : '';
       const kz = (Array.isArray(h.kachel.kennzahlen) ? h.kachel.kennzahlen : []).find(z => z && z.name && String(z.ist ?? '').trim() !== '');
       halte.push({ key: 'hebel', titel: 'Wo es sich lohnt: der Hebel',
         text: `Alles auf einmal zu beschreiben bringt wenig. Wirkung entsteht dort, wo täglich viel durchläuft. ${h.kachel.name} gilt ${gb ? 'für ' + gb : 'an mehreren Standorten'}`
@@ -289,13 +292,23 @@ function _vfPlatzieren() {
   } else {
     spot.style.display = 'none';
   }
-  const bw = blase.offsetWidth || 400, bh = blase.offsetHeight || 220, abstand = 16;
+  // Reihenfolge: unter der Stelle, daneben (dann notfalls schmaler), darüber, sonst unten rechts.
+  blase.style.width = '';
+  let bw = blase.offsetWidth || 400, bh = blase.offsetHeight || 220;
+  const abstand = 16, schmal = 220;
   let x, y;
+  const rechts = r ? vw - (r.left + r.width) - abstand - rand : 0, links = r ? r.left - abstand - rand : 0;
   if (!r) { x = (vw - bw) / 2; y = vh - bh - 32; }
   else if (r.top + r.height + abstand + bh < vh - rand) { x = r.left; y = r.top + r.height + abstand; }
+  else if (Math.max(rechts, links) >= schmal) {
+    const seite = rechts >= links ? 'rechts' : 'links';
+    bw = Math.min(bw, seite === 'rechts' ? rechts : links);
+    blase.style.width = Math.floor(bw) + 'px';
+    bh = blase.offsetHeight || bh;
+    x = seite === 'rechts' ? r.left + r.width + abstand : r.left - abstand - bw;
+    y = Math.max(r.top, rand);
+  }
   else if (r.top - abstand - bh > rand) { x = r.left; y = r.top - abstand - bh; }
-  else if (r.left + r.width + abstand + bw < vw - rand) { x = r.left + r.width + abstand; y = r.top; }
-  else if (r.left - abstand - bw > rand) { x = r.left - abstand - bw; y = r.top; }
   else { x = vw - bw - 24; y = vh - bh - 24; }
   blase.style.left = Math.round(Math.min(Math.max(rand, x), vw - bw - rand)) + 'px';
   blase.style.top = Math.round(Math.min(Math.max(rand, y), vh - bh - rand)) + 'px';

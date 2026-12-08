@@ -109,6 +109,9 @@ ok(/1 von 3 Schritten Regeln und 2 von 3 ein Werkzeug/.test(t('ebenen')), 'Vier 
 ok(/hier Bestellportal/.test(t('it')) && /2 Prozesse mit Werkzeugen, die die IT selbst gebaut hat: Bestellportal/.test(t('it')), 'Beitrag der IT: nur Eigenentwicklungen');
 ok(/Rechnung prüfen gilt für Alle Standorte, Kennzahl Rechnungen je Monat: 120 Stück/.test(t('hebel')) && /Kreditoren/.test(t('hebel')), 'Hebel: beschriebener Schritt, der überall gilt, mit Kennzahl aus den Daten');
 ok(/Planung bis Lieferung: 2 Schritte, kein Punkt gefüllt/.test(t('luecke')), 'Kette mit Lücken');
+w(`lkKachelVonId('p-pruefen').geltung = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE']`);
+ok(/Rechnung prüfen gilt für 5 Gesellschaften, von AAA bis EEE/.test(w(`vfProzesseRoute({}).find(h => h.key === 'hebel').text`)), 'Lange Geltung kurz: Zahl und Spanne');
+w(`lkKachelVonId('p-pruefen').geltung = ['ALLE']`);
 ok(/2 Ketten/.test(t('kern')) && /Bei allen steht „offen“/.test(t('kern')) && /0 von 2 Schritten/.test(t('kern')), 'Kerngeschäft: Ketten, offen, beschrieben');
 ok(/die 2 Ketten im Kerngeschäft ohne Verantwortlichen/.test((halte.find(h => h.key === 'fragen').liste || []).join(' ')), 'Offene Fragen aus den Zahlen');
 ok(halte.every(h => typeof h.aufbau === 'function' && typeof h.ziel === 'function'), 'Jeder Halt weiß, was er öffnet und was er zeigt');
