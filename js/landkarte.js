@@ -2251,6 +2251,9 @@ function lkKettenSchritte(k, werk) {
     nachfolger.set(sch(x), n);
     n.forEach(v => hatVorgaenger.add(sch(v)));
   });
+  // Ohne Vorgänger und ohne Nachfolger in der Kette läuft ein Schritt daneben,
+  // nach Anlass oder als Thema ohne feste Reihenfolge. Er steht nicht auf der Linie.
+  const neben = (x) => kinder.length > 1 && !hatVorgaenger.has(sch(x)) && !(nachfolger.get(sch(x)) || []).length;
   const reihe = [];
   const gesehen = new Set();
   const lauf = (x) => {
@@ -2260,53 +2263,104 @@ function lkKettenSchritte(k, werk) {
       x = (nachfolger.get(sch(x)) || []).find(v => !gesehen.has(sch(v)));
     }
   };
-  kinder.filter(x => !hatVorgaenger.has(sch(x))).forEach(lauf);
-  kinder.forEach(lauf);   // Kreise oder lose Schritte: in der gespeicherten Reihenfolge anhängen
+  kinder.filter(x => !neben(x) && !hatVorgaenger.has(sch(x))).forEach(lauf);
+  kinder.filter(x => !neben(x)).forEach(lauf);   // Kreise: in der gespeicherten Reihenfolge anhängen
+  kinder.filter(neben).forEach(x => { gesehen.add(sch(x)); reihe.push(x); });
   const selbst = lkZielSchluessel(w, k.id);
   const mitKette = (v) => ({ werk: v.werk, kachel: v.kachel, kette: lkKetteVon(v.werk, v.kachel) });
   return reihe.map(x => {
     const kt = (x.kachel.kette && typeof x.kachel.kette === 'object') ? x.kachel.kette : null;
     const rollen = [];
-    (kt ? [].concat(kt.rollen || [], kt.extra || []) : []).forEach(r => {
+    const dazu = (r) => {
       const t = String(r || '').trim();
       if (t && !rollen.some(y => y.toLowerCase() === t.toLowerCase())) rollen.push(t);
-    });
+    };
+    (kt ? [].concat(kt.rollen || [], kt.extra || []) : []).forEach(dazu);
+    if (!rollen.length) _lkRollenAusModellen(x.kachel, x.werk).forEach(dazu);
     const aus = lkVerweiseVon(x.kachel, x.werk)
       .filter(v => (v.art === 'nutzt' || v.art === 'folgt') && !inKette.has(sch(v)) && sch(v) !== selbst).map(mitKette);
     const ein = lkVerweiseAuf(x.werk, x.kachel.id)
       .filter(v => (v.art === 'nutzt' || v.art === 'folgt') && !inKette.has(sch(v)) && sch(v) !== selbst).map(mitKette);
-    return { werk: x.werk, kachel: x.kachel, modelle: lkProzesseVon(x.kachel, x.werk).length, rollen, ein, aus };
+    return { werk: x.werk, kachel: x.kachel, modelle: lkProzesseVon(x.kachel, x.werk).length, rollen, ein, aus, neben: neben(x) };
   });
+}
+
+/** Rollen aus den Bahnen der Modelle einer Kachel, soweit sie schon gelesen sind (Zwischenspeicher der Verantwortung). */
+function _lkRollenAusModellen(kachel, werk) {
+  if (typeof _vwBahnenCache === 'undefined' || typeof vwRollenAusBahnen !== 'function') return [];
+  const listen = lkProzesseVon(kachel, werk).map(m => _vwBahnenCache[m.itemId]).filter(Boolean);
+  return listen.length ? vwRollenAusBahnen(listen) : [];
+}
+
+let _lkLinieAuswahl = null;   // { kette, i }: der zuletzt gezeigte Schritt, bleibt nach dem Nachladen stehen
+
+/**
+ * Die Modelle der Schritte ohne Rollen lesen, acht nebeneinander, und die Linie
+ * neu zeichnen. Gespeichert wird nichts: Die Rollen gehören zu den Modellen.
+ */
+async function _lkLinieRollenLaden(k) {
+  if (typeof _vwBahnenCache === 'undefined' || typeof vwBahnenAusXml !== 'function' || typeof spGetProcessXml !== 'function') return;
+  const offen = [];
+  lkKettenSchritte(k).filter(s => !s.rollen.length).forEach(s => lkProzesseVon(s.kachel, s.werk).forEach(m => {
+    if (!(m.itemId in _vwBahnenCache) && !offen.some(o => o.itemId === m.itemId)) offen.push(m);
+  }));
+  if (!offen.length) return;
+  for (let i = 0; i < offen.length; i += 8) {
+    await Promise.all(offen.slice(i, i + 8).map(async m => {
+      try { _vwBahnenCache[m.itemId] = vwBahnenAusXml(await spGetProcessXml(m.itemId, (typeof spProzessStand === 'function') ? spProzessStand(m) : '')); }
+      catch (e) { _vwBahnenCache[m.itemId] = null; }
+    }));
+  }
+  const host = document.getElementById('lk-linie-wrap');
+  if (!host || host.getAttribute('data-kette') !== String(k.id)) return;   // inzwischen ein anderer Dialog
+  host.innerHTML = _lkLinieInnen(k, lkKettenSchritte(k));
+  if (_lkLinieAuswahl && _lkLinieAuswahl.kette === k.id) lkLinieZeigen(k.id, _lkLinieAuswahl.i);
 }
 
 /** Die Kette als Linie: ein Punkt je Schritt, gefüllt, wenn ein Ablauf hinterlegt ist. */
 function _lkLinieHtml(k, schritte) {
+  return `<div id="lk-linie-wrap" data-kette="${esc(k.id)}">${_lkLinieInnen(k, schritte)}</div>`;
+}
+
+/** Ein Punkt der Linie. `i` ist die Stelle in der ganzen Liste der Schritte. */
+function _lkHaltestelle(k, s, i, klassen) {
+  const anschluss = s.ein.length + s.aus.length;
+  if (s.modelle) klassen.push('lk-hs-ja');
+  return `<button type="button" class="${klassen.join(' ')}" aria-pressed="false"
+      onclick="lkLinieZeigen(${jsArg(k.id)},${i})"
+      title="${esc(s.kachel.name)}${s.modelle ? '' : ': Ablauf noch nicht beschrieben'}">
+    <span class="lk-pkt" aria-hidden="true"></span>
+    <span class="lk-hs-name">${esc(s.kachel.name)}</span>
+    <span class="lk-hs-wer">${s.rollen.length ? esc(s.rollen[0]) : 'wer: offen'}</span>
+    ${anschluss ? `<span class="lk-hs-um" title="Anschluss an eine andere Kette">⇄ ${anschluss}</span>` : ''}
+  </button>`;
+}
+
+function _lkLinieInnen(k, schritte) {
   const n = schritte.length;
-  const proZeile = Math.min(n, 7);
   const beschrieben = schritte.filter(s => s.modelle > 0).length;
   const eigner = String(k.prozesseigner || '').trim() || lkVerantwortlich(k);
   const offen = '<span class="lk-offen">offen</span>';
+  const haupt = schritte.map((s, i) => ({ s, i })).filter(x => !x.s.neben);
+  const neben = schritte.map((s, i) => ({ s, i })).filter(x => x.s.neben);
+  const reihe = (liste, lose) => {
+    const proZeile = Math.min(liste.length, 7);
+    return `<div class="lk-linie${lose ? ' lk-linie-lose' : ''}" style="--n:${proZeile}" role="group"
+        aria-label="${lose ? 'Schritte ohne feste Reihenfolge' : 'Schritte der Kette in ihrer Reihenfolge'}">
+      ${liste.map((x, j) => {
+        const klassen = ['lk-hs'];
+        if (j % proZeile === 0) klassen.push('lk-hs-anfang');
+        if (j % proZeile === proZeile - 1 || j === liste.length - 1) klassen.push('lk-hs-ende');
+        return _lkHaltestelle(k, x.s, x.i, klassen);
+      }).join('')}
+    </div>`;
+  };
   return `<div class="lk-linie-kopf">
       <span>Verantwortlich: <b>${eigner ? `<span data-lk-upn="${esc(eigner)}">${esc(lkPersonName(eigner))}</span>` : offen}</b></span>
       <span>${n} Schritt${n === 1 ? '' : 'e'} · ${beschrieben} beschrieben</span>
     </div>
-    <div class="lk-linie" style="--n:${proZeile}" role="group" aria-label="Schritte der Kette in ihrer Reihenfolge">
-      ${schritte.map((s, i) => {
-        const klassen = ['lk-hs'];
-        if (s.modelle) klassen.push('lk-hs-ja');
-        if (i % proZeile === 0) klassen.push('lk-hs-anfang');
-        if (i % proZeile === proZeile - 1 || i === n - 1) klassen.push('lk-hs-ende');
-        const anschluss = s.ein.length + s.aus.length;
-        return `<button type="button" class="${klassen.join(' ')}" aria-pressed="false"
-            onclick="lkLinieZeigen(${jsArg(k.id)},${i})"
-            title="${esc(s.kachel.name)}${s.modelle ? '' : ': Ablauf noch nicht beschrieben'}">
-          <span class="lk-pkt" aria-hidden="true"></span>
-          <span class="lk-hs-name">${esc(s.kachel.name)}</span>
-          <span class="lk-hs-wer">${s.rollen.length ? esc(s.rollen[0]) : 'wer: offen'}</span>
-          ${anschluss ? `<span class="lk-hs-um" title="Anschluss an eine andere Kette">⇄ ${anschluss}</span>` : ''}
-        </button>`;
-      }).join('')}
-    </div>
+    ${haupt.length ? reihe(haupt, false) : ''}
+    ${neben.length ? `<div class="lk-linie-neben-titel">${haupt.length ? 'Daneben, ohne feste Reihenfolge' : 'Ohne feste Reihenfolge'}</div>${reihe(neben, true)}` : ''}
     <div class="lk-linie-legende"><span class="lk-pkt-mini lk-pkt-mini-ja"></span> Ablauf beschrieben
       <span class="lk-pkt-mini"></span> noch offen · ⇄ Anschluss an eine andere Kette</div>
     <div id="lk-linie-det" class="lk-linie-det" aria-live="polite">
@@ -2326,7 +2380,7 @@ function _lkLinieDetailHtml(k, i) {
     x.werk !== s.werk ? ` <span class="field-hint">· ${esc(lkWerkLabel(x.werk))}</span>` : ''}`;
   const modelle = lkProzesseVon(s.kachel, s.werk);
   const gb = (typeof geltungsbereichLabel === 'function') ? geltungsbereichLabel(s.kachel.geltung) : '';
-  const naechster = schritte[i + 1];
+  const naechster = s.neben ? null : schritte.slice(i + 1).find(x => !x.neben);
   const zeilen = [
     ['Was passiert', s.kachel.unter ? esc(s.kachel.unter) : offen],
     ['Wer macht es', s.rollen.length ? esc(s.rollen.join(', ')) : offen],
@@ -2337,7 +2391,7 @@ function _lkLinieDetailHtml(k, i) {
   ];
   if (s.ein.length) zeilen.push(['Kommt auch von', s.ein.map(sprung).join('<br>')]);
   if (s.aus.length) zeilen.push(['Gibt weiter an', s.aus.map(sprung).join('<br>')]);
-  zeilen.push(['Danach', naechster ? esc(naechster.kachel.name) : 'Ende der Kette']);
+  zeilen.push(['Danach', s.neben ? 'läuft daneben, ohne feste Reihenfolge' : naechster ? esc(naechster.kachel.name) : 'Ende der Kette']);
   const oeffnen = s.werk === _lkWerk ? `lkKachelOeffnen(${jsArg(s.kachel.id)})` : `closeModal();lkSpringeZu(${jsArg(s.werk)},${jsArg(s.kachel.id)})`;
   return `<div class="lk-linie-det-kopf"><b>${name(s)}</b>
       <button class="btn btn-ghost btn-sm" onclick="${oeffnen}">Prozess öffnen</button></div>
@@ -2349,8 +2403,12 @@ function lkLinieZeigen(ketteId, i) {
   const k = lkKachelVonId(ketteId);
   const host = (typeof document !== 'undefined') ? document.getElementById('lk-linie-det') : null;
   if (!k || !host) return;
+  _lkLinieAuswahl = { kette: k.id, i };
   host.innerHTML = _lkLinieDetailHtml(k, i);
-  document.querySelectorAll('.lk-linie .lk-hs').forEach((b, j) => b.setAttribute('aria-pressed', j === i ? 'true' : 'false'));
+  document.querySelectorAll('.lk-linie .lk-hs').forEach(b => {
+    const m = /lkLinieZeigen\([^,]+,(\d+)\)/.exec(b.getAttribute('onclick') || '');
+    b.setAttribute('aria-pressed', m && Number(m[1]) === i ? 'true' : 'false');
+  });
 }
 
 function lkKachelOeffnen(id) {
@@ -2431,6 +2489,7 @@ function lkKachelOeffnen(id) {
       <button class="btn btn-primary" onclick="closeModal()">Schließen</button>
     </div>`, schritte.length > 0);
   if (modelle.length) _lkRegelwerkeLaden(modelle, k);
+  if (schritte.length) { _lkLinieAuswahl = null; _lkLinieRollenLaden(k); }
 }
 
 /** Regelwerke aus den BPMN-Dateien holen – erst beim Öffnen, nicht für die ganze Karte.

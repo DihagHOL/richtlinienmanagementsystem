@@ -90,6 +90,8 @@ const aus = w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[1].aus.map(x => x.ka
 ok(aus === 'Berechtigungen/Governance', `Anschluss an eine andere Kette (${aus})`);
 ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[1].ein.length`) === 0, 'Der Vorgänger in derselben Kette zählt nicht als Anschluss');
 ok(w(`lkKettenSchritte(lkKachelVonId('k-leer')).length`) === 0, 'Eine leere Kette hat keine Schritte');
+ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf')).map(s => s.neben).join()`) === 'false,false,false,true', 'Nur der lose Schritt läuft daneben');
+ok(w(`lkKettenSchritte(lkKachelVonId('k-plan')).map(s => s.neben).join()`) === 'false', 'Ein einzelner Schritt steht auf der Linie');
 
 /* ── 2) Der Dialog ── */
 w(`lkKachelOeffnen('k-einkauf');`);
@@ -99,8 +101,10 @@ ok(modal.indexOf('class="lk-linie"') < modal.indexOf('<details class="lk-mehr">'
   && modal.indexOf('Kette (Ebene 1)') > modal.indexOf('<details class="lk-mehr">'), 'Verwaltung, Verweise und Regelwerke stehen unter „Mehr“');
 ok((modal.match(/<details/g) || []).length === (modal.match(/<\/details>/g) || []).length, 'Der Abschnitt „Mehr“ ist geschlossen');
 ok(breit === true, 'Der Dialog einer Kette ist breit');
-ok((modal.match(/class="lk-hs[ "]/g) || []).length === 4 && /class="lk-hs lk-hs-ja lk-hs-anfang"/.test(modal)
-  && /class="lk-hs lk-hs-ende"[^>]*\n?[^>]*lkLinieZeigen\(&quot;k-einkauf&quot;,3\)/.test(modal), 'Vier Punkte, der erste gefüllt, der letzte am Ende');
+ok((modal.match(/class="lk-hs[ "]/g) || []).length === 4 && /class="lk-hs lk-hs-anfang lk-hs-ja"/.test(modal)
+  && /class="lk-hs lk-hs-ende"[^>]*\n?[^>]*lkLinieZeigen\(&quot;k-einkauf&quot;,2\)/.test(modal), 'Vier Punkte, der erste gefüllt, die Linie endet beim dritten');
+ok(/Daneben, ohne feste Reihenfolge/.test(modal) && /class="lk-linie lk-linie-lose"[\s\S]*lkLinieZeigen\(&quot;k-einkauf&quot;,3\)/.test(modal),
+  'Ein Schritt ohne Vorgänger und Nachfolger steht daneben, nicht auf der Linie');
 ok(/wer: offen/.test(modal) && /⇄ 1/.test(modal), 'Ohne Rollen steht „wer: offen“, Anschlüsse als Zahl');
 w(`lkKachelOeffnen('k-leer');`);
 ok(!/lk-linie/.test(modal) && !/lk-mehr/.test(modal) && breit === false, 'Eine leere Kette bleibt wie bisher');
@@ -116,8 +120,24 @@ ok(/<th scope="row">Danach<\/th><td>Bestellen/.test(d) && /lkKachelOeffnen\(&quo
 d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 2)`);
 ok(/noch nicht beschrieben/.test(d) && /Was passiert<\/th><td><span class="lk-offen">offen/.test(d) && /Alle Standorte · <span class="lk-offen">offen/.test(d),
   'Fehlendes steht als „offen“');
+d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 2)`);
+ok(/Ende der Kette/.test(d), 'Der letzte Schritt der Linie beendet die Kette');
 d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 3)`);
-ok(/Ende der Kette/.test(d), 'Der letzte Schritt beendet die Kette');
+ok(/läuft daneben, ohne feste Reihenfolge/.test(d), 'Ein Schritt daneben hat kein „Danach“');
+
+/* ── 3b) Ohne jede Reihenfolge und Rollen aus den Modellen ── */
+w(`lkKacheln().push({ id: 'k-themen', nr: 11, band: 'kern', name: 'Themenkette', art: 'kette', geltung: ['ALLE'],
+     verweise: [{ ziel: 'KONZERN:t-a', art: 'unterprozess' }, { ziel: 'KONZERN:t-b', art: 'unterprozess' }] },
+   { id: 't-a', nr: 12, band: 'kern', name: 'Thema A', geltung: ['ALLE'], prozesse: [{ id: 'm2' }] },
+   { id: 't-b', nr: 13, band: 'kern', name: 'Thema B', geltung: ['ALLE'] });
+   _processes.push({ itemId: 'm2', title: 'Thema A ablaufen', ordner: 'KONZERN' });`);
+w(`lkKachelOeffnen('k-themen');`);
+ok(/>Ohne feste Reihenfolge</.test(modal) && !/Daneben, ohne/.test(modal) && !/class="lk-linie" /.test(modal), 'Ganz ohne „Danach folgt“ stehen alle Schritte ohne Linie');
+ok(w(`lkKettenSchritte(lkKachelVonId('k-themen'))[0].rollen.length`) === 0, 'Ohne gelesenes Modell keine Rollen');
+w(`var _vwBahnenCache = { m2: [{ name: 'ISB', mensch: true }, { name: 'Power Automate', mensch: false }, { name: 'Geschäftsleitung', mensch: true }] };
+   var vwRollenAusBahnen = (listen) => { const o = []; listen.forEach(b => b.forEach(x => { if (x.mensch && !o.includes(x.name)) o.push(x.name); })); return o; };`);
+ok(w(`lkKettenSchritte(lkKachelVonId('k-themen'))[0].rollen.join('|')`) === 'ISB|Geschäftsleitung', 'Rollen aus den Bahnen des Modells, ohne Technik');
+ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[0].rollen.join('|')`) === 'Antragsteller|Einkauf|Controlling', 'Gepflegte Rollen gehen vor');
 w(`lkLinieZeigen('k-einkauf', 1);`);
 ok(/Gibt weiter an/.test(det.innerHTML) && /Berechtigungen/.test(det.innerHTML), 'Ein Klick füllt die Angaben unter der Linie');
 

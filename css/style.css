@@ -2054,3 +2054,5 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .lk-linie-tab td { padding: 4px 0; vertical-align: top; }
 .lk-mehr { border-top: 1px solid var(--c-border); padding-top: 8px; }
 .lk-mehr > summary { cursor: pointer; font-weight: 700; font-size: .86rem; padding: 4px 0 10px; color: var(--c-text); }
+.lk-linie-lose .lk-hs::before, .lk-linie-lose .lk-hs::after { display: none; }
+.lk-linie-neben-titel { font-size: .76rem; font-weight: 700; color: var(--c-muted); margin: 10px 0 0; }
