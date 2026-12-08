@@ -2026,3 +2026,31 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
   body.vs-drucken .vs-folie { display: block !important; position: relative; left: 0; top: 0; transform: none; zoom: .70125; page-break-after: always;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Die Kette als Linie im Dialog (landkarte.js, _lkLinieHtml) */
+.lk-offen { color: #b45309; }
+.lk-linie-kopf { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .86rem; margin: 0 0 4px; }
+.lk-linie { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); row-gap: 14px; margin: 14px 0 6px; }
+.lk-hs { position: relative; background: none; border: 0; border-radius: 8px; padding: 0 4px 6px; cursor: pointer; text-align: center; font: inherit; color: inherit; }
+.lk-hs:hover { background: #f1f5f9; }
+.lk-hs:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.lk-hs::before, .lk-hs::after { content: ""; position: absolute; top: 9px; height: 4px; background: var(--c-primary); }
+.lk-hs::before { left: 0; right: 50%; }
+.lk-hs::after { left: 50%; right: 0; }
+.lk-hs.lk-hs-anfang::before, .lk-hs.lk-hs-ende::after { display: none; }
+.lk-pkt { position: relative; z-index: 1; display: block; width: 22px; height: 22px; margin: 0 auto 6px; border-radius: 50%; border: 4px solid var(--c-primary); background: #fff; box-sizing: border-box; }
+.lk-hs.lk-hs-ja .lk-pkt { background: var(--c-primary); }
+.lk-hs[aria-pressed="true"] .lk-pkt { box-shadow: 0 0 0 4px rgba(23, 80, 158, .25); }
+.lk-hs-name { display: block; font-size: .78rem; font-weight: 700; line-height: 1.25; }
+.lk-hs-wer { display: block; font-size: .72rem; color: var(--c-muted); line-height: 1.25; margin-top: 2px; }
+.lk-hs-um { display: block; font-size: .72rem; color: var(--c-muted); margin-top: 2px; }
+.lk-linie-legende { font-size: .74rem; color: var(--c-muted); margin: 2px 0 10px; }
+.lk-pkt-mini { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c-primary); box-sizing: border-box; vertical-align: -1px; margin-left: 6px; }
+.lk-pkt-mini-ja { background: var(--c-primary); margin-left: 0; }
+.lk-linie-det { border: 1px solid var(--c-border); border-radius: 10px; padding: 10px 12px; font-size: .84rem; margin: 0 0 14px; }
+.lk-linie-det-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+.lk-linie-tab { width: 100%; border-collapse: collapse; }
+.lk-linie-tab th { text-align: left; font-weight: 400; color: var(--c-muted); width: 130px; padding: 4px 8px 4px 0; vertical-align: top; }
+.lk-linie-tab td { padding: 4px 0; vertical-align: top; }
+.lk-mehr { border-top: 1px solid var(--c-border); padding-top: 8px; }
+.lk-mehr > summary { cursor: pointer; font-weight: 700; font-size: .86rem; padding: 4px 0 10px; color: var(--c-text); }

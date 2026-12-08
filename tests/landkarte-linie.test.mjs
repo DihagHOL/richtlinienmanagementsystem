@@ -1,0 +1,128 @@
+/**
+ * Die Kette als Linie im Dialog (js/landkarte.js: lkKettenSchritte, _lkLinieHtml, _lkLinieDetailHtml)
+ *
+ * Geprüft wird:
+ *   • die Reihenfolge kommt aus „Danach folgt", nicht aus der gespeicherten Liste;
+ *   • lose Schritte hängen hinten an, nichts verschwindet;
+ *   • Anschlüsse an andere Ketten in beide Richtungen, mit Name der Kette;
+ *   • Rollen aus der Kachel, Modelle gezählt, „offen“ wo nichts steht;
+ *   • der Dialog einer Kette zeigt die Linie oben und den Rest unter „Mehr“,
+ *     breit; leere Ketten und Prozesse bleiben wie bisher.
+ * Alle Namen sind erfunden.
+ */
+import fs from 'fs';
+import vm from 'vm';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { jsArg } = require('../js/util.js');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
+const lies = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').split('\r\n').join('\n');
+
+function karte() {
+  return {
+    version: 2, historie: [], naechsteNr: 30,
+    karten: {
+      KONZERN: {
+        baender: [{ key: 'unterstuetzung', titel: 'Unterstützungsprozesse' }, { key: 'kern', titel: 'Kernprozesse' }],
+        kacheln: [
+          { id: 'k-einkauf', nr: 1, band: 'unterstuetzung', name: 'Bedarf bis Zahlung', art: 'kette', geltung: ['ALLE'],
+            verantwortlich: 'erika.muster@beispiel.de',
+            verweise: [{ ziel: 'KONZERN:p-zahlen', art: 'unterprozess' }, { ziel: 'KONZERN:p-melden', art: 'unterprozess' },
+                       { ziel: 'KONZERN:p-bestellen', art: 'unterprozess' }, { ziel: 'KONZERN:p-lose', art: 'unterprozess' }] },
+          { id: 'p-melden', nr: 2, band: 'unterstuetzung', name: 'Bedarf melden', unter: 'Bedarf erfassen und genehmigen', geltung: ['AAA'],
+            verweise: [{ ziel: 'KONZERN:p-bestellen', art: 'folgt' }],
+            kette: { ziel: '', werke: ['AAA'], werk: {}, rollen: ['Antragsteller', 'Einkauf'], extra: ['einkauf', 'Controlling'] },
+            prozesse: [{ id: 'm1' }] },
+          { id: 'p-bestellen', nr: 3, band: 'unterstuetzung', name: 'Bestellen', geltung: ['ALLE'],
+            verweise: [{ ziel: 'KONZERN:p-zahlen', art: 'folgt' }, { ziel: 'KONZERN:p-rechte', art: 'nutzt' }] },
+          { id: 'p-zahlen', nr: 4, band: 'unterstuetzung', name: 'Bezahlen', geltung: ['ALLE'], offen: ['geltung'] },
+          { id: 'p-lose', nr: 5, band: 'unterstuetzung', name: 'Loser Schritt', geltung: ['ALLE'] },
+          { id: 'k-plan', nr: 6, band: 'kern', name: 'Planung bis Lieferung', art: 'kette', geltung: ['ALLE'],
+            verweise: [{ ziel: 'KONZERN:p-dispo', art: 'unterprozess' }] },
+          { id: 'p-dispo', nr: 7, band: 'kern', name: 'Disposition', geltung: ['ALLE'],
+            verweise: [{ ziel: 'KONZERN:p-melden', art: 'nutzt' }] },
+          { id: 'k-gov', nr: 8, band: 'kern', name: 'Governance', art: 'kette', geltung: ['ALLE'],
+            verweise: [{ ziel: 'KONZERN:p-rechte', art: 'unterprozess' }] },
+          { id: 'p-rechte', nr: 9, band: 'kern', name: 'Berechtigungen', geltung: ['ALLE'] },
+          { id: 'k-leer', nr: 10, band: 'kern', name: 'Leere Kette', art: 'kette', geltung: ['ALLE'] },
+        ],
+      },
+    },
+  };
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mount = { innerHTML: '' };
+const det = { innerHTML: '' };
+let modal = '', breit = null;
+const ctx = {
+  console, JSON, Date, Array, Object, String, Math, Set, Map, Number, RegExp, Promise,
+  esc, jsArg, toast: () => {}, fmtDate: (d) => String(d || '').slice(0, 10),
+  canWriteTab: () => true, canReadTab: () => true,
+  STANDORTE: ['AAA', 'BBB'],
+  State: { user: { name: 'Anna Muster' }, policies: [] },
+  document: { getElementById: (id) => (id === 'prozesse-mount' ? mount : id === 'lk-linie-det' ? det : null), querySelectorAll: () => [] },
+  openModal: (h, w) => { modal = h; breit = !!w; }, closeModal: () => {},
+  geltungsbereichLabel: (a) => (!a || !a.length ? '' : a.includes('ALLE') ? 'Alle Standorte' : a.join(', ')),
+  prozessModusLeiste: () => '',
+  _processes: [{ itemId: 'm1', title: 'Bedarf erfassen', ordner: 'KONZERN' }],
+};
+ctx.window = ctx; ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(lies('js/landkarte.js'), ctx);
+const w = (a) => vm.runInContext(a, ctx);
+ctx.__daten = karte();
+w(`_lkDaten = __daten; _lkGeladen = true; _lkWerk = 'KONZERN';`);
+
+/* ── 1) Reihenfolge und Inhalt ── */
+const reihe = w(`lkKettenSchritte(lkKachelVonId('k-einkauf')).map(s => s.kachel.id).join('|')`);
+ok(reihe === 'p-melden|p-bestellen|p-zahlen|p-lose', `Reihenfolge aus „Danach folgt“, loser Schritt hinten (${reihe})`);
+ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf')).map(s => s.modelle).join()`) === '1,0,0,0', 'Modelle je Schritt gezählt');
+ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[0].rollen.join('|')`) === 'Antragsteller|Einkauf|Controlling', 'Rollen aus der Kachel, ohne Doppel');
+const ein = w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[0].ein.map(x => x.kachel.name + '/' + x.kette.name).join()`);
+ok(ein === 'Disposition/Planung bis Lieferung', `Anschluss von einer anderen Kette (${ein})`);
+const aus = w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[1].aus.map(x => x.kachel.name + '/' + x.kette.name).join()`);
+ok(aus === 'Berechtigungen/Governance', `Anschluss an eine andere Kette (${aus})`);
+ok(w(`lkKettenSchritte(lkKachelVonId('k-einkauf'))[1].ein.length`) === 0, 'Der Vorgänger in derselben Kette zählt nicht als Anschluss');
+ok(w(`lkKettenSchritte(lkKachelVonId('k-leer')).length`) === 0, 'Eine leere Kette hat keine Schritte');
+
+/* ── 2) Der Dialog ── */
+w(`lkKachelOeffnen('k-einkauf');`);
+ok(/class="lk-linie"/.test(modal) && /4 Schritte · 1 beschrieben/.test(modal), 'Die Kette zeigt die Linie mit Zahl der Schritte');
+ok(/Verantwortlich: <b>erika\.muster@beispiel\.de<\/b>/.test(modal), 'Oben steht, wer die Kette verantwortet');
+ok(modal.indexOf('class="lk-linie"') < modal.indexOf('<details class="lk-mehr">') && /Kette \(Ebene 1\)/.test(modal)
+  && modal.indexOf('Kette (Ebene 1)') > modal.indexOf('<details class="lk-mehr">'), 'Verwaltung, Verweise und Regelwerke stehen unter „Mehr“');
+ok((modal.match(/<details/g) || []).length === (modal.match(/<\/details>/g) || []).length, 'Der Abschnitt „Mehr“ ist geschlossen');
+ok(breit === true, 'Der Dialog einer Kette ist breit');
+ok((modal.match(/class="lk-hs[ "]/g) || []).length === 4 && /class="lk-hs lk-hs-ja lk-hs-anfang"/.test(modal)
+  && /class="lk-hs lk-hs-ende"[^>]*\n?[^>]*lkLinieZeigen\(&quot;k-einkauf&quot;,3\)/.test(modal), 'Vier Punkte, der erste gefüllt, der letzte am Ende');
+ok(/wer: offen/.test(modal) && /⇄ 1/.test(modal), 'Ohne Rollen steht „wer: offen“, Anschlüsse als Zahl');
+w(`lkKachelOeffnen('k-leer');`);
+ok(!/lk-linie/.test(modal) && !/lk-mehr/.test(modal) && breit === false, 'Eine leere Kette bleibt wie bisher');
+w(`lkKachelOeffnen('p-melden');`);
+ok(!/lk-linie/.test(modal) && breit === false, 'Ein Prozess bleibt wie bisher');
+
+/* ── 3) Ein Schritt im Detail ── */
+let d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 0)`);
+ok(/P-002 Bedarf melden/.test(d) && /Bedarf erfassen und genehmigen/.test(d) && /Antragsteller, Einkauf, Controlling/.test(d), 'Was passiert und wer es macht');
+ok(/1 Modell /.test(d) && /openProcessAnsicht\(&quot;m1&quot;\)/.test(d), 'Der Ablauf lässt sich öffnen');
+ok(/Kommt auch von/.test(d) && /Disposition<\/a> <span class="field-hint">\(Planung bis Lieferung\)/.test(d), 'Anschluss mit Kette');
+ok(/<th scope="row">Danach<\/th><td>Bestellen/.test(d) && /lkKachelOeffnen\(&quot;p-melden&quot;\)/.test(d), 'Danach folgt der nächste Schritt, der Prozess lässt sich öffnen');
+d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 2)`);
+ok(/noch nicht beschrieben/.test(d) && /Was passiert<\/th><td><span class="lk-offen">offen/.test(d) && /Alle Standorte · <span class="lk-offen">offen/.test(d),
+  'Fehlendes steht als „offen“');
+d = w(`_lkLinieDetailHtml(lkKachelVonId('k-einkauf'), 3)`);
+ok(/Ende der Kette/.test(d), 'Der letzte Schritt beendet die Kette');
+w(`lkLinieZeigen('k-einkauf', 1);`);
+ok(/Gibt weiter an/.test(det.innerHTML) && /Berechtigungen/.test(det.innerHTML), 'Ein Klick füllt die Angaben unter der Linie');
+
+/* ── 4) Gestaltung ── */
+const css = lies('css/style.css');
+ok(/\.lk-linie \{[^}]*grid-template-columns: repeat\(var\(--n\)/.test(css) && /\.lk-hs\.lk-hs-ja \.lk-pkt/.test(css), 'Linie und gefüllte Punkte sind gestaltet');
+
+console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`); process.exit(fail ? 1 : 0);
