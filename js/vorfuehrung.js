@@ -155,7 +155,7 @@ function vfProzesseRoute(wahl) {
       klick: () => _vfEl('.modal .lk-zurueck'), aufbau: () => _vfZurueck(k.id, i1), ziel: () => _vfEl('.modal .lk-linie') });
 
     halte.push({ key: 'ebenen', titel: 'Vier Ebenen an jedem Schritt',
-      text: `Unter jedem Punkt stehen vier Felder: wer (👤), Ablauf (🔀), Regeln (§) und Werkzeug (🛠). Farbig ist belegt, grau fehlt noch. `
+      text: `Unter jedem Punkt stehen vier Kästchen: wer, Ablauf, Regeln und Werkzeug. Blau ist belegt, grau fehlt noch. `
         + `In dieser Kette haben ${mitRegeln} von ${n} Schritten Regeln und ${mitWerkzeug} von ${n} ein Werkzeug.`,
       aufbau: () => _vfSchritt(k.id, i1), ziel: () => _vfEl('.modal .lk-hs[aria-pressed="true"]') || _vfEl('.modal .lk-linie') });
 

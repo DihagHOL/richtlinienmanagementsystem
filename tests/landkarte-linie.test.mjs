@@ -206,8 +206,18 @@ w(`State.policies = [{ id: 7, title: 'Einkaufsrichtlinie', status: 'Entwurf' }];
 ok(/4 Schritte · 1 beschrieben · Regeln 1\/4 · Werkzeug 2\/4/.test(modal), 'Der Kopf zählt Ablauf, Regeln und Werkzeug');
 ok(/class="lk-hs lk-hs-anfang lk-hs-ja lk-hs-it"/.test(modal) && /<span class="lk-hs-tool" title="Werkzeug der IT">Bedarfsanfrage<\/span>/.test(modal),
   'Ein Werkzeug der IT markiert den Schritt und steht darunter');
-ok(/<span class="lk-eb-an" title="2 Regelwerke">§ 2<\/span>/.test(modal) && /<span class="" title="Regeln offen">§<\/span>/.test(modal),
+ok(/<span class="lk-eb-an" title="2 Regelwerke"><svg class="lk-eb-ic"[^>]*>[^]*?§<\/text><\/svg>2<\/span>/.test(modal)
+  && /<span class="" title="Regeln offen"><svg class="lk-eb-ic"[^>]*>[^]*?<\/svg><\/span>/.test(modal),
   'Unter jedem Punkt: Regeln gezählt, fehlende grau');
+const kaestchen = (modal.match(/<span class="lk-eb"[^>]*>[^]*?<\/span>\s*(?:<span class="lk-hs-tool|<span class="lk-hs-um|<\/button>)/g) || []).join('');
+ok(kaestchen && !/👤|🔀|🛠/.test(kaestchen) && (kaestchen.match(/class="lk-eb-ic"/g) || []).length === 16,
+  'Die vier Kästchen tragen gleiche Strichsymbole statt Emojis, die je nach System bunt oder schwarz erschienen');
+ok(w(`lkLinieProZeile(['Bestellen', 'Prüfen', 'Zahlen'])`) === 3, 'Kurze Namen: alle in einer Reihe');
+ok(w(`lkLinieProZeile(['Organisationsentwicklung', 'Führungsmodell', 'Personalentwicklung', 'Kommunikation & Change', 'Zielvereinbarung', 'Vergütungsmanagement', 'Betriebsratsangelegenheiten'])`) === 4,
+  'Lange Wörter: höchstens vier je Reihe, sieben Schritte als vier und drei');
+ok(w(`lkLinieProZeile(Array.from({ length: 9 }, () => 'Einkauf'))`) === 5 && w(`lkLinieProZeile(Array.from({ length: 14 }, () => 'Einkauf'))`) === 7,
+  'Reihen gleich lang: neun Schritte als fünf und vier, vierzehn als zweimal sieben');
+ok(w(`lkLinieProZeile(['Kommunikation & Change Management und Betriebsratsangelegenheiten'])`) === 1, 'Ein einzelner Schritt bleibt eine Reihe');
 ok(/Werkzeug der IT<\/div>/.test(modal), 'Die Legende erklärt die Markierung');
 w(`lkLinieZeigen('k-einkauf', 1);`);
 ok(/Einkaufsrichtlinie<\/a> <span class="field-hint">· Entwurf<\/span>/.test(det.innerHTML) && /Regelwerk 99: nicht gefunden/.test(det.innerHTML),

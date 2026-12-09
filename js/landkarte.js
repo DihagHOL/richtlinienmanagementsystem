@@ -2429,6 +2429,20 @@ function _lkLinieHtml(k, schritte) {
   return `<div id="lk-linie-wrap" data-kette="${esc(k.id)}">${_lkLinieInnen(k, schritte)}</div>`;
 }
 
+/**
+ * Die vier Ebenen als kleine Strichzeichnungen in der Schriftfarbe. Emojis
+ * erschienen je nach System bunt oder schwarz und in verschiedenen Größen.
+ */
+const _LK_EB_PFADE = {
+  wer: '<circle cx="8" cy="5" r="2.8"/><path d="M2.6 14.2c.4-2.9 2.7-4.7 5.4-4.7s5 1.8 5.4 4.7"/>',
+  ablauf: '<rect x="1.6" y="1.8" width="5.4" height="4.2" rx="1"/><rect x="9" y="10" width="5.4" height="4.2" rx="1"/><path d="M4.3 6v6.1H9"/><path d="M7.4 10.3 9.2 12.1 7.4 13.9"/>',
+  regeln: '<text x="8" y="12.6" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor" stroke="none">§</text>',
+  werkzeug: '<path d="M10.6 1.9a3.4 3.4 0 0 0-3.4 4.6L2.4 11.3a1.5 1.5 0 0 0 2.1 2.1l4.8-4.8a3.4 3.4 0 0 0 4.6-3.4l-2 2-1.9-.4-.4-1.9z"/>',
+};
+function lkEbSymbol(art) {
+  return `<svg class="lk-eb-ic" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${_LK_EB_PFADE[art] || ''}</svg>`;
+}
+
 /** Ein Punkt der Linie. `i` ist die Stelle in der ganzen Liste der Schritte. */
 function _lkHaltestelle(k, s, i, klassen) {
   const anschluss = s.ein.length + s.aus.length;
@@ -2450,11 +2464,27 @@ function _lkHaltestelle(k, s, i, klassen) {
     <span class="lk-hs-name">${esc(s.kachel.name)}</span>
     <span class="lk-hs-wer">${s.rollen.length ? esc(s.rollen[0]) : 'wer: offen'}</span>
     ${_lkHsPhase(s.kachel)}
-    <span class="lk-eb" aria-hidden="true">${zelle(s.rollen.length, '👤', ebenen[0])}${zelle(s.modelle, '🔀', ebenen[1])}${
-      zelle(r, '§' + (r ? ' ' + r : ''), ebenen[2])}${zelle(w, '🛠' + (w ? ' ' + w : ''), ebenen[3])}</span>
+    <span class="lk-eb" aria-hidden="true">${zelle(s.rollen.length, lkEbSymbol('wer'), ebenen[0])}${zelle(s.modelle, lkEbSymbol('ablauf'), ebenen[1])}${
+      zelle(r, lkEbSymbol('regeln') + (r ? r : ''), ebenen[2])}${zelle(w, lkEbSymbol('werkzeug') + (w ? w : ''), ebenen[3])}</span>
     ${eigen.length ? `<span class="lk-hs-tool" title="Werkzeug der IT">${esc(eigen[0].title || 'Werkzeug der IT')}${eigen.length > 1 ? ' +' + (eigen.length - 1) : ''}</span>` : ''}
     ${anschluss ? `<span class="lk-hs-um" title="Anschluss an eine andere Kette">⇄ ${anschluss}</span>` : ''}
   </button>`;
+}
+
+/**
+ * Wie viele Punkte in eine Reihe passen. Ein langes Wort lässt sich nicht
+ * sauber umbrechen und lief bei sieben Punkten in den Nachbarn. Deshalb wird
+ * die Reihe kürzer, je länger das längste Wort ist (Dialog etwa 780 px breit,
+ * .78rem fett etwa 6,3 px je Zeichen), und die Reihen werden gleich lang
+ * verteilt: sieben Schritte bei höchstens vier ergeben vier und drei.
+ */
+function lkLinieProZeile(namen) {
+  const n = (namen || []).length;
+  if (!n) return 1;
+  const wort = Math.max(0, ...namen.map(t => Math.max(0, ...String(t || '').split(/\s+/).map(x => x.length))));
+  const breite = Math.max(105, wort * 6.3 + 16);
+  const max = Math.max(3, Math.min(7, Math.floor(780 / breite)));
+  return Math.ceil(n / Math.ceil(n / max));
 }
 
 function _lkLinieInnen(k, schritte) {
@@ -2468,7 +2498,7 @@ function _lkLinieInnen(k, schritte) {
   const haupt = schritte.map((s, i) => ({ s, i })).filter(x => !x.s.neben);
   const neben = schritte.map((s, i) => ({ s, i })).filter(x => x.s.neben);
   const reihe = (liste, lose) => {
-    const proZeile = Math.min(liste.length, 7);
+    const proZeile = lkLinieProZeile(liste.map(x => x.s.kachel.name));
     return `<div class="lk-linie${lose ? ' lk-linie-lose' : ''}" style="--n:${proZeile}" role="group"
         aria-label="${lose ? 'Schritte ohne feste Reihenfolge' : 'Schritte der Kette in ihrer Reihenfolge'}">
       ${liste.map((x, j) => {
@@ -2486,7 +2516,7 @@ function _lkLinieInnen(k, schritte) {
     ${haupt.length ? reihe(haupt, false) : ''}
     ${neben.length ? `<div class="lk-linie-neben-titel">${haupt.length ? 'Daneben, ohne feste Reihenfolge' : 'Ohne feste Reihenfolge'}</div>${reihe(neben, true)}` : ''}
     <div class="lk-linie-legende"><span class="lk-pkt-mini lk-pkt-mini-ja"></span> Ablauf beschrieben
-      <span class="lk-pkt-mini"></span> noch offen · 👤 wer · 🔀 Ablauf · § Regeln · 🛠 Werkzeug · ⇄ Anschluss an eine andere Kette${
+      <span class="lk-pkt-mini"></span> noch offen · ${lkEbSymbol('wer')} wer · ${lkEbSymbol('ablauf')} Ablauf · ${lkEbSymbol('regeln')} Regeln · ${lkEbSymbol('werkzeug')} Werkzeug (blau belegt, grau offen) · ⇄ Anschluss an eine andere Kette${
       mitIt ? ' · <span class="lk-pkt-mini lk-pkt-mini-it"></span> Werkzeug der IT' : ''}</div>
     <div id="lk-linie-det" class="lk-linie-det" aria-live="polite">
       <span class="field-hint">Einen Schritt anklicken: Was passiert dort, wer macht es, wohin geht es danach.</span>
