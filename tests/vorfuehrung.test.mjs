@@ -127,9 +127,38 @@ ok(!/hebel/.test(ohneHebel), 'Ohne zweiten beschriebenen Schritt kein Hebel');
 w(`_lkDaten.karten.KONZERN.kacheln = _lkDaten.karten.KONZERN.kacheln.filter(k => k.art !== 'kette')`);
 ok(w(`vfProzesseRoute({}).map(h => h.key).join()`) === 'karte,bereiche,fragen', 'Ohne Ketten bleiben Karte, Bereiche und Fragen');
 
+console.log('Notfall');
+{
+  const d = {
+    werkLabel: 'Werk A', kennzahlen: { kritisch: 12, mitPlan: 5, geuebt: 2, stabOk: 1, werke: 4, stabFehlt: 2 },
+    angaben: { ansprechpartner: 'Max Muster', vertretung: '', meldeweg: 'IT-Hotline', koordination: '', gfInfo: '', termin: '31.01.2027' },
+    stab: { mitglieder: [{ rolle: 'Leitung', name: 'Max Muster', vertretung: 'Eva Muster' }, { rolle: 'IT', name: '', vertretung: '' }],
+            stufen: [{ nr: 2, label: 'Stufe 2: Notfall', erklaert: 'Leitung', alarmiert: 'Krisenstab' }] },
+    prozess: { name: 'Gießen', standAm: '', schritte: ['Anlage sichern', 'Leitung informieren', 'Ersatz prüfen', 'Kunden informieren'] }, prozessRef: { werk: 'AAA', id: 'p-giessen' },
+    ausfall: { asset: 'ERP', stufe: 'Krise', erklaert: 'Leitung', kritisch: ['Gießen (AAA)', 'Versand (AAA)'] }, ausfallId: 'a9',
+    entwurf: { id: '116', titel: 'Richtlinie Notfallmanagement', status: 'Entwurf', version: '', geltung: 'Alle Standorte' },
+    luecken: ['Krisenstab in Werk B fehlt', 'Notfallplan Versand fehlt'],
+  };
+  const n = w(`vfNotfallRoute(${JSON.stringify(d)}, [{ kurz: 'Ransomware', score: 20 }, { kurz: 'Stromausfall', score: 16 }])`);
+  const nk = n.map(h => h.key).join();
+  ok(nk === 'stand,prinzip,zustaendig,krisenstab,stunden,ausfall,entwurf,risiken,weiter', `Notfall: Route über alle Sichten (${nk})`);
+  const nt = (k) => (n.find(h => h.key === k) || {}).text || '';
+  ok(/12 kritische Prozesse, davon 5 mit Notfallplan und 2 geübt\. 1 von 4 Werken haben einen vollständigen Krisenstab, 2 Werke haben noch keinen\./.test(nt('stand')), 'Stand aus den Kennzahlen');
+  ok(/Max Muster, Vertretung: offen\. Ein Vorfall wird gemeldet an: IT-Hotline/.test(nt('zustaendig')), 'Zuständigkeit aus den Angaben, Leeres als „offen“');
+  ok(/2 Rollen, 1 mit Namen, 1 mit Vertretung\. Stufe 2: Notfall\. Ausruf: Leitung\. Alarmiert: Krisenstab\./.test(nt('krisenstab')), 'Krisenstab mit Besetzung und Stufen');
+  ok(/1\. Anlage sichern 2\. Leitung informieren 3\. Ersatz prüfen und 1 weitere\./.test(nt('stunden')), 'Die ersten Stunden aus dem Notfallplan');
+  ok(/Fällt ERP aus, sind 2 wichtige Prozesse betroffen: Gießen \(AAA\) und Versand \(AAA\)\. Das RMS stuft das als Krise ein\. Ausruf: Leitung\./.test(nt('ausfall')), 'Beispielausfall');
+  ok(/2 Risiken sind hoch bewertet\. Die schwersten: Ransomware \(20 von 25\) und Stromausfall \(16 von 25\)\./.test(nt('risiken')), 'Hauptrisiken aus dem Register');
+  ok(n.find(h => h.key === 'weiter').liste.length === 2 && /Termin: 31\.01\.2027/.test(nt('weiter')), 'Was fehlt, mit Termin');
+  ok(w(`vfNotfallRoute({ kennzahlen: {}, angaben: {} }, null).map(h => h.key).join()`) === 'stand,prinzip,zustaendig,krisenstab,weiter', 'Ohne Plan, Ausfall, Entwurf und Risiken bleiben die festen Halte');
+  const nf = lies('js/notfall.js');
+  ok(/data-vf="nf-kpi"/.test(nf) && /<div data-vf="nf-inhalt">/.test(nf) && /function nfVorfuehren\(\)/.test(nf), 'Notfall-Reiter mit Markern und Knopf');
+  ok(/if \(da\) vfNotfallStarten\(\)/.test(lies('js/app.js')) && /async function vfNotfallStarten\(\) \{\n  if \(!vfDarf\(\)\)/.test(quelle), 'Link ?ansicht=notfall&vorstellen=1 startet die Vorführung, nur für Admins');
+}
+
 console.log('Sauber');
 ok(!/@dihag|DIHAG|Gießerei|Lissitsa|Waldow|3\.440/i.test(quelle), 'Kein Firmenname, keine Person, keine Zahl aus dem Haus im Code');
-ok(!/[–—]/.test(quelle.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '')), 'Kein Gedankenstrich in den Texten');
+ok(!/[–—]/.test(quelle.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '').split("'–'").join('')), 'Kein Gedankenstrich in den Texten (der Platzhalter „–“ der Notfall-Daten zählt nicht)');
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 if (fail) process.exit(1);

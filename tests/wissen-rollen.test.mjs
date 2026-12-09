@@ -59,7 +59,7 @@ ok(/onclick="nfWissenOeffnen\(\)"[^>]*>📚 In Wissen</.test(nf) && /function nf
   'Der Notfall-Reiter hat „📚 In Wissen“ und öffnet dort das Thema Notfall');
 const app = lies('js/app.js');
 ok(/\(window\)\._wiThemaWunsch = String\(params\.get\('thema'\)/.test(app), '?ansicht=wissen&thema=… setzt das Thema');
-ok(/ansicht === 'notfall' && params\.get\('vorstellen'\)/.test(app) && /vsOeffnen\(\)/.test(app), '?ansicht=notfall&vorstellen=1 öffnet die Vorstellung');
+ok(/ansicht === 'notfall' && params\.get\('vorstellen'\)/.test(app) && /vfNotfallStarten\(\)/.test(app), '?ansicht=notfall&vorstellen=1 startet die Vorführung (Admins), die Folien kommen aus ihrer Startblase');
 const doku = lies('js/dokumentation.js');
 ok(/„Sichtbar für"<\/b> auf Rollen/.test(doku) && /📚 In Wissen:<\/b>/.test(doku), 'Die Dokumentation beschreibt beides');
 

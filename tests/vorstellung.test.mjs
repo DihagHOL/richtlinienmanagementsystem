@@ -83,8 +83,8 @@ ok(/<b>Entwurf liegt vor:<\/b> Richtlinie X/.test(html(mit, 'weiter')) && /Freig
 const modul = lies('js/module.js');
 const notfall = lies('js/notfall.js');
 const eigen = lies('js/vorstellung.js');
-ok(/'notfall', 'vorstellung'\]\),\n  vorfaelle:/.test(modul), 'Das Modul lädt mit dem Notfall-Reiter');
-ok(/typeof vsOeffnen === 'function'/.test(notfall) && /Vorstellen<\/button>/.test(notfall), 'Der Knopf steht im Notfall-Reiter und nur, wenn das Modul da ist');
+ok(/'notfall', 'vorstellung', 'vorfuehrung'\]\),\n  vorfaelle:/.test(modul), 'Das Modul lädt mit dem Notfall-Reiter, die Vorführung danach');
+ok(/typeof vfNotfallStarten === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin\(\) \?/.test(notfall) && /onclick="nfVorfuehren\(\)"[^>]*>▶ Vorführung<\/button>/.test(notfall), 'Im Notfall-Reiter steht die Vorführung, nur für Admins; die Folien kommen aus ihrer Startblase');
 ok(/nfDaten\(\)\.vorstellung = neu/.test(eigen) && /lkSpeichern\('Angaben zur Vorstellung gespeichert/.test(eigen), 'Gespeichert wird in der Landkarte auf SharePoint, mit Verlauf');
 ok(!/localStorage|sessionStorage/.test(eigen), 'Nichts landet im Browserspeicher');
 ok(/nfDarfSchreiben\(\)/.test(eigen), 'Ändern darf nur, wer den Reiter schreiben darf');

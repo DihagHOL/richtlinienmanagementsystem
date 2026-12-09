@@ -462,12 +462,8 @@ async function vfLos() {
 }
 
 /** Der Knopf „▶ Vorführung“ im Reiter Prozesse. */
-async function vfProzesseStarten() {
-  if (!vfDarf()) { if (typeof toast === 'function') toast('Die Vorführung ist nur für Admins.', 'error'); return; }
-  vfEnde();
-  await _vfDatenLaden();
-  if (typeof _lkDaten === 'undefined' || !_lkDaten) return;
-  await _vfKarte(true);
+/** Bühne aufbauen: Spotlight, Sprechblase mit Startinhalt, Tasten und Nachführen. */
+function _vfBuehneAuf(startHtml) {
   const spot = document.createElement('div');
   spot.id = 'vf-spot';
   spot.className = 'vf-spot';
@@ -478,15 +474,157 @@ async function vfProzesseStarten() {
   blase.setAttribute('aria-label', 'Vorführung');
   document.body.append(spot, blase);
   _vfLauf = { halte: [], i: -1, laeuft: false, raf: 0, timer: 0 };
-  blase.innerHTML = _vfStartHtml((_vfKonzern() || {}).vorfuehrung);
+  blase.innerHTML = startHtml;
   _vfPlatzieren();
   window.addEventListener('keydown', _vfTaste, true);
   window.addEventListener('scroll', _vfNeuLegen, true);
   window.addEventListener('resize', _vfNeuLegen);
-  // Linien zeichnen sich nach, wenn Rollen und Werkzeuge kommen: Lage regelmäßig prüfen.
+  // Inhalte zeichnen sich nach, wenn Daten kommen: Lage regelmäßig prüfen.
   _vfLauf.timer = setInterval(_vfNeuLegen, 600);
 }
 
+/** Der Knopf „▶ Vorführung“ im Reiter Prozesse. */
+async function vfProzesseStarten() {
+  if (!vfDarf()) { if (typeof toast === 'function') toast('Die Vorführung ist nur für Admins.', 'error'); return; }
+  vfEnde();
+  await _vfDatenLaden();
+  if (typeof _lkDaten === 'undefined' || !_lkDaten) return;
+  await _vfKarte(true);
+  _vfBuehneAuf(_vfStartHtml((_vfKonzern() || {}).vorfuehrung));
+}
+
+/* ── Die Route durch Notfall und Krisenstab ────────────────────────────── */
+
+/**
+ * Die Halte der Notfall-Vorführung, aus denselben Daten wie die Folien
+ * (vsDaten in js/vorstellung.js) und den Hauptrisiken aus dem Risiko-Register.
+ * d: Daten der Folien; risiken: [{kurz, score}] oder null.
+ */
+function vfNotfallRoute(d, risiken) {
+  const z = d.kennzahlen || {}, a = d.angaben || {};
+  const wert = (v) => String(v || '').trim() || 'offen';
+  const halte = [];
+
+  halte.push({ key: 'stand', titel: 'Wo wir beim Notfallplan stehen',
+    text: `${_vfMehrzahl(z.kritisch || 0, 'kritischer Prozess', 'kritische Prozesse')}, davon ${z.mitPlan || 0} mit Notfallplan und ${z.geuebt || 0} geübt. `
+      + `${z.stabOk || 0} von ${z.werke || 0} Werken haben einen vollständigen Krisenstab${z.stabFehlt ? `, ${_vfMehrzahl(z.stabFehlt, 'Werk hat', 'Werke haben')} noch keinen` : ''}.`,
+    aufbau: () => _vfNotfall('bia', true), ziel: () => _vfEl('[data-vf="nf-kpi"]') });
+
+  halte.push({ key: 'prinzip', titel: 'Der Plan hängt am Prozess',
+    text: 'Ein Server, der ausfällt, ist noch kein Notfall. Ein Notfall ist der Prozess, der deshalb steht. Deshalb hat jede Zeile hier einen Prozess mit Kritikalität, Wiederanlaufzeit und Notfallplan, die wichtigsten oben.',
+    aufbau: () => _vfNotfall('bia'), ziel: () => _vfEl('[data-vf="nf-inhalt"]') });
+
+  halte.push({ key: 'zustaendig', titel: 'Zuständigkeit und Meldeweg',
+    text: `Ansprechpartner für Cybersecurity: ${wert(a.ansprechpartner)}, Vertretung: ${wert(a.vertretung)}. Ein Vorfall wird gemeldet an: ${wert(a.meldeweg)}. `
+      + `Die ersten Maßnahmen koordiniert: ${wert(a.koordination)}. Die Geschäftsführung informiert: ${wert(a.gfInfo)}.`,
+    aufbau: () => _vfNotfall('bia'), ziel: () => null });
+
+  const s = d.stab;
+  const st = (nr) => ((s && s.stufen) || []).find(x => x.nr === nr);
+  halte.push({ key: 'krisenstab', titel: `Krisenstab ${d.werkLabel || ''}`.trim(),
+    text: s
+      ? `${_vfMehrzahl(s.mitglieder.length, 'Rolle', 'Rollen')}, ${s.mitglieder.filter(m => m.name).length} mit Namen, ${s.mitglieder.filter(m => m.vertretung).length} mit Vertretung. `
+        + [2, 3].map(nr => st(nr) ? `${st(nr).label}. Ausruf: ${wert(st(nr).erklaert)}. Alarmiert: ${wert(st(nr).alarmiert)}.` : '').filter(Boolean).join(' ')
+      : 'Für dieses Werk ist noch kein Krisenstab angelegt.',
+    klick: () => _vfModusKnopf('krisenstab'), aufbau: () => _vfNotfall('krisenstab'), ziel: () => _vfEl('[data-vf="nf-inhalt"]') });
+
+  if (d.prozess && d.prozessRef) {
+    const p = d.prozess;
+    halte.push({ key: 'stunden', titel: `Die ersten Stunden: ${p.name}`,
+      text: p.schritte.length
+        ? `Der Notfallplan nennt die Sofortmaßnahmen: ${p.schritte.slice(0, 3).map((x, i) => `${i + 1}. ${x}`).join(' ')}${p.schritte.length > 3 ? ` und ${p.schritte.length - 3} weitere.` : ''}`
+        : 'Für diesen Prozess sind noch keine Sofortmaßnahmen eingetragen.',
+      aufbau: async () => { await _vfNotfall('bia'); if (d.prozessRef.werk && d.prozessRef.werk !== _lkWerk) nfSetWerk(d.prozessRef.werk); nfKachelOeffnen(d.prozessRef.id); await _vfWarte(() => _vfEl('.modal')); },
+      ziel: () => _vfEl('.modal') });
+  }
+
+  if (d.ausfall && d.ausfallId) {
+    const f = d.ausfall;
+    halte.push({ key: 'ausfall', titel: `Beispielausfall: ${f.asset}`,
+      text: `Fällt ${f.asset} aus, ${f.kritisch.length === 1 ? 'ist 1 wichtiger Prozess' : `sind ${f.kritisch.length} wichtige Prozesse`} betroffen`
+        + `${f.kritisch.length ? ': ' + _vfListe(f.kritisch.slice(0, 3)) + (f.kritisch.length > 3 ? ` und ${f.kritisch.length - 3} weitere` : '') : ''}. `
+        + `Das RMS stuft das als ${f.stufe} ein.${f.erklaert && f.erklaert !== '–' ? ` Ausruf: ${f.erklaert}.` : ''}`,
+      klick: () => _vfModusKnopf('ausfall'),
+      aufbau: async () => { await _vfNotfall('bia'); _nfAssetWahl = d.ausfallId; nfSetModus('ausfall'); },
+      ziel: () => _vfEl('[data-vf="nf-inhalt"]') });
+  }
+
+  if (d.entwurf && d.entwurf.id) {
+    const e = d.entwurf;
+    halte.push({ key: 'entwurf', titel: 'Der Entwurf',
+      text: `${e.titel}: ${e.status}${e.version ? `, Version ${e.version}` : ''}, gilt für ${e.geltung || 'offen'}. Er regelt, was die Vorführung gezeigt hat, und geht nach der Prüfung zur Freigabe an die Geschäftsführung.`,
+      aufbau: async () => { if (_vfEl('.modal-overlay')) closeModal(); await openDetail(e.id); }, ziel: () => _vfEl('#view-detail') });
+  }
+
+  if (Array.isArray(risiken)) halte.push({ key: 'risiken', titel: 'Unsere Hauptrisiken',
+    text: risiken.length
+      ? `${_vfMehrzahl(risiken.length, 'Risiko ist', 'Risiken sind')} hoch bewertet. Die schwersten: ${_vfListe(risiken.slice(0, 3).map(r => `${r.kurz} (${r.score} von 25)`))}.`
+      : 'Im Risiko-Register ist derzeit kein Risiko hoch bewertet.',
+    aufbau: async () => { if (_vfEl('.modal-overlay')) closeModal(); await switchView('risiken'); await _vfWarte(() => _vfEl('#risiken-mount > *')); },
+    ziel: () => _vfEl('#risiken-mount') });
+
+  halte.push({ key: 'weiter', titel: 'Was noch fehlt', liste: (d.luecken || []).slice(0, 6),
+    text: (d.luecken || []).length ? `Offen sind ${(d.luecken || []).length} Punkte${a.termin ? `, Termin: ${a.termin}` : ''}.` : 'Keine offenen Punkte.',
+    aufbau: () => _vfNotfall('bia', true), ziel: () => null });
+
+  return halte;
+}
+
+/** Der Reiter Notfall in einer Sicht (bia, ausfall, krisenstab), ohne Dialog. */
+async function _vfNotfall(modus, oben) {
+  const view = document.getElementById('view-notfall');
+  if (!view || !view.classList.contains('active')) await switchView('notfall');
+  if (_vfEl('.modal-overlay')) closeModal();
+  if (typeof _nfModus === 'undefined' || _nfModus !== modus || !_vfEl('[data-vf="nf-inhalt"]')) nfSetModus(modus);
+  await _vfWarte(() => _vfEl('#notfall-mount [data-vf="nf-inhalt"]'));
+  const mount = document.getElementById('notfall-mount');
+  if (oben && mount) mount.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+/** Der Knopf einer Sicht im Notfall-Reiter. */
+function _vfModusKnopf(m) {
+  return [...document.querySelectorAll('#notfall-mount button')].find(b => String(b.getAttribute('onclick') || '').includes('nfSetModus(' + JSON.stringify(m) + ')')) || null;
+}
+
+function _vfNotfallStartHtml(werkLabel) {
+  return `<div class="vf-kopf"><span class="vf-nr">Vorführung</span><span></span>
+      <button class="vf-x" onclick="vfEnde()" aria-label="Vorführung beenden">×</button></div>
+    <h4>Notfall und Krisenstab${werkLabel ? ': ' + esc(werkLabel) : ''}</h4>
+    <p>Das RMS klickt sich selbst durch und erklärt jeden Halt in wenigen Sätzen. Die Texte kommen aus den aktuellen Daten. Das Werk wählen Sie vorher oben im Reiter.</p>
+    <div class="vf-knoepfe">
+      ${typeof vsOeffnen === 'function' ? '<button class="btn btn-ghost btn-sm" onclick="vfNotfallFolien()" title="Die Folien zum Drucken oder als PDF">🖥 Folien</button>' : '<span></span>'}
+      <span class="vf-tasten">Pfeiltasten · Esc</span>
+      <button class="btn btn-primary btn-sm" onclick="vfNotfallLos()">Start →</button>
+    </div>`;
+}
+
+/** Die Folien zum Notfall, zum Drucken oder als PDF. */
+function vfNotfallFolien() { vfEnde(); if (typeof vsOeffnen === 'function') vsOeffnen(); }
+
+/** Start: Daten der Folien und die Hauptrisiken lesen, dann los. */
+async function vfNotfallLos() {
+  if (!_vfLauf) return;
+  let risiken = null;
+  try {
+    if (typeof sbHauptrisiken !== 'function' && typeof modulLaden === 'function') await modulLaden('schaubild');
+    const roh = (typeof spGetRisksLeise === 'function') ? await spGetRisksLeise() : null;
+    if (Array.isArray(roh) && typeof sbHauptrisiken === 'function') risiken = sbHauptrisiken(roh);
+  } catch (e) { risiken = null; }
+  if (!_vfLauf) return;
+  _vfLauf.halte = vfNotfallRoute(vsDaten(), risiken);
+  _vfLauf.i = -1;
+  _vfGehe(0, true);
+}
+
+/** Der Knopf „▶ Vorführung“ im Reiter Notfall. */
+async function vfNotfallStarten() {
+  if (!vfDarf()) { if (typeof toast === 'function') toast('Die Vorführung ist nur für Admins.', 'error'); return; }
+  vfEnde();
+  if (typeof _lkDaten === 'undefined' || !_lkDaten || typeof vsDaten !== 'function') return;
+  await _vfNotfall('bia', true);
+  _vfBuehneAuf(_vfNotfallStartHtml(typeof lkWerkLabel === 'function' ? lkWerkLabel(_lkWerk) : ''));
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { vfDarf, vfKetten, vfWahl, vfKern, vfItBeitrag, vfProzesseRoute };
+  module.exports = { vfDarf, vfKetten, vfWahl, vfKern, vfItBeitrag, vfProzesseRoute, vfNotfallRoute };
 }

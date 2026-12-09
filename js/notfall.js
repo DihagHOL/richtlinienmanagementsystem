@@ -216,6 +216,9 @@ function nfDeepLink(z) {
   if (kachel) nfKachelOeffnen(kachel);
 }
 
+/** Die Vorführung (js/vorfuehrung.js), nur wo sie geladen ist. */
+function nfVorfuehren() { if (typeof vfNotfallStarten === 'function') vfNotfallStarten(); }
+
 function nfSetModus(m) { _nfModus = ['bia', 'ausfall', 'krisenstab'].includes(m) ? m : 'bia'; renderNotfall(); }
 /** Zum Thema Notfall im Reiter Wissen: Schulung, Unterlagen, die Vorstellung. */
 function nfWissenOeffnen() {
@@ -250,7 +253,7 @@ function renderNotfall() {
       MTPD/RTO/RPO), die Assets, von denen sie abhängt, und ihren Notfallplan. Die Asset-Abhängigkeit ist die Brücke:
       „Asset X ist weg" → betroffene Prozesse → deren Pläne, nach RTO sortiert.
     </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+    <div data-vf="nf-kpi" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
       ${kpi(z.kritisch, 'kritische Prozesse', z.kritisch ? '#17509e' : '#6b7280')}
       ${kpi(`${z.mitPlan}/${z.kritisch}`, 'davon mit Notfallplan', z.kritisch && z.mitPlan < z.kritisch ? '#b91c1c' : '#15803d')}
       ${kpi(`${z.geuebt}/${z.mitPlan}`, `in ${NF_UEBUNG_MONATE} Monaten geübt`, z.mitPlan && z.geuebt < z.mitPlan ? '#b45309' : '#15803d')}
@@ -268,12 +271,12 @@ function renderNotfall() {
       ${tab('bia', '📊 BIA & Pläne')} ${tab('ausfall', '⚡ Ausfall-Sicht')} ${tab('krisenstab', '🧭 Krisenstab')}
       <div style="flex:1"></div>
       <button class="btn btn-outline btn-sm" onclick="nfWissenOeffnen()" title="Schulung und Unterlagen zum Notfall im Reiter Wissen">📚 In Wissen</button>
-      ${typeof vsOeffnen === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin() ? '<button class="btn btn-outline btn-sm" onclick="vsOeffnen()" title="Folien aus den Daten des RMS, für das Gespräch mit Geschäftsführung und IT-Leitung">🖥 Vorstellen</button>' : ''}
+      ${typeof vfNotfallStarten === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin() ? '<button class="btn btn-outline btn-sm" onclick="nfVorfuehren()" title="Das RMS klickt sich Schritt für Schritt durch Notfall und Krisenstab und erklärt jeden Halt. Nur für Admins">▶ Vorführung</button>' : ''}
       <button class="btn btn-outline btn-sm" onclick="nfAlarmkarteDrucken()" title="Eine Seite zum Aushängen: wen man anruft">🖨 Alarmkarte</button>
       <button class="btn btn-primary btn-sm" onclick="nfHandbuchDrucken()" title="Krisenstab, kritische Prozesse nach RTO, alle Pläne. Als PDF in die Schublade">🖨 Notfallhandbuch</button>
     </div>
     ${schreiben ? '' : '<div class="col-warning" style="display:block;margin-bottom:12px">👁 <b>Nur-Lese-Zugriff</b> auf diesen Reiter.</div>'}
-    ${_nfModus === 'ausfall' ? _nfAusfallHtml() : _nfModus === 'krisenstab' ? _nfStabHtml(schreiben) : _nfBiaHtml(schreiben)}`;
+    <div data-vf="nf-inhalt">${_nfModus === 'ausfall' ? _nfAusfallHtml() : _nfModus === 'krisenstab' ? _nfStabHtml(schreiben) : _nfBiaHtml(schreiben)}</div>`;
 }
 
 /* ── Sicht 1: BIA & Pläne ── */

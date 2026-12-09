@@ -112,7 +112,7 @@ ok(/onclick="vfFolien\(\)"/.test(lies('js/vorfuehrung.js')) && /function vfFolie
 ok(/async function pvsOeffnen\(start\) \{\n  if \(typeof isCurrentUserAdmin !== 'function' \|\| !isCurrentUserAdmin\(\)\)/.test(quelle)
   && /async function vsOeffnen\(start\) \{\n  if \(typeof isCurrentUserAdmin !== 'function' \|\| !isCurrentUserAdmin\(\)\)/.test(lies('js/vorstellung.js')),
   'Beide Vorstellungen öffnen nur für Admins');
-ok(/typeof vsOeffnen === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin\(\) \? '<button/.test(lies('js/notfall.js')), 'Den Knopf im Notfall sehen nur Admins');
+ok(/typeof vfNotfallStarten === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin\(\) \? '<button/.test(lies('js/notfall.js')), 'Den Knopf im Notfall sehen nur Admins');
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 if (fail) process.exit(1);

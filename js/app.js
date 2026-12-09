@@ -476,10 +476,10 @@ async function _ansichtZielOeffnen(ansicht, params) {
     if (!_wirk.some(w => String(w.id) === String(eintrag))) { toast('Den Eintrag aus dem Link gibt es nicht mehr.'); return; }
     openWirkEditor(eintrag);
   } else if (ansicht === 'notfall' && params.get('vorstellen')) {
-    // Aus Wissen: gleich die Vorstellung öffnen, sobald Landkarte und Übungen da sind.
-    const da = await warteBis(() => typeof vsOeffnen === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten
+    // Aus Wissen: gleich die Vorführung starten, sobald Landkarte und Übungen da sind (nur Admins).
+    const da = await warteBis(() => typeof vfNotfallStarten === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten
       && typeof _nfUebungen !== 'undefined' && Array.isArray(_nfUebungen), 15000);
-    if (da) vsOeffnen();
+    if (da) vfNotfallStarten();
   } else if (ansicht === 'notfall' && (params.get('werk') || params.get('modus') || params.get('kachel'))) {
     // Aus der Vorstellung („Im RMS zeigen“): Werk, Sicht, Asset der Ausfall-Sicht oder Notfallplan.
     const da = await warteBis(() => typeof nfDeepLink === 'function' && typeof _lkDaten !== 'undefined' && !!_lkDaten, 15000);
