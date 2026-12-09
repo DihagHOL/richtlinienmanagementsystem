@@ -91,7 +91,7 @@ ok(/nfDarfSchreiben\(\)/.test(eigen), 'Ändern darf nur, wer den Reiter schreibe
 ok(!/@[a-z0-9-]+\.(com|de)\b/i.test(eigen) && !/Fedorov|Lissitsa|Friedland|Dihag|DIHAG/i.test(eigen), 'Im Code stehen keine Namen und keine Firmenangaben');
 const css = lies('css/style.css');
 ok(/\.vs-folie\b/.test(css) && /body\.vs-drucken \.vs-folie/.test(css), 'Folien und Druck sind gestaltet');
-ok(/<b>🖥 Vorstellen:<\/b>/.test(lies('js/dokumentation.js')), 'Die Dokumentation erklärt die Funktion');
+ok(/<b>▶ Vorführung:<\/b> Im Reiter Notfall/.test(lies('js/dokumentation.js')) && /<b>🖥 Folien:<\/b> In der Startblase/.test(lies('js/dokumentation.js')), 'Die Dokumentation erklärt Vorführung und Folien');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
 process.exit(fail ? 1 : 0);
