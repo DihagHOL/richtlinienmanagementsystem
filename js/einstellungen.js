@@ -226,19 +226,13 @@ function _rollenBereichHtml() {
             Sicherheitsgründen in den GitHub-Secrets.
           </div>
           <div class="form-grid">
-            <div class="form-group full"><label>Automatische Mails</label>
-              <select onchange="_cfgEdit.mailsAutomatisch=(this.value==='ja')">
-                <option value="ja" ${_cfgEdit.mailsAutomatisch !== false ? 'selected' : ''}>Ja, Workflow-Mails und Erinnerungen gehen raus</option>
-                <option value="nein" ${_cfgEdit.mailsAutomatisch === false ? 'selected' : ''}>Nein, pausiert</option>
-              </select>
-              <div class="field-hint">Pausiert gehen keine Erinnerungen raus und keine Mails, die ein Workflow-Schritt von selbst auslöst
-                (an Prüfer, Geschäftsleitung, Betriebsrat und Einreichende). Der Verlauf des Regelwerks vermerkt jede ausgelassene Mail.
-                Was Sie selbst ausdrücklich senden (Bekanntgabe nach Rückfrage, Bericht, Nachweis), geht weiter raus.</div></div>
             <div class="form-group"><label>Erinnerungen aktiv</label>
               <select onchange="_cfgEdit.erinnerungenAktiv=(this.value==='ja')">
                 <option value="ja" ${_cfgEdit.erinnerungenAktiv !== false ? 'selected' : ''}>Ja, automatisch senden</option>
                 <option value="nein" ${_cfgEdit.erinnerungenAktiv === false ? 'selected' : ''}>Nein, pausiert</option>
-              </select></div>
+              </select>
+              <div class="field-hint">Pausiert verschickt der Zeitplan nichts, auch keine Eskalation und keine Wiedervorlage.
+                Die Mails im Ablauf (an Prüfer, Betriebsrat und Geschäftsleitung beim Einreichen und Weitergeben) gehen weiter raus.</div></div>
             <div class="form-group"><label>Absender-Postfach</label>
               <input type="email" value="${esc(_cfgEdit.mailSender || '')}" oninput="_cfgEdit.mailSender=this.value" placeholder="postfach@dihag.com">
               <div class="field-hint">Nur Rückfall: Im Betrieb sendet der Cron immer als das Postfach aus dem GitHub-Secret <code>MAIL_SENDER</code>. Ein abweichender Eintrag hier wird ignoriert, sonst könnte, wer diese Einstellungen ändert, als beliebiges Postfach senden.</div></div>

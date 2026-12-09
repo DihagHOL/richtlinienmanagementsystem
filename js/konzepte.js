@@ -616,7 +616,6 @@ function handleKonzeptMailAction(id, aktion, token) {
 /* ── Mail an die Geschäftsleitung ── */
 
 async function notifyKonzeptGF(k) {
-  if (typeof wfMailsPausiert === 'function' && wfMailsPausiert(k.id, 'Konzept an die Geschäftsleitung')) return;
   const gl = (typeof getGeschaeftsleitung === 'function') ? getGeschaeftsleitung() : [];
   if (!gl.length) {
     toast('Keine Geschäftsleitung hinterlegt. Bitte in den Einstellungen ergänzen.', 'error');
@@ -745,7 +744,6 @@ async function notifyKonzeptErsteller(k, entscheidung) {
   const ko = k.konzept || {};
   const an = ko.antragstellerUpn || '';
   if (!an) return;                                  // niemand hinterlegt – nichts zu tun
-  if (typeof wfMailsPausiert === 'function' && wfMailsPausiert(k.id, 'Rückmeldung an die einreichende Person')) return;
   const texte = {
     angenommen: ['Konzept angenommen', 'Das Konzept wurde angenommen. Daraus ist ein Regelwerk-Entwurf entstanden, der jetzt ausgearbeitet und in die Konformitätsprüfung gegeben wird.', '#16a34a'],
     zurueckgestellt: ['Konzept zurückgestellt', 'Das Konzept wurde vorerst zurückgestellt.', '#64748b'],

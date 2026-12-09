@@ -199,30 +199,28 @@ vm.runInContext(lies('js/access.js'), actx2);
 vm.runInContext(`setRuntimeConfig({ admins: [' admin@dihag.com ', '', 'zwei@dihag.com'] })`, actx2);
 ok(vm.runInContext('adminListe().join("|")', actx2) === 'admin@dihag.com|zwei@dihag.com', 'adminListe: bereinigt, ohne leere Einträge');
 
-/* ── 8) Automatische Mails pausiert ── */
-vm.runInContext(`setRuntimeConfig({ mailsAutomatisch: false })`, actx2);
-ok(vm.runInContext('mailsAutomatischAktiv()', actx2) === false, 'Schalter aus der Konfiguration: pausiert');
-vm.runInContext(`setRuntimeConfig({})`, actx2);
-ok(vm.runInContext('mailsAutomatischAktiv()', actx2) === true, 'Ohne Eintrag gehen Mails wie bisher raus');
-// Die notify-Funktionen mit pausiertem Schalter: nichts senden, im Verlauf vermerken.
-ctx.mailsAutomatischAktiv = () => false;
-vm.runInContext(lies('js/access.js').match(/function wfMailsPausiert[\s\S]*?\n\}\n/)[0], ctx);
+/* ── 8) Pausierte Erinnerungen halten den Ablauf nicht an ──
+   Am 09.12. hielt ein Schalter auch die Mails an Prüfer, Betriebsrat und
+   Geschäftsleitung an. Wer einreicht oder weitergibt, erwartet aber, dass die
+   nächste Stelle Bescheid bekommt. Pausieren lässt sich nur der Zeitplan. */
+vm.runInContext(`setRuntimeConfig({ erinnerungenAktiv: false })`, actx2);
+ctx.getAccessConfig = () => vm.runInContext('getAccessConfig()', actx2);
 const vorher = versand.length;
 ctx.spSendMail = async (an, betreff) => { versand.push({ an, betreff }); return true; };
-ctx.toasts.length = 0;
+ctx.getPolicyPruefer = () => ['p1@dihag.com', 'p2@dihag.com'];
+ctx.getPolicyGeschaeftsleitung = () => ['chef@dihag.com'];
 await w(`notifyPruefer({ id: '7', title: 'Passwortrichtlinie' })`);
 await w(`notifyGL({ id: '7', title: 'Passwortrichtlinie' })`);
 await w(`notifyMitbestimmung({ id: '7', title: 'Passwortrichtlinie', mitbestimmungWerke: ['SHB'] })`);
 await w('_wfMailKette');
-ok(versand.length === vorher, 'Pausiert: Prüfer, Geschäftsleitung und Betriebsrat bekommen keine Mail');
-const pausiert = geschrieben.slice(-3).map(x => x.e);
-ok(pausiert.length === 3 && pausiert.every(e => /^Mail nicht versendet: /.test(e.aktion) && /Grund: Automatische Mails sind in den Einstellungen pausiert/.test(e.text)),
-  'Jede ausgelassene Mail steht mit Grund im Verlauf');
-ok(ctx.toasts.length === 3 && ctx.toasts.every(x => /Automatische Mails sind pausiert/.test(x.t)), 'Und wer klickt, sieht es');
-const kon = lies('js/konzepte.js');
-ok((kon.match(/wfMailsPausiert\(k\.id, /g) || []).length === 2, 'Konzepte: Mail an die Geschäftsleitung und Rückmeldung ebenso');
-ok(/cfg\.erinnerungenAktiv === false \|\| cfg\.mailsAutomatisch === false/.test(lies('scripts/erinnerungen.mjs')), 'Der Cron verschickt pausiert keine Erinnerungen');
-ok(/_cfgEdit\.mailsAutomatisch=\(this\.value==='ja'\)/.test(lies('js/einstellungen.js')), 'Der Schalter steht in den Einstellungen');
+ok(versand.length - vorher === 4, 'Erinnerungen pausiert: Prüfer (2), Geschäftsleitung und Betriebsrat bekommen ihre Mail trotzdem');
+const gesendet = geschrieben.slice(-3).map(x => x.e);
+ok(gesendet.length === 3 && gesendet.every(e => /^Mail versendet: /.test(e.aktion)), 'Und der Verlauf vermerkt sie als versendet');
+for (const [datei, text] of [['js/freigaben.js', fg], ['js/konzepte.js', lies('js/konzepte.js')], ['js/access.js', lies('js/access.js')]]) {
+  ok(!/mailsAutomatisch|wfMailsPausiert/.test(text), `${datei}: kein Schalter, der Workflow-Mails anhält`);
+}
+ok(/if \(cfg\.erinnerungenAktiv === false\) \{/.test(lies('scripts/erinnerungen.mjs')), 'Der Zeitplan hört auf „Erinnerungen aktiv“');
+ok(!/mailsAutomatisch/.test(lies('js/einstellungen.js')), 'Die Einstellungen zeigen keinen zweiten Mail-Schalter');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
 process.exit(fail ? 1 : 0);
