@@ -545,8 +545,9 @@ w("delete _lkDaten.karten.SHB; _lkDaten = lkStartbestand(); _lkDaten.historie = 
   ok(/id="lk-verantw" list="lk-people"/.test(lk2) && /<select id="lk-pz-status" onchange="lkPzStatusWahl/.test(lk2), 'Verantwortlich und Phase haben eine ID');
   ok(/_lkPflegeStift\(k, 'lk-verantw', 'Prozessverantwortlich'\)/.test(lk2), 'Auch die verantwortliche Person ist direkt pflegbar');
   ok(/function _lkPflegeStift[\s\S]{0,160}lkDarfSchreiben\(\)\) return ''/.test(lk2), 'Den Stift sieht nur, wer die Landkarte pflegen darf');
-  ok(/const zurueck = _lkPflegeZurueck === k\.id;[\s\S]{0,200}if \(zurueck && lkKachelVonId\(k\.id\)\) lkKachelOeffnen\(k\.id\);/.test(lk2), 'Nach dem Speichern zurück in den Prozess-Dialog');
-  ok(/function lkKachelBearbeiten\(id\) \{[\s\S]{0,140}_lkPflegeZurueck = null;/.test(lk2), 'Wer über „Bearbeiten“ kommt, landet nach dem Speichern wie bisher auf der Karte');
+  ok(/const ort = _lkPflegeOrtNehmen\(k\.id\);[\s\S]{0,200}if \(ort && lkKachelVonId\(k\.id\)\) _lkOrtOeffnen\(ort\);/.test(lk2), 'Nach dem Speichern zurück in den Prozess-Dialog, mit seinem Weg zurück');
+  ok(/function lkKachelBearbeiten\(id\) \{[\s\S]{0,140}_lkPflegeZurueck = null;/.test(lk2), 'Wer von außerhalb eines Dialogs bearbeitet (etwa aus dem Backlog), landet nach dem Speichern wie bisher in seiner Ansicht');
+  ok(/onclick="lkPflegen\(\$\{jsArg\(k\.id\)\},''\)">Bearbeiten/.test(lk2), '„Bearbeiten“ im Dialog merkt sich den Dialog wie der Stift');
   ok(/\.lk-pflegen \{/.test(lies('css/style.css')), 'Der Stift ist gestaltet');
 }
 

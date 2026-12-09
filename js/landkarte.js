@@ -2737,7 +2737,7 @@ function lkKachelOeffnen(id, vorher) {
         title="Dauerhafter Link auf diesen Prozess für Mails, Regelwerke, Schulungen">🔗 Link</button>
       <button class="btn btn-outline" onclick="lkZuVerknuepfungen(${jsArg(k.id)})"
         title="Diesen Prozess in der Mindmap in die Mitte stellen (Nahsicht)">🧠 Mindmap</button>
-      ${schreiben ? `<button class="btn btn-outline" onclick="lkKachelBearbeiten(${jsArg(k.id)})">Bearbeiten</button>` : ''}
+      ${schreiben ? `<button class="btn btn-outline" onclick="lkPflegen(${jsArg(k.id)},'')">Bearbeiten</button>` : ''}
       <button class="btn btn-primary" onclick="closeModal()">Schließen</button>
     </div>`, schritte.length > 0);
   if (modelle.length) _lkRegelwerkeLaden(modelle, k);
@@ -3383,16 +3383,33 @@ function _lkPflegeStift(k, feld, titel) {
   return `<button type="button" class="lk-pflegen" onclick="lkPflegen(${jsArg(k.id)},${jsArg(feld)})" title="${esc(titel)} pflegen" aria-label="${esc(titel)} pflegen">✎</button>`;
 }
 
-/** Nach dem Speichern zurück in den Dialog, aus dem gepflegt wurde. */
-let _lkPflegeZurueck = null;
+/** Nach Speichern oder Abbrechen zurück in den Dialog, aus dem bearbeitet wurde,
+ *  mit dessen eigenem Weg zurück (etwa zur Kette) und dem gewählten Schritt. */
+let _lkPflegeZurueck = null;   // { werk, id, i, vorher } oder null
 
-/** Aus dem Prozess-Dialog direkt in das Feld des Editors. */
+/** Aus dem Dialog eines Prozesses in den Editor: mit ✎ direkt ins Feld, mit „Bearbeiten“ ohne Feld. */
 function lkPflegen(id, feld) {
   if (!lkDarfSchreiben()) return;
+  const hier = _lkOrtJetzt();
+  const ort = (hier && hier.id === id) ? hier : { werk: _lkWerk, id, i: null, vorher: null };
   lkKachelBearbeiten(id);
-  _lkPflegeZurueck = id;
+  _lkPflegeZurueck = ort;
   // Erst nach dem Fokus, den openModal nach 30 ms ins erste Feld setzt.
-  setTimeout(() => _lkFeldZeigen(feld), 80);
+  if (feld) setTimeout(() => _lkFeldZeigen(feld), 80);
+}
+
+/** Der gemerkte Dialog, wenn der Editor zu ihm gehört; danach ist er vergessen. */
+function _lkPflegeOrtNehmen(id) {
+  const ort = _lkPflegeZurueck;
+  _lkPflegeZurueck = null;
+  return (ort && id && ort.id === id && lkKachelVonId(id)) ? ort : null;
+}
+
+/** Editor schließen, ohne zu speichern; kam er aus einem Dialog, steht dieser wieder da. */
+function lkEditorAbbrechen() {
+  const ort = _lkPflegeOrtNehmen(_lkEditing && _lkEditing.id);
+  closeModal();
+  if (ort) _lkOrtOeffnen(ort);
 }
 
 function _lkFeldZeigen(feld) {
@@ -3427,7 +3444,7 @@ function renderLkEditor() {
   openModal(`
     <div class="modal-header">
       <h3>${k.neu ? 'Prozess anlegen' : 'Prozess bearbeiten'}</h3>
-      <button class="modal-close" onclick="closeModal()">×</button>
+      <button class="modal-close" onclick="lkEditorAbbrechen()">×</button>
     </div>
     <div class="modal-body">
       <div class="form-grid">
@@ -3479,7 +3496,7 @@ function renderLkEditor() {
       ${(typeof renderGeltungsbereichSection === 'function') ? renderGeltungsbereichSection(k.geltung, 'lgb') : ''}
     </div>
     <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeModal()">Abbrechen</button>
+      <button class="btn btn-outline" onclick="lkEditorAbbrechen()">Abbrechen</button>
       <button class="btn btn-primary" onclick="lkEditorSpeichern()">Speichern</button>
     </div>`);
 }
@@ -3627,10 +3644,9 @@ async function lkEditorSpeichern() {
   }
   closeModal();
   _lkEditing = null;
-  const zurueck = _lkPflegeZurueck === k.id;
-  _lkPflegeZurueck = null;
+  const ort = _lkPflegeOrtNehmen(k.id);
   await lkSpeichern('Gespeichert ✓', `„${name}" geändert${teile.length ? ': ' + teile.join('; ') : ''}`);
-  if (zurueck && lkKachelVonId(k.id)) lkKachelOeffnen(k.id);
+  if (ort && lkKachelVonId(k.id)) _lkOrtOeffnen(ort);
 }
 
 async function lkKachelLoeschen(id) {

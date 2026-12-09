@@ -195,6 +195,29 @@ ok(/Zurück zur Kette „Bedarf bis Zahlung“/.test(modal) && /Bedarf erfassen 
 w(`lkHerkunftVergessen();`);
 ok(w(`lkModellZurueckKnopf()`) === '', 'Nach der Liste ist der Weg vergessen');
 
+/* ── 3e) Bearbeiten aus dem Prozess: der Weg zur Kette bleibt ── */
+w(`var setTimeout = () => 0; var spSaveLandkarte = async () => 't1';`);
+w(`lkKachelOeffnen('k-einkauf'); lkLinieZeigen('k-einkauf', 1); lkWeiter('KONZERN', 'p-bestellen');`);
+ok(/onclick="lkPflegen\(&quot;p-bestellen&quot;,''\)">Bearbeiten/.test(modal), '„Bearbeiten“ im Prozess merkt sich den Dialog');
+w(`lkPflegen('p-bestellen', '');`);
+ok(/Prozess bearbeiten/.test(modal) && /onclick="lkEditorAbbrechen\(\)">Abbrechen/.test(modal) && /onclick="lkEditorAbbrechen\(\)">×/.test(modal),
+  'Abbrechen und × im Editor führen über den Rückweg');
+w(`lkEditorAbbrechen();`);
+ok(/Bestellen<\/h3>/.test(modal) && /Zurück zur Kette „Bedarf bis Zahlung“/.test(modal), 'Abbrechen: der Prozess steht wieder da, mit „Zurück zur Kette“');
+w(`lkPflegen('p-bestellen', 'lk-verantw');`);
+ok(/Prozess bearbeiten/.test(modal), 'Der Stift öffnet den Editor');
+await w(`lkEditorSpeichern()`);
+ok(/Bestellen<\/h3>/.test(modal) && /Zurück zur Kette „Bedarf bis Zahlung“/.test(modal), 'Gespeichert: der Prozess steht wieder da, mit „Zurück zur Kette“');
+w(`lkZurueck();`);
+ok(/class="lk-linie"/.test(modal) && /P-003 Bestellen<\/b>/.test(det.innerHTML), 'Und von dort zurück zur Kette, zum selben Schritt');
+w(`lkLinieZeigen('k-einkauf', 2); lkPflegen('k-einkauf', ''); lkEditorAbbrechen();`);
+ok(/class="lk-linie"/.test(modal) && /Bezahlen<\/b>/.test(det.innerHTML), 'Die Kette selbst bearbeitet: zurück zur Kette mit dem gewählten Schritt');
+w(`lkKachelBearbeiten('p-zahlen'); lkEditorAbbrechen();`);
+ok(/Prozess bearbeiten/.test(modal), 'Ohne Dialog davor öffnet Abbrechen nichts');
+w(`lkPflegen('p-bestellen', ''); _lkEditing.id = ''; lkEditorAbbrechen();`);
+ok(/Prozess bearbeiten/.test(modal) && w(`_lkPflegeZurueck`) === null, 'Ein anderer Editor nimmt den gemerkten Dialog nicht mit');
+w(`_lkEditing = null;`);
+
 /* ── 3e) Vier Ebenen je Schritt: Regeln und Werkzeug ── */
 w(`State.policies = [{ id: 7, title: 'Einkaufsrichtlinie', status: 'Entwurf' }];
   _lkAssetListe = [{ id: 'a1', title: 'Bedarfsanfrage', kategorie: 'Hardware / Software', hersteller: 'DIHAG IT (Eigenentwicklung)' },
