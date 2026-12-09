@@ -93,11 +93,11 @@ console.log('Die Beispiele');
 console.log('Die Route');
 const halte = w(`gzRoute({})`);
 const keys = halte.map(h => h.key).join();
-ok(keys === 'start,hallenplan,karte,meister,kette,modell,ablauf,vorschrift,schrittA,erstmuster,serie,schrittB,pruefen,prozessB,ruecklauf,anlagen,stoerfall,leitstand',
+ok(keys === 'start,hallenplan,karte,meister,kette,modell,ablauf,vorschrift,schrittA,erstmuster,serie,mischform,schrittB,pruefen,prozessB,ruecklauf,anlagen,stoerfall,leitstand',
   `Halle und RMS im Wechsel, jede Station mit Halt (${keys})`);
 const t = (k) => (halte.find(h => h.key === k) || {}).text || '';
 const gz = halte.filter(h => h.gz).map(h => h.gz).join();
-ok(gz === 'gesamt,hallenplan,meister,s1,s2,s3,s4,s5,s6,anlagen,stoerfall,leitstand', `In der Halle: jede Station einmal (${gz})`);
+ok(gz === 'gesamt,hallenplan,meister,s1,s2,s3,s4,mischung,s5,s6,anlagen,stoerfall,leitstand', `In der Halle: jede Station einmal (${gz})`);
 ok(halte.every(h => typeof h.aufbau === 'function' && typeof h.ziel === 'function'), 'Jeder Halt weiß, was er öffnet und was er zeigt');
 ok(halte.filter(h => !h.gz).every(h => typeof h.vorKlick === 'function'), 'Jeder Halt im RMS räumt vorher die Halle weg');
 ok(['kette', 'ablauf', 'schrittA', 'schrittB', 'prozessB'].every(k => typeof halte.find(h => h.key === k).klick === 'function'), 'Vorwärts klickt das RMS sichtbar');
@@ -132,6 +132,20 @@ ok(/Vorher: Bestellen\. Letzter Schritt der Kette\./.test(t('schrittB')), `Zweit
 }
 ok(!/\[\['#1A2644', \d+\]/.test(lies('js/giesserei.js')), 'Keine feste Zahl je Bereich auf der Tafel');
 
+console.log('Mischform');
+ok(/Rechnung prüfen: noch nicht entschieden\./.test(t('mischform')) && /Rechnung prüfen: noch nicht entschieden\./.test(t('prozessB')),
+  'Ohne Eintrag: noch nicht entschieden, in der Halle und im Prozess');
+{
+  const misch = (wert) => w(`(() => { const k = lkKachelVonId('p-pruefen'); const alt = k.standardisierung; k.standardisierung = ${JSON.stringify(wert)};
+    const r = { text: _gzMischText(gzBeispiele({}).x.s[2]), m: _gzMischung(gzBeispiele({}).x.s[2]) }; k.standardisierung = alt; return r; })()`);
+  const a = misch('einheitlich:55,rahmen:30,lokal:15');
+  ok(a.text === 'Rechnung prüfen: 55 % gleich, 30 % Rahmen, 15 % je Werk.' && a.m.map(x => x.anteil).join() === '55,30,15', `Mischform mit Anteilen (${a.text})`);
+  ok(misch('einheitlich,rahmen').text === 'Rechnung prüfen: Mischform aus gleich und Rahmen, Anteile offen.', 'Mischform ohne Anteile');
+  const e = misch('rahmen');
+  ok(e.text === 'Rechnung prüfen: einheitlicher Rahmen.' && e.m[0].anteil === 100, 'Eine Stufe: das ganze Teil');
+}
+ok(/ziel: _gzStdZeile \}\)\);/.test(lies('js/giesserei.js')) && /data-pz="\$\{feld\}"/.test(lies('js/landkarte.js')), 'Im Prozess zeigt die Vorführung auf die Zeile Standardisierung');
+
 console.log('Andere Wahl');
 {
   const r = w(`gzRoute({ kette: 'k-einkauf', a: 'KONZERN:p-bestellen', b: 'KONZERN:p-pruefen' })`);
@@ -143,7 +157,7 @@ console.log('Andere Wahl');
 w(`_lkDaten.karten.KONZERN.kacheln = _lkDaten.karten.KONZERN.kacheln.filter(k => k.art !== 'kette')`);
 {
   const r = w(`gzRoute({})`);
-  ok(r.map(h => h.key).join() === 'start,hallenplan,karte,meister,modell,vorschrift,erstmuster,serie,pruefen,ruecklauf,anlagen,stoerfall,leitstand',
+  ok(r.map(h => h.key).join() === 'start,hallenplan,karte,meister,modell,vorschrift,erstmuster,serie,mischform,pruefen,ruecklauf,anlagen,stoerfall,leitstand',
     'Ohne Ketten bleibt die Halle mit der Landkarte');
   ok(/Abläufen und Regeln\.$/.test(r[0].text) && !/Beispiel/.test(r[0].text), 'Ohne Beispiele kein Beispiel im Text');
 }

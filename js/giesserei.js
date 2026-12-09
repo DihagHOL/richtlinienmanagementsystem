@@ -27,6 +27,7 @@ const GZ_TEILE = {
   s5: { nr: 5, titel: 'Prüfen und Putzen', rms: 'Kennzahlen und Audit', phase: 'pruefen' },
   s6: { nr: 6, titel: 'Rücklauf', rms: 'Verbessern', phase: 'pruefen' },
   meister:    { titel: 'Meister', rms: 'Verantwortliche der Kette', phase: 'rahmen' },
+  mischung:   { titel: 'Gussteil', rms: 'Standardisierung', phase: 'umsetzen' },
   anlagen:    { titel: 'Anlagen', rms: 'Werkzeug', phase: 'rahmen' },
   stoerfall:  { titel: 'Störfall', rms: 'Anlassbezogen', phase: 'anlass' },
 };
@@ -91,6 +92,29 @@ function _gzGeltung(o) {
 }
 
 /** Kennzahlen, Reifegrad und Termin eines Schritts in einem Satz. */
+/** Die drei Stufen der Standardisierung als Zonen eines Gussteils. */
+const GZ_STUFEN = {
+  einheitlich: { kurz: 'gleich', lang: 'in allen Werken gleich', farbe: '#1A2644' },
+  rahmen:      { kurz: 'Rahmen', lang: 'Rahmen gleich, Ablauf je Werk', farbe: '#F08300' },
+  lokal:       { kurz: 'je Werk', lang: 'regelt jedes Werk', farbe: '#A7AEB8' },
+};
+
+/** Standardisierung eines Schritts als Mischung: [{ key, anteil }], anteil null = nicht geschätzt; leer = offen. */
+function _gzMischung(o) {
+  if (!o || typeof pzStandard !== 'function') return [];
+  const key = pzStandard(_lkDaten, o.werk, o.kachel).key;
+  const keys = pzStandardKeys(key).filter(k => GZ_STUFEN[k]), anteile = pzStandardAnteile(key);
+  return keys.map(k => ({ key: k, anteil: anteile ? anteile[k] : (keys.length === 1 ? 100 : null) }));
+}
+
+function _gzMischText(o) {
+  const m = _gzMischung(o);
+  if (!m.length) return `${_gzName(o)}: noch nicht entschieden.`;
+  if (m.length === 1) return `${_gzName(o)}: ${pzStandardInfo(m[0].key).label}.`;
+  if (m.every(x => x.anteil != null)) return `${_gzName(o)}: ${m.map(x => `${x.anteil} % ${GZ_STUFEN[x.key].kurz}`).join(', ')}.`;
+  return `${_gzName(o)}: Mischform aus ${_vfListe(m.map(x => GZ_STUFEN[x.key].kurz))}, Anteile offen.`;
+}
+
 function _gzPruefung(o) {
   const teile = [];
   if (typeof pzKennzahlenVon === 'function') {
@@ -126,6 +150,8 @@ function _gzRms(h) {
 
 /** Der Block „Prozessmanagement“ im offenen Prozess. */
 const _gzPmBlock = () => _vfEl('.modal .lk-pz-block') || _vfEl('.modal');
+/** Die Zeile „Standardisierung“ darin. */
+const _gzStdZeile = () => _vfEl('.modal .lk-pz-block [data-pz="lk-pz-std"]') || _gzPmBlock();
 
 /**
  * Die Halte der Gießerei-Vorführung, mit fertigen Texten aus den Daten.
@@ -194,6 +220,9 @@ function gzRoute(wahl) {
     text: 'Alle Linien gießen nach demselben Modell. Im RMS übernimmt Werk für Werk den Ablauf.'
       + (B ? ` ${_gzName(B)}: Phase ${_gzPhase(B)}, gilt für ${_gzGeltung(B)}.` : '') }));
 
+  halte.push(_gz3d('mischung', { key: 'mischform', titel: 'Mischform = Standardisierung',
+    text: 'Navy: in allen Werken gleich. Orange: Rahmen gleich, Ablauf je Werk. Grau: regelt jedes Werk.' + (B ? ' ' + _gzMischText(B) : '') }));
+
   if (b && zwei) halte.push(_gzRms({ key: 'schrittB', titel: `${_gzName(B)} in der Kette`,
     text: [b.ib > 0 ? `Vorher: ${_gzName(b.x.s[b.ib - 1])}.` : 'Erster Schritt der Kette.',
       b.ib < b.x.s.length - 1 ? `Danach: ${_gzName(b.x.s[b.ib + 1])}.` : 'Letzter Schritt der Kette.',
@@ -204,9 +233,9 @@ function gzRoute(wahl) {
     text: 'Jedes Teil wird geprüft. Im RMS: Kennzahlen, Reifegrad, nächste Überprüfung.' + (B ? ' ' + _gzPruefung(B) : '') }));
 
   if (b) halte.push(_gzRms({ key: 'prozessB', titel: `Im Prozess: ${_gzName(B)}`,
-    text: 'Der Block Prozessmanagement: Phase, Eigner, Standardisierung, Reifegrad, Kennzahlen, Termin. Danach fragt das Audit.',
+    text: `Im Block Prozessmanagement steht die Mischform. ${_gzMischText(B)} Daneben Phase, Eigner, Reifegrad, Kennzahlen und Termin.`,
     vorKlick: () => _vfSchritt(b.x.k.id, b.ib), klick: () => _vfEl('#lk-linie-det .lk-linie-det-kopf button'),
-    aufbau: () => _vfProzess(b.x.k.id, b.ib), ziel: _gzPmBlock }));
+    aufbau: () => _vfProzess(b.x.k.id, b.ib), ziel: _gzStdZeile }));
 
   halte.push(_gz3d('s6', { key: 'ruecklauf', titel: 'Rücklauf = Verbessern',
     text: 'Ausschuss geht zurück in den Ofen. Im RMS gehen Befunde zurück in die Analyse, der Kreis schließt sich.' }));
@@ -373,6 +402,8 @@ function gzFliege(key) {
   _gz.flug = { p0: _gz.camera.position.clone(), t0: _gz.controls.target.clone(), p1: b.pos, t1: b.ziel, start: performance.now(), dauer: 1500 };
   _gz.aktiv = key;
   Object.entries(_gz.marken).forEach(([k, d]) => d.classList.toggle('gz-aktiv', k === key));
+  _gz.el.classList.toggle('gz-zonen', key === 'mischung');
+  _gz.el.classList.toggle('gz-fokus', key !== 'gesamt');   // in der Nähe treten die anderen Schilder zurück
   const st = _gz.stationen[key];
   _gz.ring.visible = !!st;
   if (st) { _gz.ring.position.x = st.g.position.x; _gz.ring.position.z = st.g.position.z; }
@@ -637,6 +668,26 @@ function _gzAufbauen(lib) {
     anim.rueck = [0, 0.33, 0.66].map(u => { const s = zyl(0.18, 0.22, 0.34, guss, 0, 0, 0, 12); g.add(s); return { s, u }; });
   }, 4.4);
 
+  /* Gussteil vor dem Serienguss: die Mischform des zweiten Beispiels, eine Zone je Stufe */
+  const bspTeil = gzBeispiele(_gzWahl);
+  const mischung = _gzMischung(bspTeil ? bspTeil.x.s[bspTeil.ib] : null);
+  const teil = new THREE.Group(); teil.position.set(-5.0, 0, 1.2); stationen.s4.g.add(teil);
+  teil.add(zyl(0.95, 1.05, 0.5, stahl, 0, 0.25, 0));
+  const zonen = mischung.length ? mischung : [{ key: '', anteil: null }];
+  let yZone = 0.5;
+  zonen.forEach(x => {
+    const h = 3.0 * (x.anteil != null ? x.anteil : 100 / zonen.length) / 100;
+    const farbe = x.key ? GZ_STUFEN[x.key].farbe : '#D3D9E0';
+    teil.add(zyl(0.8, 0.8, Math.max(0.05, h - 0.06), mat(farbe, { roughness: 0.6, metalness: 0.1 }), 0, yZone + h / 2, 0, 40));
+    const anker = document.createElement('div'); anker.className = 'gz-zone-anker';
+    const schild = document.createElement('div'); schild.className = 'gz-zone'; schild.style.setProperty('--c', farbe);
+    schild.textContent = x.key ? `${x.anteil != null ? x.anteil + ' % ' : ''}${GZ_STUFEN[x.key].lang}` : 'Standardisierung offen';
+    anker.appendChild(schild);
+    const o = new lib.CSS2DObject(anker); o.position.set(0.95, yZone + h / 2, 0); teil.add(o);
+    yZone += h;
+  });
+  schatten(teil); markiere(teil, 'mischung'); marke('mischung', teil, 4.3, true);
+
   /* Störfall: Rundumleuchte und Notfallschrank vorn */
   const mast = new THREE.Group(); mast.position.set(0, 0, 18); scene.add(mast);
   mast.add(box(0.16, 3.8, 0.16, stahl, -0.9, 1.9, 0));
@@ -768,6 +819,7 @@ function _gzAufbauen(lib) {
     if (key === 'hallenplan') { const n = V(Math.sin(plan.rotation.y), 0, Math.cos(plan.rotation.y)); return { ziel: plan.position.clone().add(V(0, 3.1, 0)), pos: plan.position.clone().addScaledVector(n, 11.5).add(V(0, 4.1, 0)) }; }
     if (key === 'meister') { const w = weltPos(stationen.s5.meister); return { ziel: w.clone().add(V(0, 1.0, 0)), pos: w.clone().add(V(2, 3.2, 8.8)) }; }
     if (key === 'anlagen') { const w = weltPos(katze); return { ziel: V(w.x, 10.5, w.z), pos: V(w.x + 7, 14.5, w.z + 19) }; }
+    if (key === 'mischung') { const w = weltPos(teil); return { ziel: w.clone().add(V(1.6, 1.6, 0)), pos: w.clone().add(V(3.4, 4.6, 11.5)) }; }
     if (key === 'stoerfall') return { ziel: mast.position.clone().add(V(0, 1.6, 0)), pos: mast.position.clone().add(V(4, 4, 10.3)) };
     return gesamt();
   };

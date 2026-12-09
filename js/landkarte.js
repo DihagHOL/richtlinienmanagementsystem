@@ -3700,7 +3700,7 @@ function _lkPzBlock(k) {
   const prio = pzPrioInfo(k.prioritaet);
   const p = pzUeberpruefung(k);
   const geerbt = '<span class="field-hint" title="Gepflegt an der gleichnamigen Kachel der Konzern-Landkarte"> · von der Konzern-Landkarte</span>';
-  const zeile = (titel, wert, feld) => `<div style="display:flex;gap:10px;padding:2px 0;flex-wrap:wrap;align-items:baseline"><span style="min-width:150px;color:var(--c-muted)">${titel}</span><span style="flex:1;min-width:160px">${wert}</span>${_lkPflegeStift(k, feld, titel)}</div>`;
+  const zeile = (titel, wert, feld) => `<div data-pz="${feld}" style="display:flex;gap:10px;padding:2px 0;flex-wrap:wrap;align-items:baseline"><span style="min-width:150px;color:var(--c-muted)">${titel}</span><span style="flex:1;min-width:160px">${wert}</span>${_lkPflegeStift(k, feld, titel)}</div>`;
   const pruef = p.datum
     ? `${esc(p.datum.split('-').reverse().join('.'))}${p.stufe === 'ueberfaellig' ? ' <b style="color:#b91c1c">überfällig</b>' : (p.stufe === 'bald' ? ' <b style="color:#b45309">bald fällig</b>' : '')}`
     : (p.stufe === 'fehlt' ? '<span style="color:#b91c1c">fehlt, freigegebene Prozesse brauchen einen Termin</span>' : '<span class="field-hint">noch keiner</span>');
