@@ -3704,7 +3704,7 @@ function _lkPzBlock(k) {
   const pruef = p.datum
     ? `${esc(p.datum.split('-').reverse().join('.'))}${p.stufe === 'ueberfaellig' ? ' <b style="color:#b91c1c">überfällig</b>' : (p.stufe === 'bald' ? ' <b style="color:#b45309">bald fällig</b>' : '')}`
     : (p.stufe === 'fehlt' ? '<span style="color:#b91c1c">fehlt, freigegebene Prozesse brauchen einen Termin</span>' : '<span class="field-hint">noch keiner</span>');
-  return `<div style="margin:0 0 14px;font-size:.84rem;border:1px solid var(--c-border);border-radius:8px;padding:8px 10px">
+  return `<div class="lk-pz-block" style="margin:0 0 14px;font-size:.84rem;border:1px solid var(--c-border);border-radius:8px;padding:8px 10px">
       <div style="font-weight:700;font-size:.86rem;margin-bottom:4px">Prozessmanagement</div>
       ${zeile('Phase', `<span class="lk-pz" style="--pz-c:${st.farbe}">${esc(st.label)}</span>`, 'lk-pz-status')}
       ${zeile('Prozesseigner', eig.upn ? `<a href="mailto:${esc(eig.upn)}">${esc(lkPersonName(eig.upn))}</a>${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>', 'lk-pz-eigner')}

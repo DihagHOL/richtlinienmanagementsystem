@@ -420,6 +420,7 @@ function vfEnde() {
   window.removeEventListener('scroll', _vfNeuLegen, true);
   window.removeEventListener('resize', _vfNeuLegen);
   ['vf-spot', 'vf-blase'].forEach(id => { const el = document.getElementById(id); if (el) el.remove(); });
+  if (typeof gzBuehneWeg === 'function') gzBuehneWeg();   // die 3D-Halle (js/giesserei.js)
   _vfLauf = null;
 }
 
@@ -446,6 +447,7 @@ function _vfStartHtml(wahl) {
     <p>Das RMS klickt sich selbst durch und erklärt jeden Halt in wenigen Sätzen. Die Texte kommen aus den aktuellen Daten.</p>
     <label class="vf-feld">Beispielkette<select id="vf-kette">${opt(w.beispiel)}</select></label>
     <label class="vf-feld">Kette mit Lücken<select id="vf-luecke"><option value="">keine</option>${opt(w.luecke)}</select></label>
+    ${typeof gzStartZeile === 'function' ? gzStartZeile() : ''}
     <div class="vf-knoepfe">
       ${typeof pvsOeffnen === 'function' ? '<button class="btn btn-ghost btn-sm" onclick="vfFolien()" title="Die Folien zum Drucken oder als PDF">🖥 Folien</button>' : '<span></span>'}
       <span class="vf-tasten">Pfeiltasten · Esc</span>
@@ -465,7 +467,7 @@ async function vfLos() {
   const alt = (kk && kk.vorfuehrung) || {};
   if (kk && (alt.kette !== kette || (alt.luecke || '') !== luecke) && typeof lkDarfSchreiben === 'function' && lkDarfSchreiben()) {
     const vorher = kk.vorfuehrung;
-    kk.vorfuehrung = { kette, luecke };
+    kk.vorfuehrung = Object.assign({}, alt, { kette, luecke });   // andere Angaben (etwa der 3D-Halle) bleiben
     const name = (id) => { const k = id && lkKachelVonId(id); return k ? k.name : 'keine'; };
     const gespeichert = await lkSpeichern('Vorführung vorbereitet.', `Vorführung: Beispielkette ${name(kette)}, Kette mit Lücken ${name(luecke)}`);
     if (!gespeichert) kk.vorfuehrung = vorher;

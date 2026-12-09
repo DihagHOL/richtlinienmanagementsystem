@@ -86,7 +86,7 @@ ok(/typeof vfProzesseStarten === 'function' && typeof isCurrentUserAdmin === 'fu
 const quelle = lies('js/vorfuehrung.js');
 ok(/async function vfProzesseStarten\(\) \{\n  if \(!vfDarf\(\)\)/.test(quelle), 'Auch ein Link startet sie nur für Admins');
 ok(/if \(da\) vfProzesseStarten\(\)/.test(lies('js/app.js')), 'Der Link ?ansicht=prozesse&vorstellen=1 startet die Vorführung');
-ok(/'notfall', 'vorfuehrung'\]\)/.test(lies('js/module.js')), 'Im Modul-Lader für Prozesse');
+ok(/'notfall', 'vorfuehrung'(, 'giesserei')?\]\)/.test(lies('js/module.js')), 'Im Modul-Lader für Prozesse');
 
 console.log('Welche Ketten');
 ok(w(`vfKetten().map(x => x.k.id).join()`) === 'k-einkauf,k-plan', 'Nur Ketten mit Schritten (die leere fehlt)');

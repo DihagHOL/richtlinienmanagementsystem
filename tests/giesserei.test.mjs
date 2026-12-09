@@ -1,0 +1,158 @@
+/**
+ * Vorführung „Das RMS als Gießerei“ (js/giesserei.js): eine Halle in 3D,
+ * dazwischen dieselbe Stelle im RMS an zwei Schritten einer Kette.
+ *
+ * Geprüft wird:
+ *   • Beispielkette und Beispiele: gewählt oder aus den Daten;
+ *   • die Route wechselt zwischen Halle und RMS, jede Station hat ihren Halt;
+ *   • die Texte rechnen mit den Daten (Namen statt Adressen, „offen“ wo nichts steht);
+ *   • nur Admins, three.js aus vendor/ (keine fremde Verbindung, CSP unverändert);
+ *   • gespeichert wird nur eine geänderte Wahl, die Halle verschwindet mit der Vorführung;
+ *   • kein Name, keine Adresse und keine Zahl aus dem Haus im Code.
+ * Alle Namen sind erfunden.
+ */
+import fs from 'fs';
+import vm from 'vm';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { jsArg } = require('../js/util.js');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
+const lies = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').split('\r\n').join('\n');
+
+function karte() {
+  return {
+    version: 2, historie: [], naechsteNr: 30,
+    karten: {
+      KONZERN: {
+        baender: [{ key: 'fuehrung', titel: 'Führungsprozesse' }, { key: 'kern', titel: 'Kernprozesse' }, { key: 'unterstuetzung', titel: 'Unterstützungsprozesse' }],
+        kacheln: [
+          { id: 'k-einkauf', nr: 1, band: 'unterstuetzung', name: 'Bedarf bis Zahlung', art: 'kette', geltung: ['ALLE'],
+            verantwortlich: 'erika.muster@beispiel.de',
+            verweise: [{ ziel: 'KONZERN:p-melden', art: 'unterprozess' }, { ziel: 'KONZERN:p-bestellen', art: 'unterprozess' },
+                       { ziel: 'KONZERN:p-pruefen', art: 'unterprozess' }] },
+          { id: 'p-melden', nr: 2, band: 'unterstuetzung', name: 'Bedarf melden', geltung: ['AAA'], status: 'poc',
+            verweise: [{ ziel: 'KONZERN:p-bestellen', art: 'folgt' }],
+            kette: { ziel: '', werke: ['AAA'], werk: {}, rollen: ['Antragsteller', 'Einkauf'], extra: [] },
+            prozesse: [{ id: 'm1' }], regelwerke: ['7'], werkzeuge: ['a1'] },
+          { id: 'p-bestellen', nr: 3, band: 'unterstuetzung', name: 'Bestellen', geltung: ['AAA'],
+            verweise: [{ ziel: 'KONZERN:p-pruefen', art: 'folgt' }] },
+          { id: 'p-pruefen', nr: 4, band: 'unterstuetzung', name: 'Rechnung prüfen', geltung: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], prozesse: [{ id: 'm2' }],
+            status: 'ausgerollt', reifegrad: '2', naechsteUeberpruefung: '2027-03-31',
+            kette: { ziel: '', werke: [], werk: {}, rollen: ['Kreditoren'], extra: [] },
+            kennzahlen: [{ name: 'Rechnungen je Monat', einheit: 'Stück', ist: '120' }], werkzeuge: ['a1', 'a2'] },
+          { id: 'k-plan', nr: 6, band: 'kern', name: 'Planung bis Lieferung', art: 'kette', geltung: ['ALLE'],
+            verweise: [{ ziel: 'KONZERN:p-dispo', art: 'unterprozess' }] },
+          { id: 'p-dispo', nr: 7, band: 'kern', name: 'Disposition', geltung: ['ALLE'] },
+          { id: 'k-guss', nr: 9, band: 'kern', name: 'Guss', art: 'kette', geltung: ['ALLE'] },
+        ],
+      },
+    },
+  };
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ctx = {
+  console, JSON, Date, Array, Object, String, Math, Set, Map, Number, RegExp, Promise,
+  esc, jsArg, toast: () => {}, fmtDate: (d) => String(d || '').slice(0, 10),
+  canWriteTab: () => true, canReadTab: () => true, STANDORTE: ['AAA', 'BBB'],
+  State: { user: { name: 'Anna Muster' }, policies: [{ id: '7', title: 'Richtlinie Einkauf', status: 'Entwurf' }] },
+  document: { getElementById: () => null, querySelectorAll: () => [], querySelector: () => null },
+  geltungsbereichLabel: (a) => (!a || !a.length ? '' : a.includes('ALLE') ? 'Alle Standorte' : a.join(', ')),
+  isCurrentUserAdmin: () => true,
+  _processes: [{ itemId: 'm1', title: 'Bedarf erfassen', ordner: 'KONZERN' }, { itemId: 'm2', title: 'Rechnung prüfen', ordner: 'KONZERN' }],
+};
+ctx.window = ctx; ctx.globalThis = ctx;
+vm.createContext(ctx);
+vm.runInContext(lies('js/prozessmodell.js'), ctx);
+vm.runInContext(lies('js/landkarte.js'), ctx);
+vm.runInContext(lies('js/vorfuehrung.js'), ctx);
+vm.runInContext(lies('js/giesserei.js'), ctx);
+const w = (a) => vm.runInContext(a, ctx);
+ctx.__daten = karte();
+w(`_lkDaten = __daten; _lkGeladen = true; _lkWerk = 'KONZERN';
+   _lkMembers = [{ upn: 'erika.muster@beispiel.de', name: 'Erika Muster' }];
+   _lkAssetListe = [{ id: 'a1', title: 'Bestellportal', kategorie: 'Hardware / Software', hersteller: 'Eigenentwicklung' },
+                    { id: 'a2', title: 'Buchhaltung', kategorie: 'Hardware / Software', hersteller: 'Fremd' }];`);
+
+console.log('Die Beispiele');
+{
+  const b = w(`(() => { const b = gzBeispiele({}); return [b.x.k.id, b.x.s[b.ia].kachel.id, b.x.s[b.ib].kachel.id].join(); })()`);
+  ok(b === 'k-einkauf,p-melden,p-pruefen', `Ohne Wahl: Beispielkette der Vorführung, ihre ersten beiden beschriebenen Schritte (${b})`);
+  const g = w(`(() => { const b = gzBeispiele({ kette: 'k-einkauf', a: 'KONZERN:p-bestellen', b: 'KONZERN:p-melden' }); return [b.x.s[b.ia].kachel.id, b.x.s[b.ib].kachel.id].join(); })()`);
+  ok(g === 'p-bestellen,p-melden', 'Die gespeicherte Wahl gilt, auch ein Schritt ohne Ablauf');
+  const gleich = w(`(() => { const b = gzBeispiele({ a: 'KONZERN:p-pruefen', b: 'KONZERN:p-pruefen' }); return [b.x.s[b.ia].kachel.id, b.x.s[b.ib].kachel.id].join(); })()`);
+  ok(gleich === 'p-pruefen,p-melden', 'Zweimal derselbe Schritt: das zweite Beispiel wird ein anderer');
+  ok(w(`gzBeispiele({ kette: 'gibt-es-nicht' }).x.k.id`) === 'k-einkauf', 'Eine verschwundene Kette fällt auf die Beispielkette zurück');
+}
+
+console.log('Die Route');
+const halte = w(`gzRoute({})`);
+const keys = halte.map(h => h.key).join();
+ok(keys === 'start,hallenplan,karte,meister,kette,modell,ablauf,vorschrift,schrittA,erstmuster,serie,schrittB,pruefen,prozessB,ruecklauf,anlagen,stoerfall,leitstand',
+  `Halle und RMS im Wechsel, jede Station mit Halt (${keys})`);
+const t = (k) => (halte.find(h => h.key === k) || {}).text || '';
+const gz = halte.filter(h => h.gz).map(h => h.gz).join();
+ok(gz === 'gesamt,hallenplan,meister,s1,s2,s3,s4,s5,s6,anlagen,stoerfall,leitstand', `In der Halle: jede Station einmal (${gz})`);
+ok(halte.every(h => typeof h.aufbau === 'function' && typeof h.ziel === 'function'), 'Jeder Halt weiß, was er öffnet und was er zeigt');
+ok(halte.filter(h => !h.gz).every(h => typeof h.vorKlick === 'function'), 'Jeder Halt im RMS räumt vorher die Halle weg');
+ok(['kette', 'ablauf', 'schrittA', 'schrittB', 'prozessB'].every(k => typeof halte.find(h => h.key === k).klick === 'function'), 'Vorwärts klickt das RMS sichtbar');
+ok(/am Beispiel von Bedarf melden und Rechnung prüfen\./.test(t('start')), 'Einstieg nennt die beiden Beispiele');
+ok(/3 Ketten in 3 Bereichen/.test(t('hallenplan')), 'Hallenplan: Ketten und Bereiche aus der Karte');
+ok(/für 1 von 3 Ketten/.test(t('meister')), 'Meister: benannte Ketten gezählt');
+ok(/Bedarf bis Zahlung verantwortet Erika Muster/.test(t('kette')) && /Das sind 2 von 3\./.test(t('kette')), 'Kette: Person mit Namen, beschriebene Schritte');
+ok(!/@/.test(halte.map(h => h.text).join(' ')), 'Keine Adresse in den Texten');
+ok(/Bedarf melden: 1 Modell hinterlegt\. Rechnung prüfen: 1 Modell hinterlegt\./.test(t('modell')), 'Modellbau: Abläufe beider Beispiele');
+ok(/Bedarf melden gilt mit Richtlinie Einkauf \(Entwurf\)\./.test(t('vorschrift')) && /Für Rechnung prüfen sind die Regeln noch offen\./.test(t('vorschrift')),
+  'Gießvorschrift: Regelwerke mit Status, sonst offen');
+ok(/\(Antragsteller und Einkauf\)/.test(t('schrittA')), 'Schritt im RMS: wer es macht');
+ok(/Bedarf melden: Phase Umsetzung: POC läuft, gilt für AAA\./.test(t('erstmuster')), 'Erstmuster: Phase und Geltung des ersten Beispiels');
+ok(/Rechnung prüfen: Phase Betrieb, gilt für 5 Gesellschaften\./.test(t('serie')), 'Serienguss: Phase und lange Geltung kurz');
+ok(/Gearbeitet wird mit Bestellportal und Buchhaltung\./.test(t('schrittB')), 'Zweiter Schritt: Werkzeuge');
+ok(/Rechnung prüfen misst Rechnungen je Monat, Ist 120 Stück, Reifegrad 2 gesteuert, nächste Überprüfung am 31\.03\.2027\./.test(t('pruefen')),
+  `Prüfen: Kennzahl, Reifegrad und Termin aus den Daten (${t('pruefen').slice(-110)})`);
+ok(/Bedarf melden: Bestellportal\. Rechnung prüfen: Bestellportal und Buchhaltung\./.test(t('anlagen')), 'Anlagen: Werkzeuge beider Beispiele');
+
+console.log('Andere Wahl');
+{
+  const r = w(`gzRoute({ kette: 'k-einkauf', a: 'KONZERN:p-bestellen', b: 'KONZERN:p-pruefen' })`);
+  ok(!r.some(h => h.key === 'ablauf'), 'Ohne Ablauf am ersten Beispiel kein Halt im Modell');
+  ok(/Bestellen: Ablauf noch nicht beschrieben\./.test(r.find(h => h.key === 'modell').text), 'Und der Text sagt es');
+  ok(/Für Bestellen sind die Regeln noch offen/.test(r.find(h => h.key === 'vorschrift').text), 'Regeln offen');
+  ok(/Bestellen: noch offen\./.test(r.find(h => h.key === 'anlagen').text), 'Werkzeug offen');
+}
+w(`_lkDaten.karten.KONZERN.kacheln = _lkDaten.karten.KONZERN.kacheln.filter(k => k.art !== 'kette')`);
+{
+  const r = w(`gzRoute({})`);
+  ok(r.map(h => h.key).join() === 'start,hallenplan,karte,meister,modell,vorschrift,erstmuster,serie,pruefen,ruecklauf,anlagen,stoerfall,leitstand',
+    'Ohne Ketten bleibt die Halle mit der Landkarte');
+  ok(/Wir gehen die Halle einmal ab\./.test(r[0].text) && !/Beispiel/.test(r[0].text), 'Ohne Beispiele kein Beispiel im Text');
+}
+
+console.log('Rahmen');
+const q = lies('js/giesserei.js');
+const vf = lies('js/vorfuehrung.js');
+ok(/async function gzVorfuehren\(\) \{\n  if \(!vfDarf\(\)\)/.test(q), 'Nur Admins starten die Halle');
+ok(/typeof gzStartZeile === 'function' \? gzStartZeile\(\) : ''/.test(vf), 'Der Einstieg steht in der Startblase der Vorführung');
+ok(/if \(typeof gzBuehneWeg === 'function'\) gzBuehneWeg\(\);/.test(vf.slice(vf.indexOf('function vfEnde'))), 'Mit der Vorführung verschwindet die Halle');
+ok(/kk\.vorfuehrung = Object\.assign\(\{\}, alt, \{ kette, luecke \}\)/.test(vf), 'Die Wahl der Karte überschreibt die der Halle nicht');
+ok(/_gzWahl && _gzWahl\.geaendert && kk/.test(q) && /giesserei: neu/.test(q), 'Gespeichert wird nur eine geänderte Wahl, an der Konzern-Landkarte');
+ok(/'notfall', 'vorfuehrung', 'giesserei'\]\)/.test(lies('js/module.js')), 'Im Modul-Lader für Prozesse');
+ok(/const GZ_THREE = 'vendor\/three\/0\.160\.0\/';/.test(q) && !/https?:\/\//.test(q), 'three.js kommt aus vendor/, keine fremde Adresse');
+const csp = /Content-Security-Policy" content="([^"]+)"/.exec(lies('index.html'))[1];
+ok(/script-src 'self' 'unsafe-inline';/.test(csp) && !/jsdelivr|unpkg/.test(csp), 'Die Sicherheitsregel der Seite bleibt unverändert');
+for (const f of ['three.module.min.js', 'OrbitControls.js', 'CSS2DRenderer.js', 'LICENSE']) ok(fs.existsSync(path.join(ROOT, 'vendor/three/0.160.0', f)), `vendor/three/0.160.0/${f} liegt bei`);
+ok(['OrbitControls.js', 'CSS2DRenderer.js'].every(f => /from '\.\/three\.module\.min\.js';/.test(lies('vendor/three/0.160.0/' + f)) && !/from 'three'/.test(lies('vendor/three/0.160.0/' + f))),
+  'Die Zusätze laden three.js aus demselben Ordner (ohne Import-Map)');
+const css = lies('css/style.css');
+const z = (sel) => Number((new RegExp(sel.replace('.', '\\.') + ' \\{[^}]*z-index: (\\d+)').exec(css) || [])[1]);
+ok(z('.gz-buehne') > z('.vf-spot') && z('.gz-buehne') < z('.vf-blase'), 'Die Halle liegt über dem RMS und unter der Sprechblase');
+ok(/class="lk-pz-block"/.test(lies('js/landkarte.js')), 'Der Block Prozessmanagement ist auffindbar');
+ok(!/@dihag|DIHAG|Lissitsa|Waldow|Bedarfsanfrage|E-Rechnung|3\.155|3\.440/i.test(q) && !/\b(SHB|MEG|WGC|ZAI|EIS|EWA|LEG|SCH|HOL)\b/.test(q), 'Kein Firmenname, keine Person, kein Prozess und keine Zahl aus dem Haus im Code');
+ok(!/[–—]/.test(halte.map(h => h.text + h.titel).join(' ')), 'Keine Gedankenstriche in den Texten');
+
+console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`); process.exit(fail ? 1 : 0);

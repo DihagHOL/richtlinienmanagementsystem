@@ -276,7 +276,7 @@ ok(/params\.get\('karte'\) === 'gesamt'/.test(app) && /async function gesamtkart
 const pjs = lies('js/prozesse.js');
 ok(/knopf\('gesamt', '🧭 Gesamtkarte'/.test(pjs) && /_prozModus === 'gesamt' && typeof initGesamtkarte === 'function'/.test(pjs),
   'Der Umschalter im Reiter hat die Gesamtkarte');
-ok(/'verknuepfungen', 'themenampel', 'gesamtkarte', 'notfall'(, 'vorfuehrung')?]/.test(lies('js/module.js')), 'Die Karte lädt mit dem Reiter „Prozesse", ihre Ampel davor');
+ok(/'verknuepfungen', 'themenampel', 'gesamtkarte', 'notfall'(, 'vorfuehrung')?(, 'giesserei')?]/.test(lies('js/module.js')), 'Die Karte lädt mit dem Reiter „Prozesse", ihre Ampel davor');
 ok(/\.gk-flaeche\b/.test(lies('css/style.css')) && /\.gk-fern\b/.test(lies('css/style.css')), 'Die Stile stehen in style.css');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`); process.exit(fail ? 1 : 0);
