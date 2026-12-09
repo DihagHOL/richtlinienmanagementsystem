@@ -53,6 +53,14 @@ function _vfName(upn) {
   return n.includes('@') ? lkKurzname(u) : n;
 }
 
+/** Ein langer Schritt bis zum ersten Semikolon oder Satzende, höchstens rund 110 Zeichen. */
+function _vfKurz(s) {
+  const x = String(s || '').trim();
+  const m = /^(.{20,}?)(;|\.\s)/.exec(x);
+  const k = m ? m[1] : x;
+  return k.length > 110 ? k.slice(0, k.lastIndexOf(' ', 107)) + ' …' : (m ? k + '.' : x);
+}
+
 /** „a, b und c“ */
 function _vfListe(a) {
   const l = (a || []).filter(Boolean);
@@ -316,7 +324,14 @@ function _vfPlatzieren() {
     y = Math.max(r.top, rand);
   }
   else if (r.top - abstand - bh > rand) { x = r.left; y = r.top - abstand - bh; }
-  else { x = vw - bw - 24; y = vh - bh - 24; }
+  else {
+    // Kein Platz: schmal an den Rand mit dem meisten Platz, überdeckt nur dessen Kante.
+    bw = Math.min(bw, 300);
+    blase.style.width = bw + 'px';
+    bh = blase.offsetHeight || bh;
+    x = rechts >= links ? vw - bw - rand : rand;
+    y = vh - bh - 24;
+  }
   blase.style.left = Math.round(Math.min(Math.max(rand, x), vw - bw - rand)) + 'px';
   blase.style.top = Math.round(Math.min(Math.max(rand, y), vh - bh - rand)) + 'px';
 }
@@ -507,7 +522,7 @@ function vfNotfallRoute(d, risiken) {
 
   halte.push({ key: 'stand', titel: 'Wo wir beim Notfallplan stehen',
     text: `${_vfMehrzahl(z.kritisch || 0, 'kritischer Prozess', 'kritische Prozesse')}, davon ${z.mitPlan || 0} mit Notfallplan und ${z.geuebt || 0} geübt. `
-      + `${z.stabOk || 0} von ${z.werke || 0} Werken haben einen vollständigen Krisenstab${z.stabFehlt ? `, ${_vfMehrzahl(z.stabFehlt, 'Werk hat', 'Werke haben')} noch keinen` : ''}.`,
+      + `${z.stabOk || 0} von ${z.werke || 0} Werken ${(z.stabOk || 0) === 1 ? 'hat' : 'haben'} einen vollständigen Krisenstab${z.stabFehlt ? `, ${_vfMehrzahl(z.stabFehlt, 'Werk hat', 'Werke haben')} noch keinen` : ''}.`,
     aufbau: () => _vfNotfall('bia', true), ziel: () => _vfEl('[data-vf="nf-kpi"]') });
 
   halte.push({ key: 'prinzip', titel: 'Der Plan hängt am Prozess',
@@ -532,7 +547,7 @@ function vfNotfallRoute(d, risiken) {
     const p = d.prozess;
     halte.push({ key: 'stunden', titel: `Die ersten Stunden: ${p.name}`,
       text: p.schritte.length
-        ? `Der Notfallplan nennt die Sofortmaßnahmen: ${p.schritte.slice(0, 3).map((x, i) => `${i + 1}. ${x}`).join(' ')}${p.schritte.length > 3 ? ` und ${p.schritte.length - 3} weitere.` : ''}`
+        ? `Der Notfallplan nennt die Sofortmaßnahmen, zuerst: ${p.schritte.slice(0, 3).map((x, i) => `${i + 1}. ${_vfKurz(x)}`).join(' ')}${p.schritte.length > 3 ? ` Dazu ${p.schritte.length - 3} weitere.` : ''}`
         : 'Für diesen Prozess sind noch keine Sofortmaßnahmen eingetragen.',
       aufbau: async () => { await _vfNotfall('bia'); if (d.prozessRef.werk && d.prozessRef.werk !== _lkWerk) nfSetWerk(d.prozessRef.werk); nfKachelOeffnen(d.prozessRef.id); await _vfWarte(() => _vfEl('.modal')); },
       ziel: () => _vfEl('.modal') });
@@ -552,7 +567,7 @@ function vfNotfallRoute(d, risiken) {
   if (d.entwurf && d.entwurf.id) {
     const e = d.entwurf;
     halte.push({ key: 'entwurf', titel: 'Der Entwurf',
-      text: `${e.titel}: ${e.status}${e.version ? `, Version ${e.version}` : ''}, gilt für ${e.geltung || 'offen'}. Er regelt, was die Vorführung gezeigt hat, und geht nach der Prüfung zur Freigabe an die Geschäftsführung.`,
+      text: `${e.titel}: ${e.status}${e.version ? `, Version ${e.version}` : ''}, gilt für ${e.geltung || 'offen'}. Nach der Prüfung geht er zur Freigabe an die Geschäftsführung.`,
       aufbau: async () => { if (_vfEl('.modal-overlay')) closeModal(); await openDetail(e.id); }, ziel: () => _vfEl('#view-detail') });
   }
 
