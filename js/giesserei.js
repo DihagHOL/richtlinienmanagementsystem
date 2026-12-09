@@ -62,22 +62,24 @@ function gzBeispiele(wahl) {
 }
 
 const _gzName = (o) => o.kachel.name;
-const _gzModelle = (o) => (o.modelle ? _vfMehrzahl(o.modelle, 'Modell', 'Modelle') + ' hinterlegt' : 'Ablauf noch nicht beschrieben');
+const _gzModelle = (o) => (o.modelle ? _vfMehrzahl(o.modelle, 'Modell', 'Modelle') : 'Ablauf offen');
 const _gzWerkzeuge = (o) => _vfListe([...new Set((o.werkzeuge || []).map(w => w.title).filter(Boolean))]);
 
 function _gzRegeln(o) {
   const ids = ((o.regeln && o.regeln.ids) || []).filter(_vfRegelDa);
+  if (!ids.length) return `${_gzName(o)}: Regeln offen.`;
   const pol = (id) => (typeof policyZuId === 'function' ? policyZuId(id)
     : ((typeof State !== 'undefined' && Array.isArray(State.policies)) ? State.policies.find(p => String(p.id) === String(id)) : null));
-  const titel = ids.map(id => { const p = pol(id); return p && p.title ? p.title + (p.status ? ` (${p.status})` : '') : ''; }).filter(Boolean);
-  if (titel.length > 3) return `${_gzName(o)} gilt mit ${titel.slice(0, 3).join(', ')} und ${titel.length - 3} weiteren.`;
-  if (titel.length) return `${_gzName(o)} gilt mit ${_vfListe(titel)}.`;
-  if (ids.length) return `${_gzName(o)} hat ${_vfMehrzahl(ids.length, 'Regelwerk', 'Regelwerke')}.`;
-  return `Für ${_gzName(o)} sind die Regeln noch offen.`;
+  const zaehl = new Map();
+  ids.forEach(id => { const p = pol(id); const st = (p && p.status) || ''; if (st) zaehl.set(st, (zaehl.get(st) || 0) + 1); });
+  const stand = [...zaehl].map(([st, n]) => (zaehl.size > 1 ? `${n} ${st}` : st)).join(', ');
+  return `${_gzName(o)}: ${_vfMehrzahl(ids.length, 'Regelwerk', 'Regelwerke')}${stand ? `, Stand ${stand}` : ''}.`;
 }
 
 function _gzPhase(o) {
-  return typeof pzStatus === 'function' ? pzStatusInfo(pzStatus(o.kachel)).label : 'offen';
+  if (typeof pzStatus !== 'function') return 'offen';
+  const info = pzStatusInfo(pzStatus(o.kachel));
+  return info.kurz || info.label;
 }
 
 function _gzGeltung(o) {
@@ -92,18 +94,18 @@ function _gzGeltung(o) {
 function _gzPruefung(o) {
   const teile = [];
   if (typeof pzKennzahlenVon === 'function') {
-    const kz = pzKennzahlenVon(_lkDaten, o.werk, o.kachel).liste.slice(0, 2).map(pzKpiText);
-    teile.push(kz.length ? `${_gzName(o)} misst ${_vfListe(kz)}` : `Für ${_gzName(o)} sind die Kennzahlen noch offen`);
+    const kz = pzKennzahlenVon(_lkDaten, o.werk, o.kachel).liste.slice(0, 1).map(pzKpiText);
+    teile.push(kz.length ? `misst ${kz[0]}` : 'Kennzahlen offen');
   }
   if (typeof pzReifegrad === 'function') {
     const rg = pzReifegradInfo(pzReifegrad(o.kachel).key);
-    teile.push(rg ? `Reifegrad ${rg.label}` : 'Reifegrad noch nicht bewertet');
+    teile.push(rg ? `Reifegrad ${rg.label}` : 'Reifegrad offen');
   }
   if (typeof pzUeberpruefung === 'function') {
     const p = pzUeberpruefung(o.kachel);
-    teile.push(p.datum ? `nächste Überprüfung am ${p.datum.split('-').reverse().join('.')}` : 'kein Termin für die Überprüfung');
+    teile.push(p.datum ? `Überprüfung am ${p.datum.split('-').reverse().join('.')}` : 'Termin offen');
   }
-  return teile.length ? teile.join(', ') + '.' : '';
+  return teile.length ? `${_gzName(o)}: ${teile.join(', ')}.` : '';
 }
 
 /* ── Die Route ─────────────────────────────────────────────────────────── */
@@ -137,89 +139,86 @@ function gzRoute(wahl) {
   const halte = [];
   const A = b ? b.x.s[b.ia] : null, B = b ? b.x.s[b.ib] : null;
   const zwei = A && B && A !== B;
-  const beispiele = A ? (zwei ? `${_gzName(A)} und ${_gzName(B)}` : _gzName(A)) : '';
+  const beide = A ? [A].concat(zwei ? [B] : []) : [];
+  const namen = (liste) => _vfListe((liste || []).map(x => x.kachel.name));
 
   halte.push(_gz3d('gesamt', { key: 'start', titel: 'Das RMS als Gießerei',
-    text: 'Eine Gießerei macht aus einem Modell in jedem Werk dasselbe Teil: nach fester Vorschrift, geprüft und immer wieder verbessert. '
-      + 'So arbeitet auch das RMS mit Abläufen und Regelwerken. Wir gehen die Halle einmal ab'
-      + (beispiele ? `, am Beispiel von ${beispiele}.` : '.') }));
+    text: 'Ein Modell, eine Vorschrift, in jedem Werk dasselbe Teil. So arbeitet das RMS mit Abläufen und Regeln.'
+      + (beide.length ? ` Beispiele: ${_vfListe(beide.map(_gzName))}.` : '') }));
 
-  halte.push(_gz3d('hallenplan', { key: 'hallenplan', titel: 'Der Hallenplan ist die Landkarte',
-    text: `Der Hallenplan zeigt, wo was passiert und wie das Material durch die Halle läuft. Im RMS ist das die Prozesslandkarte: `
-      + `${_vfMehrzahl(ketten.length, 'Kette', 'Ketten')}${baender.length ? ` in ${_vfMehrzahl(baender.length, 'Bereich', 'Bereichen')}` : ''}.` }));
+  halte.push(_gz3d('hallenplan', { key: 'hallenplan', titel: 'Hallenplan = Landkarte',
+    text: `Der Hallenplan zeigt, was wo läuft. Im RMS: ${_vfMehrzahl(ketten.length, 'Kette', 'Ketten')}`
+      + `${baender.length ? ` in ${_vfMehrzahl(baender.length, 'Bereich', 'Bereichen')}` : ''}.`
+      + (b ? ` Weiß: ${b.x.k.name}.` : '') }));
 
   halte.push(_gzRms({ key: 'karte', titel: 'Im RMS: die Landkarte',
-    text: 'So sieht der Hallenplan im RMS aus. Jede Kette läuft vom Auslöser bis zum Ergebnis, über Abteilungen und Standorte hinweg.',
+    text: 'Jede Kette läuft vom Auslöser bis zum Ergebnis, über Abteilungen und Standorte hinweg.',
     aufbau: () => _vfKarte(true), ziel: () => _vfEl('#prozesse-mount .lk-karte') }));
 
-  halte.push(_gz3d('meister', { key: 'meister', titel: 'Jeder Bereich hat einen Meister',
-    text: `In der Halle verantwortet ein Meister seinen Bereich. Im RMS hat jede Kette eine verantwortliche Person. `
-      + (ketten.length ? `Benannt ist sie für ${mitV} von ${ketten.length} Ketten.` : '') }));
+  halte.push(_gz3d('meister', { key: 'meister', titel: 'Meister = Verantwortliche',
+    text: 'Jede Kette hat eine verantwortliche Person.' + (ketten.length ? ` Benannt: ${mitV} von ${ketten.length}.` : '') }));
 
   if (b) {
     const k = b.x.k, n = b.x.s.length, ja = _vfBeschrieben(b.x);
     const wer = _vfName(String(k.prozesseigner || '').trim() || lkVerantwortlich(k));
     halte.push(_gzRms({ key: 'kette', titel: `Die Kette ${k.name}`,
-      text: `${k.name} ${wer ? `verantwortet ${wer}` : 'hat noch keine verantwortliche Person'}. `
-        + `Auf dieser Linie liegen unsere Beispiele: ${beispiele}. Ein voller Punkt heißt, der Ablauf ist beschrieben. Das sind ${ja} von ${n}.`,
+      text: `Verantwortlich: ${wer || 'offen'}. Voller Punkt heißt Ablauf beschrieben, hier ${ja} von ${n}.`,
       vorKlick: () => _vfKarte(false), klick: () => _vfKachel(k.id), aufbau: () => _vfKette(k.id), ziel: () => _vfEl('.modal .lk-linie') }));
   }
 
-  halte.push(_gz3d('s1', { key: 'modell', titel: 'Modellbau: der Ablauf',
-    text: 'Das Modell wird einmal gebaut, und jede Form davon hat dieselbe Gestalt. Im RMS ist das der Ablauf in BPMN, beschrieben nach dem Hausschema. '
-      + (A ? `${_gzName(A)}: ${_gzModelle(A)}.` + (zwei ? ` ${_gzName(B)}: ${_gzModelle(B)}.` : '') : '') }));
+  halte.push(_gz3d('s1', { key: 'modell', titel: 'Modellbau = Ablauf',
+    text: 'Einmal gebaut, jede Form gleich. Im RMS: der Ablauf in BPMN.'
+      + beide.map(o => ` ${_gzName(o)}: ${_gzModelle(o)}.`).join('') }));
 
   if (b && typeof lkProzesseVon === 'function') {
     const modell = lkProzesseVon(A.kachel, A.werk)[0];
-    if (modell) halte.push(_gzRms({ key: 'ablauf', titel: `Der Ablauf von ${_gzName(A)}`,
-      text: 'Das ist das Modell im RMS: wer was macht, in welcher Reihenfolge und wo entschieden wird. Es gilt in jedem Werk, das diesen Ablauf übernimmt.',
+    if (modell) halte.push(_gzRms({ key: 'ablauf', titel: `Ablauf: ${_gzName(A)}`,
+      text: 'Wer macht was, in welcher Reihenfolge, wo wird entschieden. Gilt in jedem Werk, das ihn übernimmt.',
       vorKlick: () => _vfSchritt(b.x.k.id, b.ia), klick: () => _vfEl('#lk-linie-det .lk-linie-tab button'),
       aufbau: async () => { await _vfSchritt(b.x.k.id, b.ia); lkModellAusDialog(modell.itemId); await _vfWarte(() => _vfEl('#pa-box')); },
       ziel: () => _vfEl('#pa-box') }));
   }
 
-  halte.push(_gz3d('s2', { key: 'vorschrift', titel: 'Gießvorschrift: die Regeln',
-    text: 'Bevor gegossen wird, stehen Legierung, Temperatur und Toleranzen fest. Im RMS sind das die Regelwerke, jedes mit Freigabe und Version. '
-      + (A ? _gzRegeln(A) + (zwei ? ' ' + _gzRegeln(B) : '') : '') }));
+  halte.push(_gz3d('s2', { key: 'vorschrift', titel: 'Gießvorschrift = Regelwerk',
+    text: 'Vor dem Guss steht fest, wie gegossen wird. Im RMS: die Regelwerke.' + beide.map(o => ' ' + _gzRegeln(o)).join('') }));
 
   if (b) halte.push(_gzRms({ key: 'schrittA', titel: `${_gzName(A)} in der Kette`,
-    text: `Am Schritt steht alles auf einen Blick: wer es macht${A.rollen.length ? ` (${_vfListe(A.rollen)})` : ''}, der Ablauf, die Regeln und das Werkzeug. Was fehlt, steht als „offen“.`,
+    text: 'Am Schritt auf einen Blick: wer, Ablauf, Regeln, Werkzeug. Fehlendes steht als „offen“.',
     vorKlick: () => _vfKette(b.x.k.id), klick: () => _vfPunkt(b.ia), aufbau: () => _vfSchritt(b.x.k.id, b.ia), ziel: () => _vfEl('#lk-linie-det') }));
 
-  halte.push(_gz3d('s3', { key: 'erstmuster', titel: 'Erstmuster: erst ein Werk',
-    text: 'Vor der Serie wird ein erstes Teil gegossen und geprüft. Im RMS heißt das POC: Ein neuer Ablauf läuft zuerst in einem Pilotwerk, mit festen Erfolgskriterien. '
-      + (A ? `${_gzName(A)}: Phase ${_gzPhase(A)}, gilt für ${_gzGeltung(A)}.` : '') }));
+  halte.push(_gz3d('s3', { key: 'erstmuster', titel: 'Erstmuster = POC',
+    text: 'Erst ein Teil, dann die Serie. Im RMS läuft ein neuer Ablauf zuerst in einem Pilotwerk.'
+      + (A ? ` ${_gzName(A)}: Phase ${_gzPhase(A)}, gilt für ${_gzGeltung(A)}.` : '') }));
 
-  halte.push(_gz3d('s4', { key: 'serie', titel: 'Serienguss: alle Werke',
-    text: 'Aus demselben Modell gießen alle Linien dasselbe Teil. Im RMS übernimmt Werk für Werk den freigegebenen Ablauf, und die Mitarbeitenden bestätigen, dass sie die Regeln kennen. '
-      + (B ? `${_gzName(B)}: Phase ${_gzPhase(B)}, gilt für ${_gzGeltung(B)}.` : '') }));
+  halte.push(_gz3d('s4', { key: 'serie', titel: 'Serienguss = Rollout',
+    text: 'Alle Linien gießen nach demselben Modell. Im RMS übernimmt Werk für Werk den Ablauf.'
+      + (B ? ` ${_gzName(B)}: Phase ${_gzPhase(B)}, gilt für ${_gzGeltung(B)}.` : '') }));
 
   if (b && zwei) halte.push(_gzRms({ key: 'schrittB', titel: `${_gzName(B)} in der Kette`,
-    text: `${_gzName(B)} gilt für ${_gzGeltung(B)}. ${_gzWerkzeuge(B) ? `Gearbeitet wird mit ${_gzWerkzeuge(B)}.` : 'Das Werkzeug ist noch offen.'}`
-      + (B.aus.length ? ` Die Arbeit geht weiter an ${_vfListe(B.aus.map(x => x.kachel.name))}.` : ''),
+    text: [b.ib > 0 ? `Vorher: ${_gzName(b.x.s[b.ib - 1])}.` : 'Erster Schritt der Kette.',
+      b.ib < b.x.s.length - 1 ? `Danach: ${_gzName(b.x.s[b.ib + 1])}.` : 'Letzter Schritt der Kette.',
+      B.aus && B.aus.length ? `Auch weiter an: ${namen(B.aus)}.` : ''].filter(Boolean).join(' '),
     vorKlick: () => _vfKette(b.x.k.id), klick: () => _vfPunkt(b.ib), aufbau: () => _vfSchritt(b.x.k.id, b.ib), ziel: () => _vfEl('#lk-linie-det') }));
 
-  halte.push(_gz3d('s5', { key: 'pruefen', titel: 'Prüfen und Putzen: die Kennzahlen',
-    text: 'Jedes Teil wird geprüft, Ausschuss wird gezählt. Im RMS hat jeder Prozess Kennzahlen, einen Reifegrad und einen Termin für die nächste Überprüfung. '
-      + (B ? _gzPruefung(B) : '') }));
+  halte.push(_gz3d('s5', { key: 'pruefen', titel: 'Prüfen = Kennzahlen',
+    text: 'Jedes Teil wird geprüft. Im RMS: Kennzahlen, Reifegrad, nächste Überprüfung.' + (B ? ' ' + _gzPruefung(B) : '') }));
 
   if (b) halte.push(_gzRms({ key: 'prozessB', titel: `Im Prozess: ${_gzName(B)}`,
-    text: 'Im Prozess steht der Block Prozessmanagement: Phase, Prozesseigner, Standardisierung, Priorität, Reifegrad, Kennzahlen und der nächste Termin. Danach fragt auch das Audit.',
+    text: 'Der Block Prozessmanagement: Phase, Eigner, Standardisierung, Reifegrad, Kennzahlen, Termin. Danach fragt das Audit.',
     vorKlick: () => _vfSchritt(b.x.k.id, b.ib), klick: () => _vfEl('#lk-linie-det .lk-linie-det-kopf button'),
     aufbau: () => _vfProzess(b.x.k.id, b.ib), ziel: _gzPmBlock }));
 
-  halte.push(_gz3d('s6', { key: 'ruecklauf', titel: 'Rücklauf: verbessern',
-    text: 'Speiser, Angüsse und Ausschuss gehen zurück in den Ofen. Im RMS gehen Befunde aus Prüfung und Audit zurück in die Analyse. So schließt sich der Kreis: planen, umsetzen, prüfen, verbessern.' }));
+  halte.push(_gz3d('s6', { key: 'ruecklauf', titel: 'Rücklauf = Verbessern',
+    text: 'Ausschuss geht zurück in den Ofen. Im RMS gehen Befunde zurück in die Analyse, der Kreis schließt sich.' }));
 
-  halte.push(_gz3d('anlagen', { key: 'anlagen', titel: 'Die Anlagen kommen zuletzt',
-    text: 'Kran, Ofen und Formanlage richten sich nach Modell und Vorschrift. Im RMS ist das das Werkzeug: Erst stehen Ablauf und Regeln, dann wählen wir das Werkzeug. '
-      + (A ? [A].concat(zwei ? [B] : []).map(o => `${_gzName(o)}: ${_gzWerkzeuge(o) || 'noch offen'}.`).join(' ') : '') }));
+  halte.push(_gz3d('anlagen', { key: 'anlagen', titel: 'Anlagen = Werkzeug',
+    text: 'Erst Ablauf und Regeln, dann das Werkzeug.' + beide.map(o => ` ${_gzName(o)}: ${_gzWerkzeuge(o) || 'offen'}.`).join('') }));
 
-  halte.push(_gz3d('stoerfall', { key: 'stoerfall', titel: 'Wenn etwas ausfällt',
-    text: 'Bricht ein Ofen durch, greift der Notfallplan. Im RMS stehen dafür Notfallpläne, der Krisenstab und die Meldung von Vorfällen, im Reiter Notfall mit eigener Vorführung.' }));
+  halte.push(_gz3d('stoerfall', { key: 'stoerfall', titel: 'Störfall = Notfall',
+    text: 'Fällt etwas aus, greift der Notfallplan. Im RMS: Notfallpläne, Krisenstab, Vorfälle, im Reiter Notfall.' }));
 
-  halte.push(_gz3d('leitstand', { key: 'leitstand', titel: 'Der Leitstand ist das RMS',
-    text: 'Vom Leitstand aus sieht man die ganze Halle. Das RMS zeigt Landkarte, Abläufe, Regelwerke, Freigaben und Prüfergebnisse an einer Stelle, für die Holding und für jedes Werk.' }));
+  halte.push(_gz3d('leitstand', { key: 'leitstand', titel: 'Leitstand = RMS',
+    text: 'Von hier sieht man die ganze Halle. Das RMS zeigt alles an einer Stelle, für die Holding und jedes Werk.' }));
 
   return halte;
 }
@@ -317,11 +316,18 @@ function _gzSpringe(key) {
 
 /* ── Die Halle ─────────────────────────────────────────────────────────── */
 
-/** Die Zeilen der Tafel „Hallenplan“: je Bereich der Landkarte die Zahl der Ketten, gefärbt nach Art. */
-function _gzPlanZeilen() {
+/**
+ * Die Zeilen der Tafel „Hallenplan“: je Bereich der Landkarte seine Ketten, gefärbt nach Art.
+ * hervor: Kennung der Beispielkette, sie steht weiß auf der Tafel.
+ */
+function _gzPlanZeilen(hervor) {
   const farbe = (key) => (/^fuehrung/.test(key) ? '#1A2644' : /^kern/.test(key) ? '#F08300' : /^unterstuetzung/.test(key) ? '#17509E' : '#8A8F98');
   const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k));
-  return lkBaender().slice(0, 8).map(b => ({ farbe: farbe(String(b.key || '')), n: ketten.filter(k => k.band === b.key).length }));
+  return lkBaender().slice(0, 8).map(b => {
+    const im = ketten.filter(k => k.band === b.key);
+    return { titel: String(b.titel || ''), farbe: farbe(String(b.key || '')), n: im.length,
+      ketten: im.map(k => ({ name: String(k.name || '').replace(/\s*\([^)]*\)\s*$/, ''), hervor: !!hervor && k.id === hervor })) };
+  });
 }
 
 async function _gzLibLaden() {
@@ -675,24 +681,67 @@ function _gzAufbauen(lib) {
   leitstand.add(box(3.5, 1.1, 0.03, stahl, 0, 10.35, 0));
   schatten(leitstand); markiere(leitstand, 'leitstand'); marke('leitstand', leitstand, 12.9);
 
-  /* Hallenplan hinten links */
+  /* Hallenplan hinten links: die Landkarte als Tafel, Bereiche als Bänder, Ketten als Pfeile */
   const plan = new THREE.Group(); plan.position.set(-29, 0, -15); plan.rotation.y = 0.6; scene.add(plan);
-  for (const x of [-2.8, 2.8]) plan.add(box(0.18, 5.4, 0.18, stahl, x, 2.7, 0));
-  const zeilen = _gzPlanZeilen();
-  const planTex = leinwand(768, 512, (c, w) => {
-    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, 512);
-    c.fillStyle = '#1A2644'; c.font = '800 44px Exo, sans-serif'; c.fillText('Hallenplan', 30, 58);
-    const abstand = Math.min(136, 400 / Math.max(1, zeilen.length)), hoehe = abstand - 18;
+  for (const x of [-4.9, 4.9]) plan.add(box(0.2, 6.9, 0.2, stahl, x, 3.45, 0));
+  const bsp = gzBeispiele(_gzWahl);
+  const zeilen = _gzPlanZeilen(bsp ? bsp.x.k.id : '');
+  const planTex = leinwand(2048, 1024, (c, w, h) => {
+    const umbruch = (text, breite, max) => {
+      const zl = []; let z = '';
+      String(text).split(/\s+/).filter(Boolean).forEach(wort => {
+        const t = z ? z + ' ' + wort : wort;
+        if (!z || c.measureText(t).width <= breite) z = t; else { zl.push(z); z = wort; }
+      });
+      if (z) zl.push(z);
+      if (zl.length > max) { zl.length = max; zl[max - 1] += ' …'; }
+      return zl;
+    };
+    const schreibe = (zl, x, mitte, abstand) => zl.forEach((t, m) => c.fillText(t, x, mitte - (zl.length - 1) * abstand / 2 + m * abstand));
+    // Schrift so klein, dass das längste Wort in die Breite passt (nicht unter min)
+    const passend = (text, breite, gewicht, groesse, min) => {
+      c.font = `${gewicht} ${groesse}px Exo, sans-serif`;
+      const laengstes = Math.max(1, ...String(text).split(/\s+/).map(x => c.measureText(x).width));
+      const g = Math.max(min, Math.min(groesse, Math.floor(groesse * breite / laengstes)));
+      c.font = `${gewicht} ${g}px Exo, sans-serif`;
+      return g;
+    };
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+    c.textBaseline = 'middle';
+    c.fillStyle = '#1A2644'; c.font = '800 64px Exo, sans-serif'; c.fillText('Hallenplan', 40, 62);
+    const oben = 112, unten = h - 28, luecke = 12, n = Math.max(1, zeilen.length);
+    const zh = (unten - oben - luecke * (n - 1)) / n;
     zeilen.forEach((z, i) => {
-      const y = 92 + i * abstand, feld = Math.min(74, (w - 96) / Math.max(1, z.n));
-      c.fillStyle = z.farbe; c.beginPath(); c.roundRect(30, y, w - 60, hoehe, 14); c.fill();
-      for (let k = 0; k < z.n; k++) { c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(48 + k * feld, y + hoehe * 0.32, feld - 12, hoehe * 0.47, 8); c.fill(); }
+      const y = oben + i * (zh + luecke);
+      c.fillStyle = z.farbe;
+      c.globalAlpha = 0.12; c.beginPath(); c.roundRect(30, y, w - 60, zh, 14); c.fill(); c.globalAlpha = 1;
+      c.beginPath(); c.roundRect(30, y, 330, zh, 14); c.fill();
+      c.fillStyle = '#ffffff';
+      const gt = passend(z.titel, 290, 700, 28, 18);
+      schreibe(umbruch(z.titel, 290, 3), 50, y + zh / 2, gt * 1.15);
+      const x0 = 382, x1 = w - 46, feld = Math.min(280, (x1 - x0) / Math.max(1, z.ketten.length));
+      const spitze = Math.min(26, feld * 0.14), ph = zh - 26, py = y + 13;
+      z.ketten.forEach((k, j) => {
+        const x = x0 + j * feld, pw = feld - 6;
+        c.beginPath();
+        c.moveTo(x, py); c.lineTo(x + pw - spitze, py); c.lineTo(x + pw, py + ph / 2);
+        c.lineTo(x + pw - spitze, py + ph); c.lineTo(x, py + ph); c.lineTo(x + spitze, py + ph / 2); c.closePath();
+        c.fillStyle = k.hervor ? '#ffffff' : z.farbe; c.fill();
+        if (k.hervor) { c.lineWidth = 7; c.strokeStyle = z.farbe; c.stroke(); }
+        c.save(); c.clip();
+        c.fillStyle = k.hervor ? z.farbe : '#ffffff';
+        const tb = pw - spitze * 2 - 12, gk = passend(k.name, tb, k.hervor ? 800 : 600, 24, 15);
+        schreibe(umbruch(k.name, tb, 3), x + spitze + 8, py + ph / 2, gk * 1.15);
+        c.restore();
+      });
     });
   });
-  const planTafel = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshStandardMaterial({ map: planTex, roughness: 0.6 }));
-  planTafel.position.set(0, 3.4, 0.06); plan.add(planTafel);
-  plan.add(box(6.15, 4.15, 0.08, stahl, 0, 3.4, 0));
-  schatten(plan); markiere(plan, 'hallenplan'); marke('hallenplan', plan, 6.1);
+  const planTafel = new THREE.Mesh(new THREE.PlaneGeometry(10, 5),
+    new THREE.MeshStandardMaterial({ map: planTex, roughness: 0.6, emissive: 0xffffff, emissiveMap: planTex, emissiveIntensity: 0.25 }));
+  planTafel.position.set(0, 4, 0.06); plan.add(planTafel);
+  plan.add(box(10.18, 5.18, 0.08, stahl, 0, 4, 0));
+  schatten(plan); planTafel.receiveShadow = false;   // lesbar ohne Schatten der Stützen
+  markiere(plan, 'hallenplan'); marke('hallenplan', plan, 7.0);
 
   /* Brückenkran in der hinteren Hälfte */
   const kran = new THREE.Group(); scene.add(kran);
@@ -716,7 +765,7 @@ function _gzAufbauen(lib) {
   const blick = (key) => {
     if (stationen[key]) { const p = stationen[key].g.position; return { ziel: p.clone().add(V(0, 1.7, 0)), pos: p.clone().add(V(p.x * 0.08, 5.5, 14)) }; }
     if (key === 'leitstand') return { ziel: V(0, 8, 0), pos: V(0, 12, 17.5) };
-    if (key === 'hallenplan') { const n = V(Math.sin(plan.rotation.y), 0, Math.cos(plan.rotation.y)); return { ziel: plan.position.clone().add(V(0, 2.5, 0)), pos: plan.position.clone().addScaledVector(n, 14).add(V(0, 4.5, 0)) }; }
+    if (key === 'hallenplan') { const n = V(Math.sin(plan.rotation.y), 0, Math.cos(plan.rotation.y)); return { ziel: plan.position.clone().add(V(0, 3.1, 0)), pos: plan.position.clone().addScaledVector(n, 11.5).add(V(0, 4.1, 0)) }; }
     if (key === 'meister') { const w = weltPos(stationen.s5.meister); return { ziel: w.clone().add(V(0, 1.0, 0)), pos: w.clone().add(V(2, 3.2, 8.8)) }; }
     if (key === 'anlagen') { const w = weltPos(katze); return { ziel: V(w.x, 10.5, w.z), pos: V(w.x + 7, 14.5, w.z + 19) }; }
     if (key === 'stoerfall') return { ziel: mast.position.clone().add(V(0, 1.6, 0)), pos: mast.position.clone().add(V(4, 4, 10.3)) };

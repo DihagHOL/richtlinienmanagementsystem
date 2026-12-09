@@ -101,23 +101,30 @@ ok(gz === 'gesamt,hallenplan,meister,s1,s2,s3,s4,s5,s6,anlagen,stoerfall,leitsta
 ok(halte.every(h => typeof h.aufbau === 'function' && typeof h.ziel === 'function'), 'Jeder Halt weiß, was er öffnet und was er zeigt');
 ok(halte.filter(h => !h.gz).every(h => typeof h.vorKlick === 'function'), 'Jeder Halt im RMS räumt vorher die Halle weg');
 ok(['kette', 'ablauf', 'schrittA', 'schrittB', 'prozessB'].every(k => typeof halte.find(h => h.key === k).klick === 'function'), 'Vorwärts klickt das RMS sichtbar');
-ok(/am Beispiel von Bedarf melden und Rechnung prüfen\./.test(t('start')), 'Einstieg nennt die beiden Beispiele');
+ok(/Beispiele: Bedarf melden und Rechnung prüfen\./.test(t('start')), 'Einstieg nennt die beiden Beispiele');
 ok(/3 Ketten in 3 Bereichen/.test(t('hallenplan')), 'Hallenplan: Ketten und Bereiche aus der Karte');
-ok(/für 1 von 3 Ketten/.test(t('meister')), 'Meister: benannte Ketten gezählt');
-ok(/Bedarf bis Zahlung verantwortet Erika Muster/.test(t('kette')) && /Das sind 2 von 3\./.test(t('kette')), 'Kette: Person mit Namen, beschriebene Schritte');
+ok(/Benannt: 1 von 3\./.test(t('meister')), 'Meister: benannte Ketten gezählt');
+ok(/Verantwortlich: Erika Muster\./.test(t('kette')) && /hier 2 von 3\./.test(t('kette')), 'Kette: Person mit Namen, beschriebene Schritte');
 ok(!/@/.test(halte.map(h => h.text).join(' ')), 'Keine Adresse in den Texten');
-ok(/Bedarf melden: 1 Modell hinterlegt\. Rechnung prüfen: 1 Modell hinterlegt\./.test(t('modell')), 'Modellbau: Abläufe beider Beispiele');
-ok(/Bedarf melden gilt mit Richtlinie Einkauf \(Entwurf\)\./.test(t('vorschrift')) && /Für Rechnung prüfen sind die Regeln noch offen\./.test(t('vorschrift')),
+ok(/Bedarf melden: 1 Modell\. Rechnung prüfen: 1 Modell\./.test(t('modell')), 'Modellbau: Abläufe beider Beispiele');
+ok(/Bedarf melden: 1 Regelwerk, Stand Entwurf\./.test(t('vorschrift')) && /Rechnung prüfen: Regeln offen\./.test(t('vorschrift')),
   'Gießvorschrift: Regelwerke mit Status, sonst offen');
-ok(/\(Antragsteller und Einkauf\)/.test(t('schrittA')), 'Schritt im RMS: wer es macht');
-ok(/Bedarf melden: Phase Umsetzung: POC läuft, gilt für AAA\./.test(t('erstmuster')), 'Erstmuster: Phase und Geltung des ersten Beispiels');
+ok(/wer, Ablauf, Regeln, Werkzeug/.test(t('schrittA')), 'Schritt im RMS: die vier Ebenen');
+ok(/Bedarf melden: Phase POC, gilt für AAA\./.test(t('erstmuster')), 'Erstmuster: Phase und Geltung des ersten Beispiels');
 ok(/Rechnung prüfen: Phase Betrieb, gilt für 5 Gesellschaften\./.test(t('serie')), 'Serienguss: Phase und lange Geltung kurz');
-ok(/Gearbeitet wird mit Bestellportal und Buchhaltung\./.test(t('schrittB')), 'Zweiter Schritt: Werkzeuge');
-ok(/Rechnung prüfen misst Rechnungen je Monat, Ist 120 Stück, Reifegrad 2 gesteuert, nächste Überprüfung am 31\.03\.2027\./.test(t('pruefen')),
+ok(/Rechnung prüfen: misst Rechnungen je Monat, Ist 120 Stück, Reifegrad 2 gesteuert, Überprüfung am 31\.03\.2027\./.test(t('pruefen')),
   `Prüfen: Kennzahl, Reifegrad und Termin aus den Daten (${t('pruefen').slice(-110)})`);
 ok(/Bedarf melden: Bestellportal\. Rechnung prüfen: Bestellportal und Buchhaltung\./.test(t('anlagen')), 'Anlagen: Werkzeuge beider Beispiele');
 
 ok(w(`_gzPlanZeilen().map(z => z.n).join()`) === '0,2,1', 'Die Tafel im Hallenplan zählt die Ketten je Bereich aus der Karte');
+{
+  const z = w(`(() => { const k = lkKachelVonId('k-plan'); const alt = k.name; k.name = 'Planung bis Lieferung (Plan to Deliver)';
+    const z = _gzPlanZeilen('k-einkauf'); k.name = alt; return z; })()`);
+  ok(z[2].ketten.length === 1 && z[2].ketten[0].hervor && z[2].ketten[0].name === 'Bedarf bis Zahlung', 'Auf der Tafel: jede Kette mit Namen, die Beispielkette hervorgehoben');
+  ok(z[1].titel === 'Kernprozesse' && z[1].ketten[0].name === 'Planung bis Lieferung' && !z[1].ketten.some(k => k.hervor), 'Klammerzusatz fällt auf der Tafel weg, andere Ketten normal');
+}
+ok(/Weiß: Bedarf bis Zahlung\./.test(t('hallenplan')), 'Der Halt nennt die hervorgehobene Kette');
+ok(/Vorher: Bestellen\. Letzter Schritt der Kette\./.test(t('schrittB')), `Zweiter Schritt: Nachbarn in der Kette (${t('schrittB')})`);
 {
   const z = w(`(() => { const alt = _lkDaten.karten.KONZERN.baender; _lkDaten.karten.KONZERN.baender = [{ key: 'fuehrung' }, { key: 'kern-a' }, { key: 'kern-b' }, { key: 'kern-c' }, { key: 'kern-d' }, { key: 'unterstuetzung' }];
     const z = _gzPlanZeilen().map(x => x.farbe).join(); _lkDaten.karten.KONZERN.baender = alt; return z; })()`);
@@ -129,16 +136,16 @@ console.log('Andere Wahl');
 {
   const r = w(`gzRoute({ kette: 'k-einkauf', a: 'KONZERN:p-bestellen', b: 'KONZERN:p-pruefen' })`);
   ok(!r.some(h => h.key === 'ablauf'), 'Ohne Ablauf am ersten Beispiel kein Halt im Modell');
-  ok(/Bestellen: Ablauf noch nicht beschrieben\./.test(r.find(h => h.key === 'modell').text), 'Und der Text sagt es');
-  ok(/Für Bestellen sind die Regeln noch offen/.test(r.find(h => h.key === 'vorschrift').text), 'Regeln offen');
-  ok(/Bestellen: noch offen\./.test(r.find(h => h.key === 'anlagen').text), 'Werkzeug offen');
+  ok(/Bestellen: Ablauf offen\./.test(r.find(h => h.key === 'modell').text), 'Und der Text sagt es');
+  ok(/Bestellen: Regeln offen\./.test(r.find(h => h.key === 'vorschrift').text), 'Regeln offen');
+  ok(/Bestellen: offen\./.test(r.find(h => h.key === 'anlagen').text), 'Werkzeug offen');
 }
 w(`_lkDaten.karten.KONZERN.kacheln = _lkDaten.karten.KONZERN.kacheln.filter(k => k.art !== 'kette')`);
 {
   const r = w(`gzRoute({})`);
   ok(r.map(h => h.key).join() === 'start,hallenplan,karte,meister,modell,vorschrift,erstmuster,serie,pruefen,ruecklauf,anlagen,stoerfall,leitstand',
     'Ohne Ketten bleibt die Halle mit der Landkarte');
-  ok(/Wir gehen die Halle einmal ab\./.test(r[0].text) && !/Beispiel/.test(r[0].text), 'Ohne Beispiele kein Beispiel im Text');
+  ok(/Abläufen und Regeln\.$/.test(r[0].text) && !/Beispiel/.test(r[0].text), 'Ohne Beispiele kein Beispiel im Text');
 }
 
 console.log('Rahmen');
@@ -162,5 +169,6 @@ ok(z('.gz-buehne') > z('.vf-spot') && z('.gz-buehne') < z('.vf-blase'), 'Die Hal
 ok(/class="lk-pz-block"/.test(lies('js/landkarte.js')), 'Der Block Prozessmanagement ist auffindbar');
 ok(!/@dihag|DIHAG|Lissitsa|Waldow|Bedarfsanfrage|E-Rechnung|3\.155|3\.440/i.test(q) && !/\b(SHB|MEG|WGC|ZAI|EIS|EWA|LEG|SCH|HOL)\b/.test(q), 'Kein Firmenname, keine Person, kein Prozess und keine Zahl aus dem Haus im Code');
 ok(!/[–—]/.test(halte.map(h => h.text + h.titel).join(' ')), 'Keine Gedankenstriche in den Texten');
+ok(halte.every(h => h.text.split(/\s+/).length <= 30), `Jeder Halt in höchstens 30 Wörtern (längster: ${Math.max(...halte.map(h => h.text.split(/\s+/).length))})`);
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`); process.exit(fail ? 1 : 0);
