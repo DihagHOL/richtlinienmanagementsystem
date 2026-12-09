@@ -2141,4 +2141,5 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .gz-zone { display: none; position: absolute; left: 8px; top: -14px; white-space: nowrap; background: #fff; color: #1A2644; font-size: 13px; font-weight: 700;
   border-left: 5px solid var(--c); border-radius: 6px; padding: 4px 10px; box-shadow: 0 3px 10px rgba(26,38,68,.18); }
 .gz-buehne.gz-zonen .gz-zone { display: block; }
+.gz-zone.gz-zone-offen { border-left-style: dashed; color: #6b7280; font-weight: 600; }
 @media (max-width: 900px) { .gz-legende { display: none; } }

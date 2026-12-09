@@ -673,15 +673,17 @@ function _gzAufbauen(lib) {
   const mischung = _gzMischung(bspTeil ? bspTeil.x.s[bspTeil.ib] : null);
   const teil = new THREE.Group(); teil.position.set(-5.0, 0, 1.2); stationen.s4.g.add(teil);
   teil.add(zyl(0.95, 1.05, 0.5, stahl, 0, 0.25, 0));
-  const zonen = mischung.length ? mischung : [{ key: '', anteil: null }];
+  // Ohne Eintrag: die drei Stufen blass, damit die Farben trotzdem erklärt sind
+  const offen = !mischung.length;
+  const zonen = offen ? Object.keys(GZ_STUFEN).map(key => ({ key, anteil: null })) : mischung;
   let yZone = 0.5;
   zonen.forEach(x => {
     const h = 3.0 * (x.anteil != null ? x.anteil : 100 / zonen.length) / 100;
-    const farbe = x.key ? GZ_STUFEN[x.key].farbe : '#D3D9E0';
-    teil.add(zyl(0.8, 0.8, Math.max(0.05, h - 0.06), mat(farbe, { roughness: 0.6, metalness: 0.1 }), 0, yZone + h / 2, 0, 40));
+    const farbe = GZ_STUFEN[x.key].farbe;
+    teil.add(zyl(0.8, 0.8, Math.max(0.05, h - 0.06), mat(farbe, offen ? { roughness: 0.6, transparent: true, opacity: 0.45, depthWrite: false } : { roughness: 0.6, metalness: 0.1 }), 0, yZone + h / 2, 0, 40));
     const anker = document.createElement('div'); anker.className = 'gz-zone-anker';
-    const schild = document.createElement('div'); schild.className = 'gz-zone'; schild.style.setProperty('--c', farbe);
-    schild.textContent = x.key ? `${x.anteil != null ? x.anteil + ' % ' : ''}${GZ_STUFEN[x.key].lang}` : 'Standardisierung offen';
+    const schild = document.createElement('div'); schild.className = 'gz-zone' + (offen ? ' gz-zone-offen' : ''); schild.style.setProperty('--c', farbe);
+    schild.textContent = `${x.anteil != null ? x.anteil + ' % ' : offen ? '? % ' : ''}${GZ_STUFEN[x.key].lang}`;
     anker.appendChild(schild);
     const o = new lib.CSS2DObject(anker); o.position.set(0.95, yZone + h / 2, 0); teil.add(o);
     yZone += h;
