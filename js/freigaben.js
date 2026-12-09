@@ -733,6 +733,7 @@ async function notifyPruefer(p) {
     console.info('[wf] Konformitätsprüfung über Power Automate, App-Prüfer-Mail übersprungen.');
     return;   // Power Automate verschickt die Genehmigungs-Mail
   }
+  if (typeof wfMailsPausiert === 'function' && wfMailsPausiert(p.id, 'Prüfer (Konformitätsprüfung)')) return;
   const zustaendig = (typeof getPolicyPruefer === 'function') ? getPolicyPruefer(p) : getPruefer();
   // Wer gerade vertreten wird, bekommt die Mail trotzdem – die Vertretung zusätzlich.
   const pruefer = (typeof mitVertretern === 'function') ? mitVertretern(zustaendig) : zustaendig;
@@ -770,6 +771,7 @@ async function notifyGL(p) {
     console.info('[wf] Freigabe über Power Automate, App-GL-Mail übersprungen.');
     return;   // Power Automate verschickt die Freigabe-Mail
   }
+  if (typeof wfMailsPausiert === 'function' && wfMailsPausiert(p.id, 'Geschäftsleitung (Freigabe)')) return;
   const zustaendig = (typeof getPolicyGeschaeftsleitung === 'function') ? getPolicyGeschaeftsleitung(p) : getGeschaeftsleitung();
   const gl = (typeof mitVertretern === 'function') ? mitVertretern(zustaendig) : zustaendig;
   if (!gl.length) { wfMailProtokoll(p.id, 'Geschäftsleitung (Freigabe)', [], ['Keine Geschäftsleitung hinterlegt']); return; }
@@ -799,6 +801,7 @@ async function notifyGL(p) {
 async function notifyMitbestimmung(p) {
   const werke = Array.isArray(p.mitbestimmungWerke) ? p.mitbestimmungWerke : [];
   if (!p.kbrBetroffen && !werke.length) return;   // nichts betroffen → keine Mail
+  if (typeof wfMailsPausiert === 'function' && wfMailsPausiert(p.id, 'Mitbestimmung (Betriebsrat)')) return;
 
   const recipients = [];   // { mail, label }
   const fehlt = [];

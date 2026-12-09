@@ -1257,6 +1257,8 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .pv-anleitung li { margin-bottom: 3px; }
 .pb-schritt-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .pb-schritt-link:hover { color: var(--c-primary, #17509E); }
+.lk-pflegen { border: 0; background: none; color: var(--c-muted); cursor: pointer; padding: 0 4px; font-size: .9rem; line-height: 1; border-radius: 4px; }
+.lk-pflegen:hover, .lk-pflegen:focus-visible { color: var(--c-primary, #17509E); background: var(--c-hover, #eef3f9); }
 .pb-hervor { outline: 3px solid #F08300; outline-offset: 3px; border-radius: 8px; animation: pbHervor 1.3s ease-in-out 2; }
 @keyframes pbHervor { 50% { outline-color: rgba(240, 131, 0, .25); } }
 .pb-anhang { margin-top: 4px; font-size: .74rem; color: var(--c-muted); }

@@ -534,5 +534,21 @@ ok(/Prozess-Nr\., eindeutig und einmalig/.test(lies('js/dokumentation.js')) && /
 ok(/nr: \(typeof lkNrText === 'function'\) \? lkNrText\(k\) : ''/.test(lies('js/verknuepfungen.js')), 'Die Mindmap kennt die Nummer');
 w("delete _lkDaten.karten.SHB; _lkDaten = lkStartbestand(); _lkDaten.historie = [];");
 
+// Prozessmanagement im Dialog: ohne Phasentext, jede Zeile direkt pflegbar
+{
+  const lk2 = lies('js/landkarte.js');
+  const block = lk2.slice(lk2.indexOf('function _lkPzBlock'), lk2.indexOf('/** Eingabefelder im Kachel-Editor. */'));
+  ok(!/st\.text/.test(block), 'Die Phase steht ohne Erklärsatz im Block');
+  const felder = ['lk-pz-status', 'lk-pz-eigner', 'lk-pz-std', 'lk-pz-prio', 'lk-pz-termin', 'lk-pz-rg', 'lk-pz-kpi'];
+  ok(felder.every(f => block.includes(`'${f}')`)), 'Jede Zeile trägt das Feld, in das ✎ führt');
+  ok(felder.concat('lk-verantw').every(f => lk2.includes(`id="${f}"`) || lk2.includes(`pzStandardFeldHtml('${f}'`)), 'Und jedes Feld gibt es im Editor');
+  ok(/id="lk-verantw" list="lk-people"/.test(lk2) && /<select id="lk-pz-status" onchange="lkPzStatusWahl/.test(lk2), 'Verantwortlich und Phase haben eine ID');
+  ok(/_lkPflegeStift\(k, 'lk-verantw', 'Prozessverantwortlich'\)/.test(lk2), 'Auch die verantwortliche Person ist direkt pflegbar');
+  ok(/function _lkPflegeStift[\s\S]{0,160}lkDarfSchreiben\(\)\) return ''/.test(lk2), 'Den Stift sieht nur, wer die Landkarte pflegen darf');
+  ok(/const zurueck = _lkPflegeZurueck === k\.id;[\s\S]{0,200}if \(zurueck && lkKachelVonId\(k\.id\)\) lkKachelOeffnen\(k\.id\);/.test(lk2), 'Nach dem Speichern zurück in den Prozess-Dialog');
+  ok(/function lkKachelBearbeiten\(id\) \{[\s\S]{0,140}_lkPflegeZurueck = null;/.test(lk2), 'Wer über „Bearbeiten“ kommt, landet nach dem Speichern wie bisher auf der Karte');
+  ok(/\.lk-pflegen \{/.test(lies('css/style.css')), 'Der Stift ist gestaltet');
+}
+
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
 process.exit(fail ? 1 : 0);

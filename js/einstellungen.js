@@ -226,6 +226,14 @@ function _rollenBereichHtml() {
             Sicherheitsgründen in den GitHub-Secrets.
           </div>
           <div class="form-grid">
+            <div class="form-group full"><label>Automatische Mails</label>
+              <select onchange="_cfgEdit.mailsAutomatisch=(this.value==='ja')">
+                <option value="ja" ${_cfgEdit.mailsAutomatisch !== false ? 'selected' : ''}>Ja, Workflow-Mails und Erinnerungen gehen raus</option>
+                <option value="nein" ${_cfgEdit.mailsAutomatisch === false ? 'selected' : ''}>Nein, pausiert</option>
+              </select>
+              <div class="field-hint">Pausiert gehen keine Erinnerungen raus und keine Mails, die ein Workflow-Schritt von selbst auslöst
+                (an Prüfer, Geschäftsleitung, Betriebsrat und Einreichende). Der Verlauf des Regelwerks vermerkt jede ausgelassene Mail.
+                Was Sie selbst ausdrücklich senden (Bekanntgabe nach Rückfrage, Bericht, Nachweis), geht weiter raus.</div></div>
             <div class="form-group"><label>Erinnerungen aktiv</label>
               <select onchange="_cfgEdit.erinnerungenAktiv=(this.value==='ja')">
                 <option value="ja" ${_cfgEdit.erinnerungenAktiv !== false ? 'selected' : ''}>Ja, automatisch senden</option>

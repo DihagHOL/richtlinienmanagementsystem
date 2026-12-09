@@ -2656,11 +2656,11 @@ function lkKachelOeffnen(id, vorher) {
       </div>
       ${schritte.length ? _lkLinieHtml(k, schritte) + '<details class="lk-mehr"><summary>Mehr zur Kette: Verwaltung, Verweise, Regelwerke</summary>' : ''}
       ${_lkEbeneBlock(k)}
-      ${!lkIstProzess(k) ? '' : `<div style="margin:0 0 14px;font-size:.86rem">
-        ${lkVerantwortlich(k)
+      ${!lkIstProzess(k) ? '' : `<div style="margin:0 0 14px;font-size:.86rem;display:flex;gap:10px;align-items:baseline">
+        <span style="flex:1">${lkVerantwortlich(k)
           ? `👤 Verantwortlich: <a href="mailto:${esc(lkVerantwortlich(k))}">${esc(lkPersonName(lkVerantwortlich(k)))}</a>${
               k.vertretung ? ` <span class="field-hint">· Vertretung: ${esc(lkPersonName(k.vertretung))}</span>` : ''}`
-          : `<span style="color:#b45309">👤 Kein Prozessverantwortlicher gepflegt</span>`}
+          : `<span style="color:#b45309">👤 Kein Prozessverantwortlicher gepflegt</span>`}</span>${_lkPflegeStift(k, 'lk-verantw', 'Prozessverantwortlich')}
       </div>`}
       ${_lkPzBlock(k)}
       ${lkIstProzess(k) && (typeof nfKachelZeile === 'function') ? nfKachelZeile(k, _lkWerk) : ''}
@@ -3347,9 +3347,40 @@ function lkKachelNeu(band) {
   renderLkEditor();
 }
 
+/** ✎ an einer Zeile des Prozess-Dialogs, nur wer die Landkarte pflegen darf. */
+function _lkPflegeStift(k, feld, titel) {
+  if (!feld || !k || !k.id || typeof lkDarfSchreiben !== 'function' || !lkDarfSchreiben()) return '';
+  return `<button type="button" class="lk-pflegen" onclick="lkPflegen(${jsArg(k.id)},${jsArg(feld)})" title="${esc(titel)} pflegen" aria-label="${esc(titel)} pflegen">✎</button>`;
+}
+
+/** Nach dem Speichern zurück in den Dialog, aus dem gepflegt wurde. */
+let _lkPflegeZurueck = null;
+
+/** Aus dem Prozess-Dialog direkt in das Feld des Editors. */
+function lkPflegen(id, feld) {
+  if (!lkDarfSchreiben()) return;
+  lkKachelBearbeiten(id);
+  _lkPflegeZurueck = id;
+  // Erst nach dem Fokus, den openModal nach 30 ms ins erste Feld setzt.
+  setTimeout(() => _lkFeldZeigen(feld), 80);
+}
+
+function _lkFeldZeigen(feld) {
+  const el = document.getElementById(feld);
+  if (!el) return;
+  for (let d = el.closest('details'); d; d = d.parentElement ? d.parentElement.closest('details') : null) d.open = true;
+  const gruppe = el.closest('.form-group') || el;
+  gruppe.scrollIntoView({ block: 'center' });
+  gruppe.classList.add('pb-hervor');
+  setTimeout(() => gruppe.classList.remove('pb-hervor'), 2600);
+  const eingabe = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) ? el : el.querySelector('input,select,textarea,button');
+  if (eingabe) { try { eingabe.focus({ preventScroll: true }); } catch (e) { eingabe.focus(); } }
+}
+
 function lkKachelBearbeiten(id) {
   const k = lkKachelVonId(id);
   if (!k || !lkDarfSchreiben()) return;
+  _lkPflegeZurueck = null;
   _lkEditing = JSON.parse(JSON.stringify(k));
   _lkEditing.neu = false;
   if (!Array.isArray(_lkEditing.geltung)) _lkEditing.geltung = ['ALLE'];
@@ -3402,7 +3433,7 @@ function renderLkEditor() {
         </div>
         <div class="form-group">
           <label>Prozessverantwortlich (E-Mail)</label>
-          <input type="text" list="lk-people" value="${esc(k.verantwortlich || '')}"
+          <input type="text" id="lk-verantw" list="lk-people" value="${esc(k.verantwortlich || '')}"
             oninput="_lkEditing.verantwortlich=this.value" placeholder="name@dihag.com">
           <span class="field-hint">Wer den Ablauf verantwortet. Danach fragt jedes Audit.</span>
         </div>
@@ -3566,7 +3597,10 @@ async function lkEditorSpeichern() {
   }
   closeModal();
   _lkEditing = null;
+  const zurueck = _lkPflegeZurueck === k.id;
+  _lkPflegeZurueck = null;
   await lkSpeichern('Gespeichert ✓', `„${name}" geändert${teile.length ? ': ' + teile.join('; ') : ''}`);
+  if (zurueck && lkKachelVonId(k.id)) lkKachelOeffnen(k.id);
 }
 
 async function lkKachelLoeschen(id) {
@@ -3620,17 +3654,17 @@ function _lkPzBlock(k) {
   const prio = pzPrioInfo(k.prioritaet);
   const p = pzUeberpruefung(k);
   const geerbt = '<span class="field-hint" title="Gepflegt an der gleichnamigen Kachel der Konzern-Landkarte"> · von der Konzern-Landkarte</span>';
-  const zeile = (titel, wert) => `<div style="display:flex;gap:10px;padding:2px 0;flex-wrap:wrap"><span style="min-width:150px;color:var(--c-muted)">${titel}</span><span style="flex:1;min-width:160px">${wert}</span></div>`;
+  const zeile = (titel, wert, feld) => `<div style="display:flex;gap:10px;padding:2px 0;flex-wrap:wrap;align-items:baseline"><span style="min-width:150px;color:var(--c-muted)">${titel}</span><span style="flex:1;min-width:160px">${wert}</span>${_lkPflegeStift(k, feld, titel)}</div>`;
   const pruef = p.datum
     ? `${esc(p.datum.split('-').reverse().join('.'))}${p.stufe === 'ueberfaellig' ? ' <b style="color:#b91c1c">überfällig</b>' : (p.stufe === 'bald' ? ' <b style="color:#b45309">bald fällig</b>' : '')}`
     : (p.stufe === 'fehlt' ? '<span style="color:#b91c1c">fehlt, freigegebene Prozesse brauchen einen Termin</span>' : '<span class="field-hint">noch keiner</span>');
   return `<div style="margin:0 0 14px;font-size:.84rem;border:1px solid var(--c-border);border-radius:8px;padding:8px 10px">
       <div style="font-weight:700;font-size:.86rem;margin-bottom:4px">Prozessmanagement</div>
-      ${zeile('Phase', `<span class="lk-pz" style="--pz-c:${st.farbe}">${esc(st.label)}</span> <span class="field-hint">${esc(st.text)}</span>`)}
-      ${zeile('Prozesseigner', eig.upn ? `<a href="mailto:${esc(eig.upn)}">${esc(lkPersonName(eig.upn))}</a>${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>')}
-      ${zeile('Standardisierung', si ? `${esc(si.label)}${std.geerbt ? geerbt : ''}${std.beurteilung ? `<div class="field-hint">${esc(std.beurteilung)}</div>` : ''}` : '<span class="field-hint">noch nicht entschieden</span>')}
-      ${zeile('Priorität', prio ? `<span style="color:${prio.farbe};font-weight:600">${esc(prio.label)}</span>` : '<span class="field-hint">nicht priorisiert</span>')}
-      ${zeile('Nächste Überprüfung', pruef)}
+      ${zeile('Phase', `<span class="lk-pz" style="--pz-c:${st.farbe}">${esc(st.label)}</span>`, 'lk-pz-status')}
+      ${zeile('Prozesseigner', eig.upn ? `<a href="mailto:${esc(eig.upn)}">${esc(lkPersonName(eig.upn))}</a>${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>', 'lk-pz-eigner')}
+      ${zeile('Standardisierung', si ? `${esc(si.label)}${std.geerbt ? geerbt : ''}${std.beurteilung ? `<div class="field-hint">${esc(std.beurteilung)}</div>` : ''}` : '<span class="field-hint">noch nicht entschieden</span>', 'lk-pz-std')}
+      ${zeile('Priorität', prio ? `<span style="color:${prio.farbe};font-weight:600">${esc(prio.label)}</span>` : '<span class="field-hint">nicht priorisiert</span>', 'lk-pz-prio')}
+      ${zeile('Nächste Überprüfung', pruef, 'lk-pz-termin')}
       ${typeof pzReifegrad === 'function' ? _lkPzReifeZeilen(k, zeile) : ''}
     </div>`;
 }
@@ -3643,8 +3677,8 @@ function _lkPzReifeZeilen(k, zeile) {
     ? kz.liste.map(x => `<div>${_lkKpiAmpel(x)} ${esc(pzKpiText(x))}</div>`).join('')
       + (kz.geerbt ? '<span class="field-hint">Vorgabe der Konzern-Landkarte, im Werk noch nicht gemessen</span>' : '')
     : `<span${['freigegeben', 'ausgerollt'].includes(pzStatus(k)) ? ' style="color:#b45309"' : ' class="field-hint"'}>noch keine</span>`;
-  return `${zeile('Reifegrad', rg ? `${esc(rg.label)} <span class="field-hint">${esc(rg.text)}</span>` : '<span class="field-hint">nicht bewertet</span>')}
-      ${zeile('Kennzahlen', liste)}`;
+  return `${zeile('Reifegrad', rg ? `${esc(rg.label)} <span class="field-hint">${esc(rg.text)}</span>` : '<span class="field-hint">nicht bewertet</span>', 'lk-pz-rg')}
+      ${zeile('Kennzahlen', liste, 'lk-pz-kpi')}`;
 }
 
 /** Eingabefelder im Kachel-Editor. */
@@ -3680,7 +3714,7 @@ function _lkPzEditorHtml(k) {
         </div>
         <div class="form-group">
           <label>Phase</label>
-          <select onchange="lkPzStatusWahl(this.value)">
+          <select id="lk-pz-status" onchange="lkPzStatusWahl(this.value)">
             ${PZ_PHASEN.map(s => `<option value="${s.key}"${sel(s.key, status)}>${esc(s.label)}</option>`).join('')}
           </select>
           <span class="field-hint" id="lk-pz-status-hinweis">${esc(pzStatusInfo(status).text)}</span>

@@ -614,8 +614,8 @@ function kenntnisEskalationHtml(posten) {
   TOKEN = await getToken();
   const { siteId, listId } = await resolveSiteAndList();
   const cfg = await loadConfig(siteId);
-  if (cfg.erinnerungenAktiv === false) {
-    console.log('Erinnerungen sind in den App-Einstellungen deaktiviert – nichts zu tun.');
+  if (cfg.erinnerungenAktiv === false || cfg.mailsAutomatisch === false) {
+    console.log('Erinnerungen oder automatische Mails sind in den App-Einstellungen pausiert, nichts zu tun.');
     return;
   }
   const absender = absenderWaehlen(ENV_SENDER, cfg.mailSender);

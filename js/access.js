@@ -56,6 +56,8 @@ const ACCESS_CONFIG_DEFAULT = {
   //   'aus'  → alles aus der App · 'gl' → nur Freigabe (GL) über PA · 'alle' → Prüfung + Freigabe über PA
   genehmigungPAScope: 'aus',
   genehmigungPA:    false,     // Legacy-Spiegel (true == PA aktiv); aus genehmigungPAScope abgeleitet
+  // ── Automatische Mails: false = keine Workflow-Mails und keine Erinnerungen (App und Cron) ──
+  mailsAutomatisch:         true,
   // ── Erinnerungen (vom GitHub-Actions-Cron gelesen) ──
   erinnerungenAktiv:        true,
   // Erinnerungen an die Mitarbeitenden (offene Kenntnisnahme). Bewusst träger
@@ -129,6 +131,7 @@ async function loadRuntimeAccessConfig() {
         genehmigungPAScope: (cfg.genehmigungPAScope === 'gl' || cfg.genehmigungPAScope === 'alle')
           ? cfg.genehmigungPAScope : (cfg.genehmigungPA === true ? 'alle' : 'aus'),
         genehmigungPA:     cfg.genehmigungPA === true || cfg.genehmigungPAScope === 'gl' || cfg.genehmigungPAScope === 'alle',
+        mailsAutomatisch:         cfg.mailsAutomatisch !== false,
         erinnerungenAktiv:        cfg.erinnerungenAktiv !== false,
         mailSender:               typeof cfg.mailSender === 'string' ? cfg.mailSender : '',
         kenntnisErinnerungAktiv:   cfg.kenntnisErinnerungAktiv !== false,
@@ -178,6 +181,7 @@ function getAccessConfig() {
     eskalationMail:    c.eskalationMail || '',
     genehmigungPAScope: c.genehmigungPAScope || (c.genehmigungPA ? 'alle' : 'aus'),
     genehmigungPA:     c.genehmigungPA === true || c.genehmigungPAScope === 'gl' || c.genehmigungPAScope === 'alle',
+    mailsAutomatisch:         c.mailsAutomatisch !== false,
     erinnerungenAktiv:        c.erinnerungenAktiv !== false,
     mailSender:               c.mailSender || '',
     kenntnisErinnerungAktiv:   c.kenntnisErinnerungAktiv !== false,
@@ -431,6 +435,21 @@ function _currentUpn() {
   return acc ? acc.username : '';
 }
 function isCurrentUserAdmin()      { return isAdmin(_currentUpn()); }
+
+/** Gehen Mails von selbst raus (Workflow-Schritte, Erinnerungen)? Schalter in den Einstellungen. */
+function mailsAutomatischAktiv() { return _cfg().mailsAutomatisch !== false; }
+
+/**
+ * Vor jeder Mail, die ein Workflow-Schritt von selbst auslöst: Sind automatische
+ * Mails pausiert, geht nichts raus, und der Verlauf des Regelwerks vermerkt es.
+ * → true = pausiert, nicht senden
+ */
+function wfMailsPausiert(id, art) {
+  if (mailsAutomatischAktiv()) return false;
+  if (typeof wfMailProtokoll === 'function') wfMailProtokoll(id, art, [], ['Automatische Mails sind in den Einstellungen pausiert']);
+  if (typeof toast === 'function') toast(`Keine Mail verschickt (${art}): Automatische Mails sind pausiert.`);
+  return true;
+}
 function isCurrentUserGenehmiger() { return isGenehmiger(_currentUpn()); }
 /** Darf Änderungsvorschläge bearbeiten: Admins + ISMS-Verantwortliche + Vorschlags-Empfänger. */
 function isCurrentUserProposalManager() {
