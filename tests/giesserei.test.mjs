@@ -118,6 +118,11 @@ ok(/Rechnung prüfen misst Rechnungen je Monat, Ist 120 Stück, Reifegrad 2 gest
 ok(/Bedarf melden: Bestellportal\. Rechnung prüfen: Bestellportal und Buchhaltung\./.test(t('anlagen')), 'Anlagen: Werkzeuge beider Beispiele');
 
 ok(w(`_gzPlanZeilen().map(z => z.n).join()`) === '0,2,1', 'Die Tafel im Hallenplan zählt die Ketten je Bereich aus der Karte');
+{
+  const z = w(`(() => { const alt = _lkDaten.karten.KONZERN.baender; _lkDaten.karten.KONZERN.baender = [{ key: 'fuehrung' }, { key: 'kern-a' }, { key: 'kern-b' }, { key: 'kern-c' }, { key: 'kern-d' }, { key: 'unterstuetzung' }];
+    const z = _gzPlanZeilen().map(x => x.farbe).join(); _lkDaten.karten.KONZERN.baender = alt; return z; })()`);
+  ok(z === '#1A2644,#F08300,#F08300,#F08300,#F08300,#17509E', `Sechs Bereiche: alle auf der Tafel, Kernprozesse orange (${z})`);
+}
 ok(!/\[\['#1A2644', \d+\]/.test(lies('js/giesserei.js')), 'Keine feste Zahl je Bereich auf der Tafel');
 
 console.log('Andere Wahl');

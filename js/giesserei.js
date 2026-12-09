@@ -317,11 +317,11 @@ function _gzSpringe(key) {
 
 /* ── Die Halle ─────────────────────────────────────────────────────────── */
 
-/** Die Zeilen der Tafel „Hallenplan“: je Bereich der Landkarte die Zahl der Ketten. */
+/** Die Zeilen der Tafel „Hallenplan“: je Bereich der Landkarte die Zahl der Ketten, gefärbt nach Art. */
 function _gzPlanZeilen() {
-  const farben = ['#1A2644', '#F08300', '#17509E'];
+  const farbe = (key) => (/^fuehrung/.test(key) ? '#1A2644' : /^kern/.test(key) ? '#F08300' : /^unterstuetzung/.test(key) ? '#17509E' : '#8A8F98');
   const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k));
-  return lkBaender().slice(0, 4).map((b, i) => ({ farbe: farben[i % farben.length], n: ketten.filter(k => k.band === b.key).length }));
+  return lkBaender().slice(0, 8).map(b => ({ farbe: farbe(String(b.key || '')), n: ketten.filter(k => k.band === b.key).length }));
 }
 
 async function _gzLibLaden() {
