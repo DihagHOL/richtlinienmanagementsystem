@@ -117,6 +117,9 @@ ok(/Rechnung prüfen misst Rechnungen je Monat, Ist 120 Stück, Reifegrad 2 gest
   `Prüfen: Kennzahl, Reifegrad und Termin aus den Daten (${t('pruefen').slice(-110)})`);
 ok(/Bedarf melden: Bestellportal\. Rechnung prüfen: Bestellportal und Buchhaltung\./.test(t('anlagen')), 'Anlagen: Werkzeuge beider Beispiele');
 
+ok(w(`_gzPlanZeilen().map(z => z.n).join()`) === '0,2,1', 'Die Tafel im Hallenplan zählt die Ketten je Bereich aus der Karte');
+ok(!/\[\['#1A2644', \d+\]/.test(lies('js/giesserei.js')), 'Keine feste Zahl je Bereich auf der Tafel');
+
 console.log('Andere Wahl');
 {
   const r = w(`gzRoute({ kette: 'k-einkauf', a: 'KONZERN:p-bestellen', b: 'KONZERN:p-pruefen' })`);

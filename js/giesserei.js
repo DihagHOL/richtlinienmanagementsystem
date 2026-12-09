@@ -317,6 +317,13 @@ function _gzSpringe(key) {
 
 /* ── Die Halle ─────────────────────────────────────────────────────────── */
 
+/** Die Zeilen der Tafel „Hallenplan“: je Bereich der Landkarte die Zahl der Ketten. */
+function _gzPlanZeilen() {
+  const farben = ['#1A2644', '#F08300', '#17509E'];
+  const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k));
+  return lkBaender().slice(0, 4).map((b, i) => ({ farbe: farben[i % farben.length], n: ketten.filter(k => k.band === b.key).length }));
+}
+
 async function _gzLibLaden() {
   if (_gzLib) return _gzLib;
   const basis = new URL(GZ_THREE, document.baseURI).href;
@@ -671,13 +678,15 @@ function _gzAufbauen(lib) {
   /* Hallenplan hinten links */
   const plan = new THREE.Group(); plan.position.set(-29, 0, -15); plan.rotation.y = 0.6; scene.add(plan);
   for (const x of [-2.8, 2.8]) plan.add(box(0.18, 5.4, 0.18, stahl, x, 2.7, 0));
+  const zeilen = _gzPlanZeilen();
   const planTex = leinwand(768, 512, (c, w) => {
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, 512);
     c.fillStyle = '#1A2644'; c.font = '800 44px Exo, sans-serif'; c.fillText('Hallenplan', 30, 58);
-    [['#1A2644', 8], ['#F08300', 8], ['#17509E', 9]].forEach(([farbe, n], i) => {
-      const y = 92 + i * 136;
-      c.fillStyle = farbe; c.beginPath(); c.roundRect(30, y, w - 60, 118, 14); c.fill();
-      for (let k = 0; k < n; k++) { c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(48 + k * 74, y + 38, 62, 56, 8); c.fill(); }
+    const abstand = Math.min(136, 400 / Math.max(1, zeilen.length)), hoehe = abstand - 18;
+    zeilen.forEach((z, i) => {
+      const y = 92 + i * abstand, feld = Math.min(74, (w - 96) / Math.max(1, z.n));
+      c.fillStyle = z.farbe; c.beginPath(); c.roundRect(30, y, w - 60, hoehe, 14); c.fill();
+      for (let k = 0; k < z.n; k++) { c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(48 + k * feld, y + hoehe * 0.32, feld - 12, hoehe * 0.47, 8); c.fill(); }
     });
   });
   const planTafel = new THREE.Mesh(new THREE.PlaneGeometry(6, 4), new THREE.MeshStandardMaterial({ map: planTex, roughness: 0.6 }));
