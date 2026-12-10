@@ -7,6 +7,8 @@
  *   • Die Beurteilung reist mit: an der Kachel, im Marker des BPMN-Modells und
  *     beim Erben von der Konzernkachel.
  *   • Ältere Modelle ohne Beurteilung lesen sich unverändert.
+ *   • Sieben Bausteine statt Prozent: je Baustein gleich, Rahmen oder je Werk.
+ *     Stehen alle, folgt die Stufe daraus; der Zusatz reist im selben Feld mit.
  */
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
@@ -48,7 +50,9 @@ ok(M.pzPmMarker({ status: 'soll', standardisierung: 'einheitlich' }).split('|').
 
 console.log('Eingabe');
 const html = M.pzStandardFeldHtml('x', 'einheitlich,lokal', 'A "B"', {});
-ok((html.match(/type="checkbox"/g) || []).length === 3 && (html.match(/ checked/g) || []).length === 2, 'Drei Kästchen, zwei angekreuzt');
+ok((html.match(/type="radio"/g) || []).length === 28 && (html.match(/ checked/g) || []).length === 7 && !/type="checkbox"|pz-std-anteil/.test(html),
+  'Sieben Bausteine mit je vier Knöpfen (offen, gleich, Rahmen, je Werk), keine Prozentfelder mehr');
+ok(/data-alt="einheitlich,lokal"/.test(html) && /Bisher ohne Bausteine: Mischform/.test(html), 'Der ältere Eintrag bleibt stehen und wird genannt');
 ok(html.includes('value="A &quot;B&quot;"'), 'Beurteilung wird maskiert');
 
 console.log('Anteile in Prozent');
@@ -69,7 +73,34 @@ ok(/Die Anteile ergeben 90 %/.test(M.pzStandardHinweisText(['einheitlich:50', 'l
 ok(/jede angekreuzte Stufe/.test(M.pzStandardHinweisText(['einheitlich:50', 'lokal'])), 'Hinweis, wenn ein Anteil fehlt');
 ok(/als Anteile geschätzt/.test(M.pzStandardHinweisText(['einheitlich:60', 'lokal:40'])), 'Stimmt die Summe, gilt die Mischform mit Anteilen');
 const feld = M.pzStandardFeldHtml('y', 'einheitlich:55,rahmen:30,lokal:15', '', { onchange: "pzStandardHinweis('y')" });
-ok((feld.match(/class="pz-std-anteil"/g) || []).length === 3 && /value="55"/.test(feld) && /oninput="pzStandardHinweis\('y'\)"/.test(feld), 'Je Stufe ein Feld für den Anteil, vorbelegt');
+ok(/data-alt="einheitlich:55,rahmen:30,lokal:15"/.test(feld) && /onchange="pzStandardHinweis\('y'\)"/.test(feld), 'Geschätzte Anteile bleiben als älterer Eintrag erhalten');
+
+console.log('Sieben Bausteine');
+ok(M.PZ_BAUSTEINE.map(b => b.key).join() === 'ergebnis,schnittstellen,kennzahlen,regeln,rollen,ablauf,werkzeug', 'Die sieben Bausteine in fester Reihenfolge');
+ok(JSON.stringify(M.pzBausteine('rahmen,bausteine=eeeerrl')) === '{"ergebnis":"einheitlich","schnittstellen":"einheitlich","kennzahlen":"einheitlich","regeln":"einheitlich","rollen":"rahmen","ablauf":"rahmen","werkzeug":"lokal"}',
+  'Zusatz lesbar');
+ok(M.pzBausteineCode({ ergebnis: 'einheitlich', werkzeug: 'lokal' }) === 'bausteine=e-----l' && M.pzBausteineCode({}) === '', 'Offene Bausteine als Strich, ohne Antwort kein Zusatz');
+ok(M.pzStandardWert('bausteine=eeeeeee') === 'einheitlich,bausteine=eeeeeee', 'Alle gleich: gruppeneinheitlich');
+ok(M.pzStandardWert('bausteine=lllllll') === 'lokal,bausteine=lllllll', 'Alle je Werk: werksspezifisch');
+ok(M.pzStandardWert('bausteine=eeelllr') === 'rahmen,bausteine=eeelllr', 'Ergebnis, Schnittstellen und Kennzahlen gleich: einheitlicher Rahmen');
+ok(M.pzStandardWert('bausteine=errelll') === 'einheitlich,rahmen,lokal,bausteine=errelll', 'Sonst Mischform der vorkommenden Stufen');
+ok(M.pzStandardWert('lokal,einheitlich,bausteine=eeeerrl') === 'rahmen,bausteine=eeeerrl', 'Volle Bausteine ersetzen den älteren Eintrag');
+ok(M.pzStandardWert('einheitlich:55,rahmen:30,lokal:15,bausteine=ee-----') === 'einheitlich:55,rahmen:30,lokal:15,bausteine=ee-----', 'Halb entschieden: der ältere Eintrag gilt weiter');
+ok(M.pzStandardWert('bausteine=ee-----') === 'bausteine=ee-----' && M.pzStandardInfo('bausteine=ee-----') === null, 'Halb entschieden ohne älteren Eintrag: offen');
+const r = M.pzStandardInfo('rahmen,bausteine=eeeerrl');
+ok(r.label === 'einheitlicher Rahmen' && r.bausteine.zaehl === '4 gleich, 2 Rahmen, 1 je Werk', 'Stufe mit Zählung');
+ok(r.bausteine.liste === 'gleich: Ergebnis, Schnittstellen, Kennzahlen, Regeln · Rahmen: Rollen, Ablauf · je Werk: Werkzeug', 'Welche Bausteine wie laufen');
+const mi = M.pzStandardInfo(M.pzStandardWert('bausteine=errelll'));
+ok(mi.misch && mi.label === 'Mischform (2 gleich, 2 Rahmen, 3 je Werk)' && mi.anteile === null, 'Mischform nennt die Zählung statt Prozent');
+ok(M.pzBausteineInfo('bausteine=ee-r---').liste === 'gleich: Ergebnis, Schnittstellen · Rahmen: Regeln · offen: Kennzahlen, Rollen, Ablauf, Werkzeug', 'Offene Bausteine stehen dabei');
+ok(M.pzStandardHinweisText(['bausteine=eeeerrl']) === 'Ergibt: einheitlicher Rahmen (4 gleich, 2 Rahmen, 1 je Werk).', 'Hinweis: was sich ergibt');
+ok(/^2 von 7 Bausteinen entschieden\..*Bis dahin gilt der bisherige Eintrag: gruppeneinheitlich\.$/.test(M.pzStandardHinweisText(['einheitlich', 'bausteine=ee-----'])), 'Hinweis: wie viele stehen, was bis dahin gilt');
+const pmB = M.pzPmNormal({ status: 'soll', standardisierung: 'bausteine=eeeerrl' });
+ok(pmB.standardisierung === 'rahmen,bausteine=eeeerrl' && M.pzPmAusText(M.pzPmMarker(pmB)).standardisierung === 'rahmen,bausteine=eeeerrl', 'Rundlauf über den Marker im Modell');
+const daten3 = { karten: { KONZERN: { kacheln: [{ id: 'k', name: 'Prüfen', standardisierung: 'rahmen,bausteine=eeeerrl' }] }, SHB: { kacheln: [{ id: 's', name: 'Prüfen' }] } } };
+ok(M.pzStandard(daten3, 'SHB', daten3.karten.SHB.kacheln[0]).key === 'rahmen,bausteine=eeeerrl', 'Werkkachel erbt die Bausteine');
+const fb = M.pzStandardFeldHtml('z', 'rahmen,bausteine=eeeerrl', '', {});
+ok(/data-alt=""/.test(fb) && /name="z-werkzeug" value="lokal" data-baustein="werkzeug" checked/.test(fb), 'Gerechnete Stufe ist kein älterer Eintrag, die Antworten sind vorbelegt');
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 if (fail) process.exit(1);

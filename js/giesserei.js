@@ -99,15 +99,34 @@ const GZ_STUFEN = {
   lokal:       { kurz: 'je Werk', lang: 'regelt jedes Werk', farbe: '#A7AEB8' },
 };
 
-/** Standardisierung eines Schritts als Mischung: [{ key, anteil }], anteil null = nicht geschätzt; leer = offen. */
+/** Die Bausteine eines Schritts, oder null ohne Antworten. */
+function _gzBausteine(o) {
+  if (!o || typeof pzStandard !== 'function' || typeof pzBausteineInfo !== 'function') return null;
+  return pzBausteineInfo(pzStandard(_lkDaten, o.werk, o.kachel).key);
+}
+
+/**
+ * Standardisierung eines Schritts als Zonen des Gussteils: [{ key, anteil, bausteine }].
+ * Mit allen sieben Bausteinen: Höhe nach Anzahl, das Schild nennt die Bausteine.
+ * Sonst ein älterer Eintrag (anteil null = nicht geschätzt); leer = offen.
+ */
 function _gzMischung(o) {
   if (!o || typeof pzStandard !== 'function') return [];
+  const bi = _gzBausteine(o);
+  if (bi && bi.vollstaendig) {
+    return Object.keys(GZ_STUFEN).filter(k => bi.anzahl[k])
+      .map(k => ({ key: k, anteil: bi.anzahl[k] / PZ_BAUSTEINE.length * 100, bausteine: bi.namen[k] }));
+  }
   const key = pzStandard(_lkDaten, o.werk, o.kachel).key;
   const keys = pzStandardKeys(key).filter(k => GZ_STUFEN[k]), anteile = pzStandardAnteile(key);
-  return keys.map(k => ({ key: k, anteil: anteile ? anteile[k] : (keys.length === 1 ? 100 : null) }));
+  return keys.map(k => ({ key: k, anteil: anteile ? anteile[k] : (keys.length === 1 ? 100 : null), bausteine: null }));
 }
 
 function _gzMischText(o) {
+  const bi = _gzBausteine(o);
+  const info = typeof pzStandardInfo === 'function' ? pzStandardInfo(pzStandard(_lkDaten, o.werk, o.kachel).key) : null;
+  if (bi && bi.vollstaendig && info) return `${_gzName(o)}: ${info.misch ? info.label : `${info.label}, ${bi.zaehl}`}.`;
+  if (bi) return `${_gzName(o)}: ${bi.gesetzt} von ${PZ_BAUSTEINE.length} Bausteinen entschieden.`;
   const m = _gzMischung(o);
   if (!m.length) return `${_gzName(o)}: noch nicht entschieden.`;
   if (m.length === 1) return `${_gzName(o)}: ${pzStandardInfo(m[0].key).label}.`;
@@ -221,7 +240,7 @@ function gzRoute(wahl) {
       + (B ? ` ${_gzName(B)}: Phase ${_gzPhase(B)}, gilt für ${_gzGeltung(B)}.` : '') }));
 
   halte.push(_gz3d('mischung', { key: 'mischform', titel: 'Mischform = Standardisierung',
-    text: 'Navy: in allen Werken gleich. Orange: Rahmen gleich, Ablauf je Werk. Grau: regelt jedes Werk.' + (B ? ' ' + _gzMischText(B) : '') }));
+    text: 'Jeder Prozess hat sieben Bausteine, von Ergebnis bis Werkzeug. Navy: gleich. Orange: Rahmen. Grau: je Werk.' + (B ? ' ' + _gzMischText(B) : '') }));
 
   if (b && zwei) halte.push(_gzRms({ key: 'schrittB', titel: `${_gzName(B)} in der Kette`,
     text: [b.ib > 0 ? `Vorher: ${_gzName(b.x.s[b.ib - 1])}.` : 'Erster Schritt der Kette.',
@@ -233,7 +252,7 @@ function gzRoute(wahl) {
     text: 'Jedes Teil wird geprüft. Im RMS: Kennzahlen, Reifegrad, nächste Überprüfung.' + (B ? ' ' + _gzPruefung(B) : '') }));
 
   if (b) halte.push(_gzRms({ key: 'prozessB', titel: `Im Prozess: ${_gzName(B)}`,
-    text: `Im Block Prozessmanagement steht die Mischform. ${_gzMischText(B)} Daneben Phase, Eigner, Reifegrad, Kennzahlen und Termin.`,
+    text: `Hier stehen die sieben Bausteine der Standardisierung. ${_gzMischText(B)} Daneben Phase, Eigner, Reifegrad, Kennzahlen.`,
     vorKlick: () => _vfSchritt(b.x.k.id, b.ib), klick: () => _vfEl('#lk-linie-det .lk-linie-det-kopf button'),
     aufbau: () => _vfProzess(b.x.k.id, b.ib), ziel: _gzStdZeile }));
 
@@ -683,7 +702,8 @@ function _gzAufbauen(lib) {
     teil.add(zyl(0.8, 0.8, Math.max(0.05, h - 0.06), mat(farbe, offen ? { roughness: 0.6, transparent: true, opacity: 0.45, depthWrite: false } : { roughness: 0.6, metalness: 0.1 }), 0, yZone + h / 2, 0, 40));
     const anker = document.createElement('div'); anker.className = 'gz-zone-anker';
     const schild = document.createElement('div'); schild.className = 'gz-zone' + (offen ? ' gz-zone-offen' : ''); schild.style.setProperty('--c', farbe);
-    schild.textContent = `${x.anteil != null ? x.anteil + ' % ' : offen ? '? % ' : ''}${GZ_STUFEN[x.key].lang}`;
+    schild.textContent = x.bausteine ? `${GZ_STUFEN[x.key].kurz}: ${x.bausteine.join(', ')}`
+      : offen ? `${GZ_STUFEN[x.key].lang}: ?` : `${x.anteil != null ? x.anteil + ' % ' : ''}${GZ_STUFEN[x.key].lang}`;
     anker.appendChild(schild);
     const o = new lib.CSS2DObject(anker); o.position.set(0.95, yZone + h / 2, 0); teil.add(o);
     yZone += h;

@@ -84,6 +84,12 @@ ok(mitAnteil.map(x => x.key).join() === 'titel,fragen,stand,standard,anteile,ket
 const ba = html(mitAnteil, 'anteile');
 ok(/class="vs-b-einheitlich" style="width:55%"/.test(ba) && /class="vs-b-rahmen" style="width:30%"/.test(ba) && /class="vs-b-lokal" style="width:15%"/.test(ba), 'Je Stufe ein Teil des Balkens mit seinem Anteil');
 ok(/Rechnungseingang &lt;E&gt;/.test(ba) && /Prüfung gleich/.test(ba) && /1 von 10 Prozessen/.test(ba), 'Name maskiert, Beurteilung darunter, Zahl der eingeschätzten');
+{
+  const mitBs = V.pvsFolien(Object.assign({}, daten, { anteile: [{ name: 'Rechnungsprüfung', werke: [], anteile: { einheitlich: 57.1, rahmen: 28.6, lokal: 14.3 }, zaehl: { einheitlich: 4, rahmen: 2, lokal: 1 }, beurteilung: '' }] }));
+  const bb = html(mitBs, 'anteile');
+  ok(/style="width:57.1%"[^>]*>4 gleich</.test(bb) && /style="width:14.3%"[^>]*>1 je Werk</.test(bb) && !/\d %</.test(bb), 'Mit Bausteinen: Breite nach Anzahl, Aufschrift „4 gleich“ statt Prozent');
+  ok(/sieben Bausteine einzeln/.test(html(mitBs, 'standard')) && !/Prozent schätzen/.test(html(mitBs, 'standard')), 'Die Folie zur Standardisierung erklärt die Bausteine');
+}
 ok(/100 Rechnungen im Monat/.test(html(f, 'laeuft')) && /A, B/.test(html(f, 'laeuft')), 'Mengen aus den Angaben und Werke aus dem Backlog');
 const b = html(f, 'beispiel-1');
 ok(/Prozesseigner <span class="vs-offen">/.test(b), 'Fehlender Prozesseigner steht als offen');

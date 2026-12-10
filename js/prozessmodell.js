@@ -18,7 +18,9 @@
  *   status                 Phase im Lebenszyklus: identifiziert · aufnahme · analyse · soll · poc · freigegeben · ausgerollt
  *   prozesseigner          verantwortet den Prozess konzernweit (E-Mail)
  *   standardisierung       gruppeneinheitlich · einheitlicher Rahmen · werksspezifisch,
- *                          mehrere zugleich = Mischform (gespeichert „einheitlich,lokal")
+ *                          mehrere zugleich = Mischform (gespeichert „einheitlich,lokal");
+ *                          dazu die sieben Bausteine als Zusatz „bausteine=eeeerrl“,
+ *                          aus denen die Stufe folgt (siehe PZ_BAUSTEINE)
  *   standardBeurteilung    was davon einheitlich läuft und was das Werk regelt
  *   prioritaet             hoch · mittel · niedrig
  *   naechsteUeberpruefung  JJJJ-MM-TT
@@ -126,6 +128,89 @@ const PZ_STANDARD = [
     text: 'Jedes Werk regelt den Prozess selbst.' },
 ];
 
+/* ── Standardisierung in sieben Bausteinen ───────────────────────────────
+ * Prozente schätzt niemand sicher. Deshalb entscheidet das Prozess-Board je
+ * Prozess sieben Bausteine einzeln: gleich, Rahmen oder je Werk. Die Bausteine
+ * sind die vier Ebenen am Schritt (Rollen, Ablauf, Regeln, Werkzeug) und was
+ * „einheitlicher Rahmen“ gleich hält (Ergebnis, Schnittstellen, Kennzahlen).
+ * Gespeichert im Feld standardisierung als Zusatz „bausteine=eeeerrl“ in der
+ * Reihenfolge von PZ_BAUSTEINE (e gleich, r Rahmen, l je Werk, - offen). Ältere
+ * Leser übergehen den Zusatz. Stehen alle sieben, folgt die Stufe daraus. */
+const PZ_BAUSTEINE = [
+  { key: 'ergebnis',       label: 'Ergebnis',       frage: 'Was kommt am Ende heraus, in welcher Form?' },
+  { key: 'schnittstellen', label: 'Schnittstellen', frage: 'Was geht an andere Ketten, an die Holding, an Systeme?' },
+  { key: 'kennzahlen',     label: 'Kennzahlen',     frage: 'Woran messen wir, ob der Prozess läuft?' },
+  { key: 'regeln',         label: 'Regeln',         frage: 'Welche Vorgaben gelten, etwa Freigabegrenzen oder Vier-Augen-Prinzip?' },
+  { key: 'rollen',         label: 'Rollen',         frage: 'Wer macht was (Rollen, keine Namen)?' },
+  { key: 'ablauf',         label: 'Ablauf',         frage: 'Welche Schritte in welcher Reihenfolge?' },
+  { key: 'werkzeug',       label: 'Werkzeug',       frage: 'Mit welchem System?' },
+];
+const PZ_BAUSTEIN_STUFEN = [
+  { key: 'einheitlich', code: 'e', kurz: 'gleich',
+    text: 'Gleich in allen Werken: eine Vorgabe von außen (Gesetz, Konzernabschluss, Steuer), Daten fließen in Konzernsysteme oder die Werke haben dieselben Kunden oder Lieferanten. Abweichen nur mit Beschluss.' },
+  { key: 'rahmen', code: 'r', kurz: 'Rahmen',
+    text: 'Rahmen gleich, Ausführung je Werk: Das Ergebnis muss vergleichbar sein, die Werke haben aber unterschiedliche Anlagen, Größen oder Systeme.' },
+  { key: 'lokal', code: 'l', kurz: 'je Werk',
+    text: 'Regelt jedes Werk: hängt an Technik, Produkt oder Standort, nach außen geht nichts.' },
+];
+/** Was „einheitlicher Rahmen“ gleich hält: Ziel (Ergebnis), Schnittstellen und Kennzahlen. */
+const PZ_KERN_BAUSTEINE = ['ergebnis', 'schnittstellen', 'kennzahlen'];
+
+/** Die Bausteine aus dem gespeicherten Wert → { ergebnis: 'einheitlich', … }, nur die gesetzten. */
+function pzBausteine(wert) {
+  const roh = Array.isArray(wert) ? wert.map(String) : String(wert == null ? '' : wert).split(/[,+;\s]+/);
+  const t = roh.map(x => /^bausteine=([erl-]{1,7})$/.exec(String(x).trim())).find(Boolean);
+  const out = {};
+  if (!t) return out;
+  PZ_BAUSTEINE.forEach((b, i) => {
+    const st = PZ_BAUSTEIN_STUFEN.find(x => x.code === t[1][i]);
+    if (st) out[b.key] = st.key;
+  });
+  return out;
+}
+/** Bausteine → Zusatz „bausteine=…“, leer, wenn keiner gesetzt ist. */
+function pzBausteineCode(b) {
+  const code = PZ_BAUSTEINE.map(x => {
+    const st = PZ_BAUSTEIN_STUFEN.find(y => y.key === (b || {})[x.key]);
+    return st ? st.code : '-';
+  }).join('');
+  return /[erl]/.test(code) ? 'bausteine=' + code : '';
+}
+/**
+ * Die Stufe aus den sieben Bausteinen, '' solange einer offen ist:
+ * alle gleich → gruppeneinheitlich, alle je Werk → werksspezifisch,
+ * Ergebnis, Schnittstellen und Kennzahlen gleich → einheitlicher Rahmen,
+ * sonst die Mischform der vorkommenden Stufen.
+ */
+function pzStandardAusBausteinen(b) {
+  const w = PZ_BAUSTEINE.map(x => (b || {})[x.key]);
+  if (w.some(x => !x)) return '';
+  if (w.every(x => x === 'einheitlich')) return 'einheitlich';
+  if (w.every(x => x === 'lokal')) return 'lokal';
+  if (PZ_KERN_BAUSTEINE.every(k => b[k] === 'einheitlich')) return 'rahmen';
+  return PZ_STANDARD.map(x => x.key).filter(k => w.includes(k)).join(',');
+}
+/**
+ * Was die Bausteine sagen, oder null ohne Zusatz.
+ * → { werte, anzahl: { einheitlich, rahmen, lokal }, namen: { stufe: [Label] }, gesetzt, vollstaendig,
+ *     zaehl: '4 gleich, 2 Rahmen, 1 je Werk', liste: 'gleich: Ergebnis, … · Rahmen: … · offen: …' }
+ */
+function pzBausteineInfo(wert) {
+  const werte = pzBausteine(wert);
+  const gesetzt = Object.keys(werte).length;
+  if (!gesetzt) return null;
+  const anzahl = {}, namen = {};
+  PZ_BAUSTEIN_STUFEN.forEach(st => {
+    namen[st.key] = PZ_BAUSTEINE.filter(b => werte[b.key] === st.key).map(b => b.label);
+    anzahl[st.key] = namen[st.key].length;
+  });
+  const offen = PZ_BAUSTEINE.filter(b => !werte[b.key]).map(b => b.label);
+  const zaehl = PZ_BAUSTEIN_STUFEN.filter(st => anzahl[st.key]).map(st => `${anzahl[st.key]} ${st.kurz}`).join(', ');
+  const liste = PZ_BAUSTEIN_STUFEN.filter(st => anzahl[st.key]).map(st => `${st.kurz}: ${namen[st.key].join(', ')}`)
+    .concat(offen.length ? [`offen: ${offen.join(', ')}`] : []).join(' · ');
+  return { werte, anzahl, namen, gesetzt, vollstaendig: gesetzt === PZ_BAUSTEINE.length, zaehl, liste };
+}
+
 const PZ_PRIO = [
   { key: 'hoch',    label: 'hoch',    rang: 1, farbe: '#b91c1c' },
   { key: 'mittel',  label: 'mittel',  rang: 2, farbe: '#b45309' },
@@ -218,16 +303,23 @@ function pzStandardAnteile(wert) {
   return out;
 }
 function pzStandardWert(wert) {
+  const b = pzBausteine(wert);
+  const aus = pzStandardAusBausteinen(b);
   const keys = pzStandardKeys(wert);
   const anteile = pzStandardAnteile(wert);
-  return keys.map(k => anteile ? k + ':' + anteile[k] : k).join(',');
+  const stufen = aus || keys.map(k => anteile ? k + ':' + anteile[k] : k).join(',');
+  return [stufen, pzBausteineCode(b)].filter(Boolean).join(',');
 }
 /** Eine Stufe → ihr Eintrag; mehrere → Mischform mit den Stufen in teile (und Anteilen, wenn geschätzt). */
 function pzStandardInfo(key) {
   const keys = pzStandardKeys(key);
   if (!keys.length) return null;
   const teile = keys.map(k => PZ_STANDARD.find(x => x.key === k));
-  if (teile.length === 1) return teile[0];
+  const bi = pzBausteineInfo(key);
+  const bs = bi && bi.vollstaendig ? bi : null;
+  if (teile.length === 1) return bs ? Object.assign({}, teile[0], { bausteine: bs }) : teile[0];
+  if (bs) return { key: pzStandardWert(key), label: 'Mischform (' + bs.zaehl + ')', kurz: 'Mischform', misch: true, teile, anteile: null, bausteine: bs,
+    text: 'Mehrere Stufen in einem Prozess, aus den sieben Bausteinen: ' + bs.liste + '.' };
   const anteile = pzStandardAnteile(key);
   const teil = (t) => t.label + (anteile ? ' ' + anteile[t.key] + ' %' : '');
   return { key: pzStandardWert(key), label: 'Mischform (' + teile.map(teil).join(', ') + ')', kurz: 'Mischform', misch: true, teile, anteile,
@@ -1256,68 +1348,91 @@ function _pzModellEintraegeEinzeln(daten, modelle, heute) {
 
 /* Node-Export nur für Tests. */
 /**
- * Eingabe für den Standardisierungsgrad: ein Kästchen je Stufe (mehrere = Mischform),
- * je Stufe ein geschätzter Anteil in Prozent und die Beurteilung, was einheitlich
- * läuft und was das Werk regelt.
+ * Eingabe für die Standardisierung: je Baustein gleich, Rahmen oder je Werk (oder offen),
+ * dazu die Begründung. Die Stufe rechnet das RMS aus den sieben Antworten. Ein älterer
+ * Eintrag ohne Bausteine bleibt stehen, bis alle sieben entschieden sind.
  * opt: { erbe: Info des Geerbten, disabled, onchange, oninput }
  */
 function pzStandardFeldHtml(id, wert, beurteilung, opt) {
   const o = opt || {};
   const e = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const keys = pzStandardKeys(wert);
-  const anteile = pzStandardAnteile(wert) || {};
+  const b = pzBausteine(wert);
+  // Ein älterer Eintrag gilt weiter, bis alle sieben stehen; eine gerechnete Stufe ist kein älterer Eintrag
+  const alt = pzStandardAusBausteinen(b) ? '' : _pzStandardOhneBausteine(wert);
   const dis = o.disabled ? ' disabled' : '';
   const on = o.onchange ? ` onchange="${o.onchange}"` : '';
-  const ein = o.onchange ? ` oninput="${o.onchange}"` : '';
-  const info = pzStandardInfo(wert);
-  const hinweis = info ? info.text : (o.erbe ? 'Leer: es gilt ' + o.erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform, die Anteile in Prozent schätzen.');
-  return `<div id="${id}" role="group" aria-label="Standardisierungsgrad">${PZ_STANDARD.map(s =>
-    `<label class="ack-check" style="font-weight:500;display:flex;gap:6px;align-items:center" title="${e(s.text)}"><input type="checkbox" value="${s.key}"${keys.includes(s.key) ? ' checked' : ''}${dis}${on}> ${e(s.label)}<input type="number" class="pz-std-anteil" data-stufe="${s.key}" min="0" max="100" step="1" value="${anteile[s.key] == null ? '' : anteile[s.key]}"${dis}${ein} aria-label="Anteil ${e(s.label)} in Prozent" placeholder="%" style="width:72px;margin-left:auto"> %</label>`).join('')}</div>
+  const stufen = [{ key: '', kurz: 'offen', text: 'Noch nicht entschieden.' }].concat(PZ_BAUSTEIN_STUFEN);
+  const zeile = (x) => `<div class="pz-bs-zeile"><span class="pz-bs-name">${e(x.label)}<span class="field-hint">${e(x.frage)}</span></span>
+      <span class="pz-bs-wahl" role="radiogroup" aria-label="${e(x.label)}">${stufen.map(st =>
+        `<label class="pz-bs-knopf pz-bs-${st.key || 'offen'}" title="${e(st.text)}"><input type="radio" name="${id}-${x.key}" value="${st.key}" data-baustein="${x.key}"${(b[x.key] || '') === st.key ? ' checked' : ''}${dis}${on}><span>${e(st.kurz)}</span></label>`).join('')}</span></div>`;
+  return `<div id="${id}" class="pz-bs" role="group" aria-label="Standardisierung in sieben Bausteinen" data-alt="${e(alt)}">${PZ_BAUSTEINE.map(zeile).join('')}</div>
     <input type="text" id="${id}-beurteilung" value="${e(beurteilung)}"${dis}${o.oninput ? ` oninput="${o.oninput}"` : ''} maxlength="300"
-      placeholder="Beurteilung: was läuft einheitlich, was regelt das Werk?" style="margin-top:4px;width:100%">
-    <span class="field-hint" id="${id}-hinweis">${e(hinweis)}</span>`;
+      placeholder="Begründung: warum so eingestuft, was regelt das Werk?" style="margin-top:6px;width:100%">
+    <span class="field-hint" id="${id}-hinweis">${e(pzStandardHinweisText(_pzStandardTeile(wert), o.erbe))}</span>`;
 }
-/** Die angekreuzten Stufen der Eingabe, mit Anteil, wo einer eingetragen ist (ungeprüft). */
+/** Der Teil des Werts ohne Bausteine (Stufen, ggf. mit Anteilen). */
+function _pzStandardOhneBausteine(wert) {
+  const keys = pzStandardKeys(wert);
+  const anteile = pzStandardAnteile(wert);
+  return keys.map(k => anteile ? k + ':' + anteile[k] : k).join(',');
+}
+/** Ein gespeicherter Wert als Liste seiner Teile, wie die Eingabe sie liefert. */
+function _pzStandardTeile(wert) {
+  return String(pzStandardWert(wert) || '').split(',').filter(Boolean);
+}
+/** Was in der Eingabe steht: die Teile des älteren Eintrags und der Zusatz der Bausteine (ungeprüft). */
 function _pzStandardEingabe(id) {
   if (typeof document === 'undefined') return [];
-  const kaesten = /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(`#${id} input[type=checkbox]`)]);
-  return kaesten.filter(x => x.checked).map(x => {
-    const feld = /** @type {HTMLInputElement|null} */ (document.querySelector(`#${id} input.pz-std-anteil[data-stufe="${x.value}"]`));
-    const v = feld ? String(feld.value || '').trim() : '';
-    return /^\d{1,3}$/.test(v) ? x.value + ':' + Number(v) : x.value;
-  });
+  const feld = document.getElementById(id);
+  const alt = feld && typeof feld.getAttribute === 'function' ? String(feld.getAttribute('data-alt') || '') : '';
+  const b = {};
+  /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll(`#${id} input[type=radio]:checked`)])
+    .forEach(x => { if (x.value) b[x.getAttribute('data-baustein') || ''] = x.value; });
+  return alt.split(',').filter(Boolean).concat([pzBausteineCode(b)].filter(Boolean));
 }
-/** Die angekreuzten Stufen der Eingabe als gespeicherter Wert. Anteile zählen nur, wenn sie zusammen 100 ergeben. */
+/** Die Eingabe als gespeicherter Wert: Stufe aus den Bausteinen, solange einer offen ist der ältere Eintrag. */
 function pzStandardGewaehlt(id) {
   return pzStandardWert(_pzStandardEingabe(id));
 }
-/** Die Beurteilung der Eingabe, ohne Trenner des Markers. */
+/** Die Begründung der Eingabe, ohne Trenner des Markers. */
 function pzStandardBeurteilungGewaehlt(id) {
   const el = typeof document === 'undefined' ? null : /** @type {HTMLInputElement|null} */ (document.getElementById(id + '-beurteilung'));
   return el ? String(el.value || '').replace(/[|\[\]\r\n]/g, ' ').trim() : '';
 }
-/** Hinweis unter der Eingabe nachziehen, wenn Kästchen wechseln. */
+/** Hinweis unter der Eingabe nachziehen, wenn eine Antwort wechselt. */
 function pzStandardHinweis(id, erbe) {
   const el = typeof document === 'undefined' ? null : document.getElementById(id + '-hinweis');
   if (el) el.textContent = pzStandardHinweisText(_pzStandardEingabe(id), erbe);
 }
-/** Der Hinweis zur Eingabe: was die Wahl bedeutet, und ob die Anteile aufgehen. */
+/** Der Hinweis zur Eingabe: was aus den Bausteinen folgt, wie viele noch offen sind, oder was bisher gilt. */
 function pzStandardHinweisText(eingabe, erbe) {
+  const bi = pzBausteineInfo(eingabe);
   const info = pzStandardInfo(eingabe);
-  if (!info) return erbe ? 'Leer: es gilt ' + erbe.label + '.' : 'Entscheidet das Prozess-Board je Konzernprozess. Mehrere Kästchen = Mischform, die Anteile in Prozent schätzen.';
-  const zahlen = (Array.isArray(eingabe) ? eingabe : []).map(t => /:(\d+)$/.exec(t)).filter(Boolean).map(m => Number(m[1]));
-  if (info.misch && zahlen.length && !info.anteile) {
-    const summe = zahlen.reduce((a, b) => a + b, 0);
-    return zahlen.length < info.teile.length
-      ? 'Für jede angekreuzte Stufe einen Anteil eintragen. Gespeichert werden die Anteile erst, wenn sie zusammen 100 % ergeben.'
-      : `Die Anteile ergeben ${summe} %. Gespeichert werden sie erst, wenn sie zusammen 100 % ergeben.`;
+  const n = PZ_BAUSTEINE.length;
+  if (bi && bi.vollstaendig) {
+    const st = pzStandardInfo(pzStandardAusBausteinen(bi.werte));
+    return `Ergibt: ${st ? st.label : 'offen'}${st && !st.misch ? ` (${bi.zaehl})` : ''}.`;
   }
-  return info.text;
+  if (bi) return `${bi.gesetzt} von ${n} Bausteinen entschieden. Die Stufe ergibt sich, wenn alle ${n} stehen.`
+    + (info ? ` Bis dahin gilt der bisherige Eintrag: ${info.label}.` : '');
+  if (info) {
+    // Älterer Eintrag: Stufen, vielleicht mit geschätzten Anteilen
+    const zahlen = (Array.isArray(eingabe) ? eingabe : []).map(t => /:(\d+)$/.exec(t)).filter(Boolean).map(m => Number(m[1]));
+    if (info.misch && zahlen.length && !info.anteile) {
+      const summe = zahlen.reduce((a, c) => a + c, 0);
+      return zahlen.length < info.teile.length
+        ? 'Für jede angekreuzte Stufe einen Anteil eintragen. Gespeichert werden die Anteile erst, wenn sie zusammen 100 % ergeben.'
+        : `Die Anteile ergeben ${summe} %. Gespeichert werden sie erst, wenn sie zusammen 100 % ergeben.`;
+    }
+    return `Bisher ohne Bausteine: ${info.label}. ${info.anteile ? info.text + ' ' : ''}Sobald alle ${n} Bausteine entschieden sind, ergibt sich die Stufe daraus.`;
+  }
+  return erbe ? 'Leer: es gilt ' + erbe.label + '.'
+    : `Je Baustein: gleich, Rahmen oder je Werk. Die Stufe ergibt sich aus den ${n} Antworten, entschieden wird im Prozess-Board.`;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    pzStandardAnteile, pzStandardHinweisText, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
+    pzStandardAnteile, pzStandardHinweisText, PZ_BAUSTEINE, PZ_BAUSTEIN_STUFEN, pzBausteine, pzBausteineCode, pzStandardAusBausteinen, pzBausteineInfo, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
     pzVglNotizenNormal, pzVglNotizZeilen, pzVglNotizenAusText,
     pzPhase, pzNaechstePhase, PZ_PHASEN, pzKarten, pzKriterien, pzAbloesung, pzNachfolgerKandidaten, pzKinderAusText, pzHauptprozesse,
     PZ_POC_ERGEBNIS, PZ_POC_BEWERTUNG, PZ_POC_TEXTZEILE, PZ_POC_KRIT_TEXTZEILE, pzPocNormal, pzPocLeer, pzPocStand, pzPocKurz,

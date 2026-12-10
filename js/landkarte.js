@@ -3708,7 +3708,7 @@ function _lkPzBlock(k) {
       <div style="font-weight:700;font-size:.86rem;margin-bottom:4px">Prozessmanagement</div>
       ${zeile('Phase', `<span class="lk-pz" style="--pz-c:${st.farbe}">${esc(st.label)}</span>`, 'lk-pz-status')}
       ${zeile('Prozesseigner', eig.upn ? `<a href="mailto:${esc(eig.upn)}">${esc(lkPersonName(eig.upn))}</a>${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>', 'lk-pz-eigner')}
-      ${zeile('Standardisierung', si ? `${esc(si.label)}${std.geerbt ? geerbt : ''}${std.beurteilung ? `<div class="field-hint">${esc(std.beurteilung)}</div>` : ''}` : '<span class="field-hint">noch nicht entschieden</span>', 'lk-pz-std')}
+      ${zeile('Standardisierung', _lkPzStandardWert(std, si, geerbt), 'lk-pz-std')}
       ${zeile('Priorität', prio ? `<span style="color:${prio.farbe};font-weight:600">${esc(prio.label)}</span>` : '<span class="field-hint">nicht priorisiert</span>', 'lk-pz-prio')}
       ${zeile('Nächste Überprüfung', pruef, 'lk-pz-termin')}
       ${typeof pzReifegrad === 'function' ? _lkPzReifeZeilen(k, zeile) : ''}
@@ -3716,6 +3716,14 @@ function _lkPzBlock(k) {
 }
 
 /** Reifegrad und Kennzahlen in der Kachel-Ansicht. */
+/** Der Wert der Zeile „Standardisierung“: Stufe, die sieben Bausteine (oder wie viele stehen), Begründung. */
+function _lkPzStandardWert(std, si, geerbt) {
+  const bi = typeof pzBausteineInfo === 'function' ? pzBausteineInfo(std.key) : null;
+  const kopf = si ? `${esc(si.label)}${std.geerbt ? geerbt : ''}`
+    : `<span class="field-hint">noch nicht entschieden${bi ? `, ${bi.gesetzt} von ${PZ_BAUSTEINE.length} Bausteinen stehen` : ''}</span>`;
+  return kopf + (bi ? `<div class="field-hint">${esc(bi.liste)}</div>` : '')
+    + (std.beurteilung ? `<div class="field-hint">${esc(std.beurteilung)}</div>` : '');
+}
 function _lkPzReifeZeilen(k, zeile) {
   const rg = pzReifegradInfo(pzReifegrad(k).key);
   const kz = pzKennzahlenVon(_lkDaten, _lkWerk, k);

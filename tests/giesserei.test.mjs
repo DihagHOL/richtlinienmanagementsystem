@@ -143,6 +143,17 @@ ok(/Rechnung prüfen: noch nicht entschieden\./.test(t('mischform')) && /Rechnun
   ok(misch('einheitlich,rahmen').text === 'Rechnung prüfen: Mischform aus gleich und Rahmen, Anteile offen.', 'Mischform ohne Anteile');
   const e = misch('rahmen');
   ok(e.text === 'Rechnung prüfen: einheitlicher Rahmen.' && e.m[0].anteil === 100, 'Eine Stufe: das ganze Teil');
+  const bs = misch('rahmen,bausteine=eeeerrl');
+  ok(bs.text === 'Rechnung prüfen: einheitlicher Rahmen, 4 gleich, 2 Rahmen, 1 je Werk.', `Mit Bausteinen: Stufe und Zählung (${bs.text})`);
+  ok(bs.m.map(x => x.key + ':' + x.bausteine.length).join() === 'einheitlich:4,rahmen:2,lokal:1' && bs.m[2].bausteine[0] === 'Werkzeug', 'Das Gussteil zeigt die Bausteine je Zone');
+  ok(misch('bausteine=ee-----').text === 'Rechnung prüfen: 2 von 7 Bausteinen entschieden.', 'Halb entschieden: wie viele stehen');
+  ok(misch('bausteine=errelll').text === 'Rechnung prüfen: Mischform (2 gleich, 2 Rahmen, 3 je Werk).', 'Mischform aus den Bausteinen');
+}
+{
+  const z = w(`_lkPzStandardWert({ key: 'rahmen,bausteine=eeeerrl', geerbt: false, beurteilung: 'Werkzeug je Gesellschaft' }, pzStandardInfo('rahmen,bausteine=eeeerrl'), '')`);
+  ok(/^einheitlicher Rahmen<div class="field-hint">gleich: Ergebnis, Schnittstellen, Kennzahlen, Regeln · Rahmen: Rollen, Ablauf · je Werk: Werkzeug<\/div><div class="field-hint">Werkzeug je Gesellschaft<\/div>$/.test(z),
+    'Im Prozess: Stufe, Bausteine und Begründung');
+  ok(/noch nicht entschieden, 2 von 7 Bausteinen stehen/.test(w(`_lkPzStandardWert({ key: 'bausteine=e-r----', geerbt: false, beurteilung: '' }, null, '')`)), 'Im Prozess: wie viele Bausteine stehen');
 }
 ok(/ziel: _gzStdZeile \}\)\);/.test(lies('js/giesserei.js')) && /data-pz="\$\{feld\}"/.test(lies('js/landkarte.js')), 'Im Prozess zeigt die Vorführung auf die Zeile Standardisierung');
 

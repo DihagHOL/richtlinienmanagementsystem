@@ -95,24 +95,26 @@ function pvsFolien(d) {
   folien.push(_pvsFolie('standard',
     `<h2>Standardisierung: meist eine Mischform</h2>
      <div class="vs-karten">${(d.stufen || []).map(s => `<div class="vs-karte"><h3>${_pvsEsc(s.label)}</h3><p>${_pvsEsc(s.text)}</p></div>`).join('')}</div>
-     <p class="vs-satz">Übergreifende Prozesse haben fast immer Teile aus allen drei Stufen. Je Prozess wird geschätzt, wie viel Prozent auf jede Stufe fallen, und kurz beurteilt, was einheitlich läuft und was das Werk regelt.</p>`,
-    'Im RMS je Prozess: Stufen ankreuzen, Anteile in Prozent schätzen, kurz beurteilen'));
+     <p class="vs-satz">Übergreifende Prozesse haben fast immer Teile aus allen drei Stufen. Je Prozess entscheidet das Prozess-Board sieben Bausteine einzeln: gleich, Rahmen oder je Werk. Daraus ergibt sich die Stufe.</p>
+     <p class="vs-klein">Bausteine: ${_pvsEsc((typeof PZ_BAUSTEINE !== 'undefined' ? PZ_BAUSTEINE : []).map(b => b.label).join(', ') || 'Ergebnis, Schnittstellen, Kennzahlen, Regeln, Rollen, Ablauf, Werkzeug')}</p>`,
+    'Im RMS je Prozess: sieben Bausteine einstufen und kurz begründen'));
 
   // Eingeschätzte Prozesse als Balken, je Stufe ihr Anteil. Ohne Einschätzung keine Folie.
   const anteile = d.anteile || [];
   if (anteile.length) {
     const zeigen = anteile.slice(0, 5);
+    // Mit Bausteinen: Breite nach Anzahl, Aufschrift „4 gleich“; ältere Schätzungen in Prozent
     const balken = (a) => PVS_STUFEN.filter(s => a.anteile[s.key]).map(s =>
-      `<span class="vs-b-${s.key}" style="width:${Number(a.anteile[s.key])}%" title="${_pvsEsc(s.label)}">${Number(a.anteile[s.key])} %</span>`).join('');
+      `<span class="vs-b-${s.key}" style="width:${Number(a.anteile[s.key])}%" title="${_pvsEsc(s.label)}">${a.zaehl ? `${Number(a.zaehl[s.key])} ${_pvsEsc(s.kurz)}` : `${Number(a.anteile[s.key])} %`}</span>`).join('');
     folien.push(_pvsFolie('anteile',
-      `<h2>Standardisierung in Prozent</h2>
+      `<h2>Standardisierung je Prozess</h2>
        <div class="vs-inhalt">
        <p class="vs-legende">${PVS_STUFEN.map(s => `<span class="vs-b-${s.key}">${_pvsEsc(s.label)}</span>`).join('')}</p>
        ${zeigen.map(a => `<div class="vs-anteil"><p class="vs-frage">${_pvsEsc(a.name)}${(a.werke || []).length ? ` <span class="vs-klein">${_pvsEsc(a.werke.join(', '))}</span>` : ''}</p>
          <div class="vs-balken">${balken(a)}</div>${a.beurteilung ? `<p class="vs-klein">${_pvsEsc(a.beurteilung)}</p>` : ''}</div>`).join('')}
-       ${anteile.length > zeigen.length ? `<p class="vs-klein">und ${anteile.length - zeigen.length} weitere eingeschätzte Prozesse</p>` : ''}
+       ${anteile.length > zeigen.length ? `<p class="vs-klein">und ${anteile.length - zeigen.length} weitere eingestufte Prozesse</p>` : ''}
        </div>`,
-      `Schätzung je Prozess im RMS. ${d.zahlen && d.zahlen.gesamt ? `${anteile.length} von ${d.zahlen.gesamt} Prozessen sind in Prozent eingeschätzt.` : ''}`));
+      `Aus den sieben Bausteinen je Prozess im RMS. ${d.zahlen && d.zahlen.gesamt ? `${anteile.length} von ${d.zahlen.gesamt} Prozessen sind eingestuft.` : ''}`));
   }
 
   // Verantwortung je Kette: wie viele eine verantwortliche Person haben, und welche noch nicht.
@@ -229,9 +231,9 @@ function pvsLuecken(z) {
 
 /** Die drei Stufen für die Balken, in fester Reihenfolge. */
 const PVS_STUFEN = [
-  { key: 'einheitlich', label: 'gruppeneinheitlich' },
-  { key: 'rahmen', label: 'einheitlicher Rahmen' },
-  { key: 'lokal', label: 'werksspezifisch' },
+  { key: 'einheitlich', label: 'gruppeneinheitlich', kurz: 'gleich' },
+  { key: 'rahmen', label: 'einheitlicher Rahmen', kurz: 'Rahmen' },
+  { key: 'lokal', label: 'werksspezifisch', kurz: 'je Werk' },
 ];
 
 /* ── Daten aus dem RMS einsammeln ──────────────────────────────────────── */
@@ -381,11 +383,17 @@ function pvsDaten() {
   const gewaehlt = angaben.beispiele.map(s => alle.find(e => pvsSchluessel(e) === s)).filter(Boolean);
   const beispiele = (gewaehlt.length ? gewaehlt : _pvsBeispielVorschlag(alle)).map(e => _pvsBeispiel(alle, e));
 
-  // In Prozent eingeschätzt: je Name einmal, der eigene Eintrag zählt (nicht der geerbte).
+  // Eingestuft: alle sieben Bausteine (Breite nach Anzahl) oder ältere Schätzung in Prozent.
+  // Je Name einmal, der eigene Eintrag zählt (nicht der geerbte).
   const geschaetzt = new Map();
-  alle.filter(e => e.standard && !e.standard.geerbt && pzStandardAnteile(e.standard.key)).forEach(e => {
+  const bausteineVon = (e) => { const bi = typeof pzBausteineInfo === 'function' ? pzBausteineInfo(e.standard.key) : null; return bi && bi.vollstaendig ? bi : null; };
+  alle.filter(e => e.standard && !e.standard.geerbt && (bausteineVon(e) || pzStandardAnteile(e.standard.key))).forEach(e => {
     const s = pzSchluessel(e.kachel.name);
-    if (!geschaetzt.has(s)) geschaetzt.set(s, { name: e.kachel.name, werke: _pvsWerkeVon(alle, e), anteile: pzStandardAnteile(e.standard.key), beurteilung: e.standard.beurteilung || '' });
+    if (geschaetzt.has(s)) return;
+    const bi = bausteineVon(e);
+    const anteile = bi ? Object.fromEntries(PVS_STUFEN.map(st => [st.key, Number((bi.anzahl[st.key] / PZ_BAUSTEINE.length * 100).toFixed(1))])) : pzStandardAnteile(e.standard.key);
+    geschaetzt.set(s, { name: e.kachel.name, werke: _pvsWerkeVon(alle, e), anteile, zaehl: bi ? bi.anzahl : null,
+      beurteilung: [bi ? bi.liste : '', e.standard.beurteilung || ''].filter(Boolean).join('. ') });
   });
 
   const { ebenen, platzhalter, beitrag } = _pvsEbenen(kk);

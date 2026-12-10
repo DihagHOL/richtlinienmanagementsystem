@@ -71,7 +71,8 @@ function lkBerichtDaten(daten, werk, opt) {
 
   const ohneEigner = ketten.filter(k => !eigner(k));
   const ohneProzesse = ketten.filter(k => !kinder(k).length);
-  const ohneStandard = ketten.filter(k => !String(k.standardisierung || '').trim());
+  // Nur Stufen zählen; halb entschiedene Bausteine („bausteine=ee-----“) sind noch keine
+  const ohneStandard = ketten.filter(k => !String(k.standardisierung || '').split(/[,+;\s]+/).some(t => /^[a-z]+(:\d{1,3})?$/.test(t)));
   const geltungOffen = kacheln.filter(k => !istAbgeloest(k) && offenGeltung(k));
   const ohneKette = ketten.length ? prozesse.filter(p => !ketteVon.has(p.id)) : [];
   const mehrfach = prozesse.filter(p => (ketteVon.get(p.id) || []).length > 1);

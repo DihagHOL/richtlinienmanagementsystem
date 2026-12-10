@@ -2137,6 +2137,24 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .gz-boden { pointer-events: none; font-size: 13px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--c);
   background: rgba(255,255,255,.78); padding: 3px 9px; border-radius: 6px; }
 .vf-feld.gz-start { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* Standardisierung in sieben Bausteinen (pzStandardFeldHtml in js/prozessmodell.js) */
+.pz-bs { display: grid; gap: 2px; }
+.pz-bs-zeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--c-border); }
+.pz-bs-name { flex: 1 1 200px; font-weight: 600; font-size: .86rem; }
+.pz-bs-name .field-hint { display: block; font-weight: 400; margin: 0; }
+.pz-bs-wahl { display: inline-flex; border: 1px solid var(--c-border); border-radius: 6px; overflow: hidden; flex: none; }
+.pz-bs-knopf { position: relative; cursor: pointer; margin: 0; }
+.pz-bs-knopf input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pz-bs-knopf span { display: inline-block; padding: 4px 10px; font-size: .78rem; font-weight: 600; color: var(--c-muted); background: #fff; }
+.pz-bs-knopf + .pz-bs-knopf span { border-left: 1px solid var(--c-border); }
+.pz-bs-knopf input:checked + span { color: #fff; background: var(--pz-bs-c); }
+.pz-bs-knopf input:focus-visible + span { outline: 2px solid #17509E; outline-offset: -2px; }
+.pz-bs-knopf input:disabled + span { cursor: default; opacity: .6; }
+.pz-bs-offen { --pz-bs-c: #94a3b8; }
+.pz-bs-einheitlich { --pz-bs-c: #1A2644; }
+.pz-bs-rahmen { --pz-bs-c: #F08300; }
+.pz-bs-lokal { --pz-bs-c: #6b7280; }
 .gz-zone-anker { width: 0; height: 0; pointer-events: none; }
 .gz-zone { display: none; position: absolute; left: 8px; top: -14px; white-space: nowrap; background: #fff; color: #1A2644; font-size: 13px; font-weight: 700;
   border-left: 5px solid var(--c); border-radius: 6px; padding: 4px 10px; box-shadow: 0 3px 10px rgba(26,38,68,.18); }
