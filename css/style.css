@@ -2155,6 +2155,29 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .pz-bs-einheitlich { --pz-bs-c: #1A2644; }
 .pz-bs-rahmen { --pz-bs-c: #F08300; }
 .pz-bs-lokal { --pz-bs-c: #6b7280; }
+
+/* Fokus auf der Landkarte (Priorität hoch, lkNurFokus in js/landkarte.js) */
+.lk-fokus-marke { color: #F08300; font-size: .8rem; margin-left: 3px; line-height: 1; }
+.lk-fokus-aus { opacity: .32; }
+.lk-fokus-aus:hover, .lk-fokus-aus:focus-within { opacity: .75; }
+.lk-unterzeile.lk-fokus-an > .lk-unterzeile-kopf a { font-weight: 700; }
+
+/* Geltungsbereich für eine Kette (lkKetteGeltungDialog) */
+.lk-gk-werke { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.lk-gk-liste { display: grid; gap: 2px; max-height: 46vh; overflow: auto; border: 1px solid var(--c-border); border-radius: 6px; padding: 6px 8px; }
+
+/* Board-Mappe (js/prozessboard.js) */
+.pbm-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 6px; font-size: .92rem; color: var(--c-navy, #1A2644); }
+.pbm-h .btn { margin-left: auto; }
+.pbm-liste { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.pbm-punkt { font-size: .86rem; }
+.pbm-punkt .pbm-beschluss { margin-top: 4px; width: 100%; }
+.pbm-zeile { display: flex; align-items: center; gap: 8px; }
+.pbm-offen { display: inline-block; margin: 2px 6px 0 0; padding: 1px 7px; border-radius: 10px; font-size: .74rem; background: #fff7ed; color: #b45309; border: 1px solid #fed7aa; }
+.pbm-aenderungen { margin: 0; padding-left: 18px; font-size: .82rem; display: grid; gap: 3px; max-height: 30vh; overflow: auto; }
+.pbm-gruppe { border-bottom: 1px solid var(--c-border); padding: 6px 0; }
+.pbm-gruppe summary { cursor: pointer; }
+.pbm-gruppe .ack-check { display: flex; margin: 3px 0 3px 18px; }
 .gz-zone-anker { width: 0; height: 0; pointer-events: none; }
 .gz-zone { display: none; position: absolute; left: 8px; top: -14px; white-space: nowrap; background: #fff; color: #1A2644; font-size: 13px; font-weight: 700;
   border-left: 5px solid var(--c); border-radius: 6px; padding: 4px 10px; box-shadow: 0 3px 10px rgba(26,38,68,.18); }

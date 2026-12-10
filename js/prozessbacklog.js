@@ -140,7 +140,7 @@ function renderProzessBacklog() {
       </select>
       <select onchange="pbSetPrio(this.value)" style="max-width:170px" aria-label="Priorität filtern">
         <option value=""${sel('', _pbPrio)}>Jede Priorität</option>
-        ${PZ_PRIO.map(p => `<option value="${p.key}"${sel(p.key, _pbPrio)}>Priorität ${esc(p.label)}</option>`).join('')}
+        ${PZ_PRIO.map(p => `<option value="${p.key}"${sel(p.key, _pbPrio)}>Priorität ${esc(p.label)}${typeof PZ_FOKUS_PRIO !== 'undefined' && p.key === PZ_FOKUS_PRIO ? ' (Fokus)' : ''}</option>`).join('')}
         <option value="ohne"${sel('ohne', _pbPrio)}>nicht priorisiert</option>
       </select>
       <select onchange="pbSetStandard(this.value)" style="max-width:210px" aria-label="Standardisierungsgrad filtern">
@@ -275,6 +275,7 @@ function _pbKarteHtml(e, schreiben) {
       <div class="pb-karte-kopf">
         <a href="#" onclick="event.preventDefault();${oeffnen}" title="${modell ? 'Modell öffnen' : 'In der Landkarte öffnen'}">${modell ? '🔀 ' : ''}${esc(k.name)}</a>
         ${pzNrText(k) ? `<span class="pb-nr">${esc(pzNrText(k))}</span>` : ''}
+        ${typeof pzIstFokus === 'function' && pzIstFokus(e) ? '<span class="lk-fokus-marke" title="Fokus des Prozess-Boards (Priorität hoch)">★</span>' : ''}
       </div>
       <div class="pb-karte-meta">
         <span class="pb-tag">${esc(e.werk ? werkLabel : 'ohne Ablage')}</span>

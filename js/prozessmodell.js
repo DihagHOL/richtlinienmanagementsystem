@@ -327,6 +327,43 @@ function pzStandardInfo(key) {
       : 'Mehrere Stufen in einem Prozess. Welcher Teil wie läuft, steht in der Beurteilung. Die Anteile in Prozent lassen sich schätzen.' };
 }
 function pzPrioInfo(key) { return PZ_PRIO.find(x => x.key === key) || null; }
+
+/* ── Fokus: die Hebel ────────────────────────────────────────────────
+ * Priorität „hoch“ heißt Fokus: die wenigen Prozesse, die täglich mehrfach
+ * angefasst werden und deshalb zuerst gemacht werden. Karte, Backlog, Bericht
+ * und Board-Mappe zeigen sie zuerst. Was sonst erst identifiziert ist, ruht
+ * und wird dort nur gezählt, nicht als Lücke aufgeführt. Gewählt wird im
+ * Prozess-Board (js/prozessboard.js). */
+const PZ_FOKUS_PRIO = 'hoch';
+/** Ist der Prozess im Fokus? Nimmt eine Kachel (prioritaet) oder einen Eintrag (prio). */
+function pzIstFokus(x) { return !!x && (x.prio === PZ_FOKUS_PRIO || x.prioritaet === PZ_FOKUS_PRIO); }
+/**
+ * Was einem Prozess im Fokus noch fehlt, in der Reihenfolge, in der es das
+ * Board entscheidet. kette: die Kachel der Kette (ihre Kennzahl zählt mit).
+ * → [{ key, text }]
+ */
+function pzFokusOffen(daten, werk, k, kette, heute) {
+  const out = [];
+  if (!k) return out;
+  const n = PZ_BAUSTEINE.length;
+  const std = pzStandard(daten, werk, k);
+  const bi = pzBausteineInfo(std.key);
+  if (!(bi && bi.vollstaendig)) {
+    const alt = pzStandardInfo(std.key);
+    out.push({ key: 'standard', text: bi ? `Standardisierung: ${bi.gesetzt} von ${n} Bausteinen entschieden`
+      : alt ? `Standardisierung ohne Bausteine (bisher ${alt.label})` : 'Standardisierung offen' });
+  }
+  if (Array.isArray(k.offen) && k.offen.includes('geltung')) out.push({ key: 'geltung', text: 'Geltungsbereich offen' });
+  if (!pzEigner(daten, werk, k).upn) out.push({ key: 'eigner', text: 'Prozesseigner offen' });
+  if (!(Array.isArray(k.prozesse) && k.prozesse.length)) out.push({ key: 'modell', text: 'Ablauf noch nicht modelliert' });
+  if (!pzKennzahlenVon(daten, werk, k).liste.length && !(kette && pzKpiNormal(kette.kennzahlen).length)) {
+    out.push({ key: 'kennzahl', text: 'Kennzahl offen, weder am Prozess noch an der Kette' });
+  }
+  const p = pzUeberpruefung(k, heute);
+  if (p.stufe === 'ueberfaellig') out.push({ key: 'termin', text: 'Überprüfung überfällig' });
+  else if (p.stufe === 'fehlt') out.push({ key: 'termin', text: 'Überprüfungstermin fehlt' });
+  return out;
+}
 function pzReifegradInfo(key) { return PZ_REIFEGRAD.find(x => x.key === String(key == null ? '' : key)) || null; }
 function pzRichtungInfo(key) { return PZ_RICHTUNG.find(x => x.key === key) || PZ_RICHTUNG[0]; }
 
@@ -1432,7 +1469,7 @@ function pzStandardHinweisText(eingabe, erbe) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    pzStandardAnteile, pzStandardHinweisText, PZ_BAUSTEINE, PZ_BAUSTEIN_STUFEN, pzBausteine, pzBausteineCode, pzStandardAusBausteinen, pzBausteineInfo, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
+    pzStandardAnteile, pzStandardHinweisText, PZ_BAUSTEINE, PZ_BAUSTEIN_STUFEN, pzBausteine, pzBausteineCode, pzStandardAusBausteinen, pzBausteineInfo, PZ_FOKUS_PRIO, pzIstFokus, pzFokusOffen, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
     pzVglNotizenNormal, pzVglNotizZeilen, pzVglNotizenAusText,
     pzPhase, pzNaechstePhase, PZ_PHASEN, pzKarten, pzKriterien, pzAbloesung, pzNachfolgerKandidaten, pzKinderAusText, pzHauptprozesse,
     PZ_POC_ERGEBNIS, PZ_POC_BEWERTUNG, PZ_POC_TEXTZEILE, PZ_POC_KRIT_TEXTZEILE, pzPocNormal, pzPocLeer, pzPocStand, pzPocKurz,

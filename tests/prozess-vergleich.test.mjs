@@ -216,7 +216,7 @@ const P = lies('js/prozesse.js'), B = lies('js/prozessbacklog.js');
 ok(/typeof pvMoeglich === 'function' && pvMoeglich\(itemId\)\) \? `<button type="button" onclick="pvOeffnen\(\$\{jsArg\(itemId\)\}, \$\{jsArg\(itemId\)\}\)"/.test(P), 'Modellansicht: „⇄ Vergleich IST/SOLL", wenn es IST-Modelle gibt');
 ok(/\(e\.istModelle \|\| \[\]\)\.length && typeof pvOeffnen === 'function' \? `<button type="button" class="pb-angaben pb-vergleich" onclick="pvOeffnen\(\$\{jsArg\(k\.id\)\}, 'backlog'\)"/.test(B), 'Backlog: an jeder Karte mit IST-Modellen');
 const MO = lies('js/module.js');
-ok(/'prozessfreigabe', 'prozessvergleich', 'landkarte', 'landkartebericht', 'prozessmatrix'/.test(MO) && /'prozessfreigabe', 'prozessvergleich', 'landkarte', 'landkartebericht', 'notfall'/.test(MO), 'Das Modul lädt mit den Prozessen (auch in der Notfall-Ansicht)');
+ok(/'prozessfreigabe', 'prozessvergleich', 'landkarte', 'landkartebericht', ('prozessboard', )?'prozessmatrix'/.test(MO) && /'prozessfreigabe', 'prozessvergleich', 'landkarte', 'landkartebericht', ('prozessboard', )?'notfall'/.test(MO), 'Das Modul lädt mit den Prozessen (auch in der Notfall-Ansicht)');
 const D = lies('js/dokumentation.js');
 ok(/⇄ Vergleich IST\/SOLL/.test(D) && /Gegenüberstellung/.test(D) && /Vergleich mit dem IST/.test(D), 'Die Dokumentation beschreibt den Vergleich');
 

@@ -5,8 +5,8 @@
  * =============================
  * Der Knopf „📊 C-Level-Bericht“ in der Leiste einer Karte mit Ketten erzeugt
  * aus den Daten eine Druckfassung für die Geschäftsführung. Kompakt, etwa zwei
- * Seiten: Kennzahlen, Prozesseigner je Kette, offene Entscheidungen und die
- * Verantwortungsketten im Betrieb. Die BIA und die abgelösten Karten stehen
+ * Seiten: Kennzahlen, Prozesseigner und Kennzahl je Kette, der Fokus (Priorität
+ * hoch), offene Entscheidungen und die Verantwortungsketten im Betrieb. Die BIA und die abgelösten Karten stehen
  * vorerst nicht darin, die vollständige Prozessliste steht in der Landkarte.
  *
  * lkBerichtDaten und lkBerichtHtml sind rein (getestet ohne Browser),
@@ -54,9 +54,11 @@ function lkBerichtDaten(daten, werk, opt) {
   ketten.forEach(kt => kinder(kt).forEach(p => ketteVon.set(p.id, (ketteVon.get(p.id) || []).concat(kt))));
 
   const geltung = (p) => { const g = Array.isArray(p.geltung) ? p.geltung : []; return !g.length ? '' : g.includes('ALLE') ? 'alle Standorte' : g.join(', '); };
+  // Eine Kennzahl je Kette genügt (siehe Board-Mappe); gezeigt wird die erste.
+  const kpiKette = (kt) => { const l = typeof pzKpiNormal === 'function' ? pzKpiNormal(kt.kennzahlen) : (Array.isArray(kt.kennzahlen) ? kt.kennzahlen : []); return l.length ? String(l[0].name || '') : ''; };
   const zeileKette = (kt) => {
     const ps = kinder(kt);
-    return { nr: nr(kt), name: kt.name || '', eigner: name(eigner(kt)), prozesse: ps.length,
+    return { nr: nr(kt), name: kt.name || '', eigner: name(eigner(kt)), kennzahl: kpiKette(kt), prozesse: ps.length,
       modelliert: ps.filter(p => Array.isArray(p.prozesse) && p.prozesse.length).length,
       // Die Prozesse selbst, für das Prozessverzeichnis im Managementhandbuch.
       liste: ps.map(p => ({ nr: nr(p), name: p.name || '', modell: Array.isArray(p.prozesse) && p.prozesse.length > 0,
@@ -70,6 +72,12 @@ function lkBerichtDaten(daten, werk, opt) {
     werke: p.kette.werke.slice(), rollen: (Array.isArray(p.kette.rollen) ? p.kette.rollen : []).slice() }));
 
   const ohneEigner = ketten.filter(k => !eigner(k));
+  const ohneKpi = ketten.filter(k => !kpiKette(k));
+  // Fokus: Priorität hoch. Was ihm fehlt, rechnet das Prozessmodell (ohne Modell: nur die Liste).
+  const ketteDirekt = (p) => (ketteVon.get(p.id) || [])[0] || null;
+  const fokus = prozesse.filter(p => p.prioritaet === 'hoch').map(p => ({ nr: nr(p), name: p.name || '', kette: (ketteDirekt(p) || {}).name || '',
+    offen: typeof pzFokusOffen === 'function' ? pzFokusOffen(daten, werk, p, ketteDirekt(p)).map(x => x.text) : [] }));
+  const ruhen = prozesse.filter(p => p.prioritaet !== 'hoch' && (!p.status || p.status === 'identifiziert')).length;
   const ohneProzesse = ketten.filter(k => !kinder(k).length);
   // Nur Stufen zählen; halb entschiedene Bausteine („bausteine=ee-----“) sind noch keine
   const ohneStandard = ketten.filter(k => !String(k.standardisierung || '').split(/[,+;\s]+/).some(t => /^[a-z]+(:\d{1,3})?$/.test(t)));
@@ -82,6 +90,8 @@ function lkBerichtDaten(daten, werk, opt) {
   const offen = [];
   if (ohneEigner.length) offen.push({ titel: 'Prozesseigner benennen', text: `${ohneEigner.length} von ${ketten.length} Ketten ${ohneEigner.length === 1 ? 'hat' : 'haben'} noch keinen Prozesseigner: ${liste(ohneEigner)}.` });
   if (ketten.length) offen.push({ titel: 'Ziel aus der Unternehmensstrategie', text: ketten.length === 1 ? 'Für die Kette noch offen.' : `Für alle ${ketten.length} Ketten noch offen.` });
+  if (ketten.length && !fokus.length) offen.push({ titel: 'Fokus', text: 'Noch kein Prozess im Fokus. Das Prozess-Board wählt 6 bis 8 Prozesse, die täglich mehrfach angefasst werden.' });
+  if (ohneKpi.length) offen.push({ titel: 'Kennzahl je Kette', text: `Für ${ohneKpi.length} von ${ketten.length} Ketten offen. Eine Kennzahl je Kette genügt, etwa die Durchlaufzeit.` });
   if (ohneStandard.length) offen.push({ titel: 'Standardisierungsgrad', text: `Für ${ohneStandard.length} von ${ketten.length} Ketten offen (gruppeneinheitlich, einheitlicher Rahmen oder werksspezifisch).` });
   if (geltungOffen.length) offen.push({ titel: 'Geltungsbereich', text: `Bei ${eins(geltungOffen.length, 'Kachel', 'Kacheln')} ist noch offen, für welche Gesellschaften sie gelten.` });
   if (ohneProzesse.length) offen.push({ titel: 'Ketten ohne Prozesse', text: `${eins(ohneProzesse.length, 'Kette hat', 'Ketten haben')} noch keine Prozesse der Ebene 2: ${liste(ohneProzesse)}.` });
@@ -92,8 +102,8 @@ function lkBerichtDaten(daten, werk, opt) {
     werk, werkLabel: o.werkLabel || werk, stand: o.stand || '',
     zahlen: { bereiche: bereiche.length, ketten: ketten.length, prozesse: prozesse.length,
       modelliert: prozesse.filter(p => Array.isArray(p.prozesse) && p.prozesse.length).length,
-      mitEigner: ketten.length - ohneEigner.length },
-    bereiche, verantwortung, offen,
+      mitEigner: ketten.length - ohneEigner.length, mitKpi: ketten.length - ohneKpi.length, fokus: fokus.length, ruhen },
+    bereiche, verantwortung, offen, fokus,
   };
 }
 
@@ -106,8 +116,9 @@ function lkBerichtHtml(m, o) {
   const kachel = (zahl, text, farbe) => `<div class="kz"><div class="kz-zahl" style="color:${farbe}">${zahl}</div><div class="kz-text">${text}</div></div>`;
   const schrift = (Array.isArray(opt.schrift) ? opt.schrift : []).map(u =>
     `@font-face { font-family: 'Exo'; src: url('${e(u)}') format('woff2'); font-weight: 100 900; }`).join('\n');
-  const eignerZeilen = m.bereiche.map(b => `<tr class="bereich"><td colspan="4">${e(b.titel)}</td></tr>` + b.ketten.map(k =>
+  const eignerZeilen = m.bereiche.map(b => `<tr class="bereich"><td colspan="5">${e(b.titel)}</td></tr>` + b.ketten.map(k =>
     `<tr><td class="nr">${e(k.nr)}</td><td>${e(k.name)}</td><td>${k.eigner ? `<b>${e(k.eigner)}</b>` : offenTag}</td>
+      <td>${k.kennzahl ? e(k.kennzahl) : offenTag}</td>
       <td class="zahl">${k.prozesse ? `${k.prozesse} <span class="klein">(${k.modelliert} modelliert)</span>` : '<span class="klein">noch keine</span>'}</td></tr>`).join('')).join('');
   const vkZeilen = m.verantwortung.map(p => `<tr><td class="nr">${e(p.nr)}</td><td><b>${e(p.name)}</b><br><span class="klein">${e(p.kette)}</span></td>
     <td>${e(p.werke.join(', '))}</td><td>${e(p.rollen.join(', '))}</td></tr>`).join('');
@@ -152,10 +163,16 @@ ${opt.kopf || ''}
   ${kachel(z.prozesse, 'Prozesse (Ebene 2)', '#17509E')}
   ${kachel(z.modelliert, 'mit BPMN-Modell (Ebene 3)', '#17509E')}
   ${kachel(`${z.mitEigner}/${z.ketten}`, 'Ketten mit Prozesseigner', z.ketten && z.mitEigner === z.ketten ? '#15803d' : '#F08300')}
+  ${z.mitKpi !== undefined ? kachel(`${z.mitKpi}/${z.ketten}`, 'Ketten mit Kennzahl', z.ketten && z.mitKpi === z.ketten ? '#15803d' : '#F08300') : ''}
 </div>
-<h2>Prozesseigner je Kette</h2>
-<table><thead><tr><th>Nr.</th><th>Kette</th><th>Prozesseigner der Gruppe</th><th>Prozesse</th></tr></thead>
-<tbody>${eignerZeilen || '<tr><td colspan="4">Diese Karte hat noch keine Ketten.</td></tr>'}</tbody></table>
+<h2>Prozesseigner und Kennzahl je Kette</h2>
+<table><thead><tr><th>Nr.</th><th>Kette</th><th>Prozesseigner der Gruppe</th><th>Kennzahl</th><th>Prozesse</th></tr></thead>
+<tbody>${eignerZeilen || '<tr><td colspan="5">Diese Karte hat noch keine Ketten.</td></tr>'}</tbody></table>
+${(m.fokus || []).length ? `<h2>Fokus: ${m.fokus.length} Prozesse mit Priorität hoch</h2>
+<p class="klein">Diese Prozesse werden zuerst gemacht. ${z.ruhen ? `${z.ruhen} weitere sind identifiziert und ruhen vorerst.` : ''}</p>
+<table><thead><tr><th>Nr.</th><th>Prozess und Kette</th><th>Noch offen</th></tr></thead><tbody>${m.fokus.map(p =>
+  `<tr><td class="nr">${e(p.nr)}</td><td><b>${e(p.name)}</b>${p.kette ? `<br><span class="klein">${e(p.kette)}</span>` : ''}</td>
+    <td>${p.offen.length ? `<span class="offen">${e(p.offen.join(' · '))}</span>` : 'nichts'}</td></tr>`).join('')}</tbody></table>` : ''}
 <h2>Offene Entscheidungen</h2>
 ${m.offen.length ? `<ol>${m.offen.map(x => `<li><b>${e(x.titel)}:</b> ${e(x.text)}</li>`).join('')}</ol>` : '<p>Keine.</p>'}
 ${m.verantwortung.length ? `<h2>Verantwortungsketten im Betrieb</h2>

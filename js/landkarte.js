@@ -1086,6 +1086,7 @@ function renderLandkarte() {
   const kacheln = lkKacheln();
   const ablaeufe = kacheln.filter(lkIstProzess);
   const mitModell = ablaeufe.filter(k => lkProzessVon(k)).length;
+  const nFokus = typeof pzIstFokus === 'function' ? kacheln.filter(pzIstFokus).length : 0;
   const stand = (_lkDaten && Array.isArray(_lkDaten.historie) && _lkDaten.historie.length)
     ? _lkDaten.historie[_lkDaten.historie.length - 1] : null;
 
@@ -1114,11 +1115,15 @@ function renderLandkarte() {
       ${stand ? `<button class="btn btn-ghost btn-sm" onclick="lkVerlaufZeigen()" title="Versionsverlauf">
         🕘 ${esc(stand.name || '–')}${stand.datum && typeof fmtDate === 'function' ? ' · ' + esc(fmtDate(stand.datum)) : ''}</button>` : ''}
       <button class="btn btn-ghost btn-sm" onclick="lkNeuLaden()" title="Aktualisieren">↻ Aktualisieren</button>
+      ${nFokus ? `<button class="btn ${_lkNurFokus ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="lkNurFokus(${_lkNurFokus ? 'false' : 'true'})"
+        aria-pressed="${_lkNurFokus}" title="Die Prozesse im Fokus (Priorität hoch) hervorheben, die übrigen blass">★ Fokus ${nFokus}</button>` : ''}
       ${lkKacheln().some(k => lkUnterprozesse(k).length) ? `<button class="btn btn-ghost btn-sm"
         onclick="lkAlleAufklappen(${_lkAufgeklappt.size ? 'false' : 'true'})"
         title="Die Gliederung aller Prozesse auf einmal">${_lkAufgeklappt.size ? '⤡ Zuklappen' : '⤢ Gliederung'}</button>` : ''}
       ${kacheln.some(lkIstKette) && typeof lkBerichtOeffnen === 'function' && lkNurAdmin() ? `<button class="btn btn-outline btn-sm"
         onclick="lkBerichtOeffnen()" title="Bericht für die Geschäftsführung aus den Daten dieser Karte, zum Drucken oder als PDF">📊 C-Level-Bericht</button>` : ''}
+      ${typeof pbmOeffnen === 'function' && lkNurAdmin() && ablaeufe.length ? `<button class="btn btn-outline btn-sm" onclick="pbmOeffnen()"
+        title="Vorlage für die Sitzung des Prozess-Boards: Fokus, fällige Überprüfungen, Kennzahl je Kette, offene Geltungsbereiche, mit Beschlüssen. Nur für Admins">🗂 Board-Mappe</button>` : ''}
       ${schreiben && lkNurAdmin() ? `<button class="btn btn-outline btn-sm" onclick="lkVorlageDialog()" title="Fertige Prozesslandschaft einsetzen. Nur für Admins">📋 Vorlage</button>` : ''}
       ${schreiben && lkNurAdmin() ? `<button class="btn btn-outline btn-sm" onclick="lkBandDialog('')"
         title="Einen weiteren Bereich anlegen. Nur für Admins">+ Bereich</button>` : ''}
@@ -1292,7 +1297,7 @@ function _lkKachelHtml(k, i, band, schreiben) {
   const g = _lkGeltungKurz(k);
   const typ = lkTyp(lkTypVon(k, band));
   const ablauf = lkIstProzess(k);
-  return `<div class="lk-kachel${typ ? '' : ' lk-kategorie'}${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, band)}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
+  return `<div class="lk-kachel${typ ? '' : ' lk-kategorie'}${_lkEbeneKlassen(k)}${_lkFokusKlasse(_lkWerk, k)}" style="--lk-c:${lkTypFarbe(k, band)}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
       onclick="lkKachelOeffnen(${jsArg(k.id)})" aria-label="${esc(k.name + (k.unter ? ': ' + k.unter : ''))}" title="${esc(k.name)} · ${esc(lkTypLabel(k, band))}">
       <div class="lk-kachel-inhalt">
         <div class="lk-kachel-kopf"><span>${esc(k.name)}</span>${lkNrText(k) ? `<span class="lk-kachel-nr" title="Prozess-Nr., eindeutig, wird nie neu vergeben">${esc(lkNrText(k))}</span>` : ''}${ablauf ? _lkStatusPunkt(k) : ''}</div>
@@ -1314,7 +1319,7 @@ function _lkKachelHtml(k, i, band, schreiben) {
 function _lkPfeilHtml(k, i, schreiben) {
   const g = _lkGeltungKurz(k);
   const ablauf = lkIstProzess(k);
-  return `<div class="lk-pfeil${_lkEbeneKlassen(k)}" style="--lk-c:${lkTypFarbe(k, 'kern')}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
+  return `<div class="lk-pfeil${_lkEbeneKlassen(k)}${_lkFokusKlasse(_lkWerk, k)}" style="--lk-c:${lkTypFarbe(k, 'kern')}"${_lkZiehAttr(i, schreiben)}${_lkTastatur(k.id)}
       onclick="lkKachelOeffnen(${jsArg(k.id)})" aria-label="${esc(k.name + (k.unter ? ': ' + k.unter : ''))}" title="${esc(k.name)} · ${esc(lkTypLabel(k, 'kern'))}">
       ${ablauf ? _lkStatusPunkt(k) : ''}<b>${esc(k.name)}</b>${lkNrText(k) ? `<span class="lk-pfeil-nr" title="Prozess-Nr.">${esc(lkNrText(k))}</span>` : ''}${ablauf && (typeof nfKachelMarker === 'function') ? ' ' + nfKachelMarker(k) : ''}${_lkPzMarker(k)}
       ${k.unter ? `<span class="lk-pfeil-unter">${esc(k.unter)}</span>` : ''}
@@ -1900,6 +1905,35 @@ function lkArchivUmschalten(key) {
 }
 
 let _lkAufgeklappt = new Set();
+let _lkNurFokus = false;   // Ansicht: der Fokus (Priorität hoch) hell, der Rest blass
+
+/** Steht der Prozess im Fokus oder irgendwo darunter einer? */
+function lkFokusIn(werk, k, weg) {
+  if (!k || typeof pzIstFokus !== 'function') return false;
+  if (pzIstFokus(k)) return true;
+  const key = lkZielSchluessel(werk, k.id);
+  const w = weg || new Set();
+  if (w.has(key)) return false;
+  w.add(key);
+  return lkUnterprozesse(k).some(v => lkFokusIn(v.werk, v.kachel, w));
+}
+function _lkFokusKlasse(werk, k) { return _lkNurFokus ? (lkFokusIn(werk, k) ? ' lk-fokus-an' : ' lk-fokus-aus') : ''; }
+/** Den Weg zum Fokus aufklappen: jede Kachel, unter der ein Fokus-Prozess hängt. */
+function _lkFokusAufklappen(werk, k, weg) {
+  const key = lkZielSchluessel(werk, k.id);
+  if (weg.has(key)) return;
+  weg.add(key);
+  const kinder = lkUnterprozesse(k).filter(v => lkFokusIn(v.werk, v.kachel));
+  if (!kinder.length) return;
+  _lkAufgeklappt.add(key);
+  kinder.forEach(v => _lkFokusAufklappen(v.werk, v.kachel, weg));
+}
+/** Nur den Fokus zeigen: Ketten mit Fokus klappen auf, der Rest wird blass. */
+function lkNurFokus(an) {
+  _lkNurFokus = !!an;
+  if (_lkNurFokus) { const weg = new Set(); lkKacheln().forEach(k => _lkFokusAufklappen(_lkWerk, k, weg)); }
+  renderLandkarte();
+}
 
 /* Eine Werkslandschaft hat schnell ein gutes Dutzend Hauptprozesse und darunter
    Dutzende Gruppen und Teilprozesse. Alle nebeneinander ins Band zu legen wäre unbrauchbar: Die Karte
@@ -2016,13 +2050,14 @@ function _lkUnterbaumHtml(werk, k, pfad) {
     const eigene = lkUnterprozesse(v.kachel).length;
     const eltern = lkHauptprozesseVon(v.werk, v.kachel.id).length;
     const auf = _lkAufgeklappt.has(kk);
-    return `<div class="lk-unterzeile">
+    return `<div class="lk-unterzeile${_lkFokusKlasse(v.werk, v.kachel)}">
         <div class="lk-unterzeile-kopf">
           ${(eigene && !kreis) ? `<button type="button" class="lk-gliederung-knopf" aria-expanded="${auf}"
               onclick="lkAufklappen(${jsArg(v.werk)},${jsArg(v.kachel.id)},event)"
               title="${eigene} Unterprozess(e)">${auf ? '▾' : '▸'}</button>` : '<span class="lk-gliederung-leer">↳</span>'}
           <a href="#" onclick="lkSpringeZu(${jsArg(v.werk)},${jsArg(v.kachel.id)});return false"
-             title="${esc(lkNrText(v.kachel) ? lkNrText(v.kachel) + ' · ' : '')}${esc(v.kachel.name)}">${esc(v.kachel.name)}</a>${lkNrText(v.kachel) ? `<span class="lk-unter-nr">${esc(lkNrText(v.kachel))}</span>` : ''}
+             title="${esc(lkNrText(v.kachel) ? lkNrText(v.kachel) + ' · ' : '')}${esc(v.kachel.name)}">${esc(v.kachel.name)}</a>${lkNrText(v.kachel) ? `<span class="lk-unter-nr">${esc(lkNrText(v.kachel))}</span>` : ''}${
+            typeof pzIstFokus === 'function' && pzIstFokus(v.kachel) ? '<span class="lk-fokus-marke" title="Fokus: Priorität hoch">★</span>' : ''}
           ${v.werk !== werk ? `<span class="ic-tag" title="andere Gesellschaft">${esc(lkWerkLabel(v.werk))}</span>` : ''}
           ${lkMehrfachVerwendet(v.werk, v.kachel.id) ? `<span class="lk-geteilt lk-geteilt-mehr"
               title="Wird von ${eltern} Hauptprozessen verwendet. Einmal gepflegt, gilt er für alle">⇄ ${eltern}</span>` : ''}
@@ -2239,6 +2274,91 @@ function _lkEbeneBlock(k) {
     teile.push('<div class="lk-ebene-block lk-ebene-block-offen">Der Geltungsbereich ist noch offen: Bitte unter „Bearbeiten“ die Gesellschaften festlegen, für die der Prozess gilt.</div>');
   }
   return teile.join('');
+}
+
+/** Die Prozesse einer Kette, auch tiefer liegende, nur aus dieser Karte. */
+function lkKettenProzesse(k) {
+  const out = [], weg = new Set([k.id]);
+  const gehe = (x) => lkUnterprozesse(x).forEach(v => {
+    if (v.werk !== _lkWerk || weg.has(v.kachel.id)) return;
+    weg.add(v.kachel.id);
+    if (lkIstProzess(v.kachel)) out.push(v.kachel);
+    gehe(v.kachel);
+  });
+  gehe(k);
+  return out;
+}
+
+/** Hinweis an der Kette, solange Prozesse darin keinen festgelegten Geltungsbereich haben. */
+function _lkKetteGeltungHinweis(k, schreiben) {
+  const ps = lkKettenProzesse(k);
+  const offen = ps.filter(p => lkIstOffen(p, 'geltung')).length;
+  if (!offen) return '';
+  return `<div class="lk-ebene-block lk-ebene-block-offen" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span style="flex:1">Bei ${offen} von ${ps.length} Prozessen dieser Kette ist der Geltungsbereich offen.</span>
+      ${schreiben ? `<button class="btn btn-outline btn-sm" onclick="lkKetteGeltungDialog(${jsArg(k.id)})">Für die Kette festlegen</button>` : ''}
+    </div>`;
+}
+
+/** Geltungsbereich setzen und als festgelegt markieren: Er ist danach nicht mehr offen. */
+function lkGeltungFestlegen(k, werke) {
+  k.geltung = werke.slice();
+  if (Array.isArray(k.offen)) {
+    k.offen = k.offen.filter(f => f !== 'geltung');
+    if (!k.offen.length) delete k.offen;
+  }
+}
+
+/** Den Geltungsbereich für die Prozesse einer Kette in einem Rutsch festlegen. */
+function lkKetteGeltungDialog(id) {
+  const k = lkKachelVonId(id);
+  if (!k || !lkDarfSchreiben()) return;
+  const ps = lkKettenProzesse(k);
+  if (!ps.length) return;
+  const werke = typeof STANDORTE !== 'undefined' ? STANDORTE : [];
+  const gl = (g) => (typeof geltungsbereichLabel === 'function' ? geltungsbereichLabel(g) : (g || []).join(', ')) || 'nicht gepflegt';
+  const nOffen = ps.filter(p => lkIstOffen(p, 'geltung')).length;
+  openModal(`
+    <div class="modal-header">
+      <h3>Geltungsbereich: ${esc(k.name)}</h3>
+      <button class="modal-close" onclick="lkKachelOeffnen(${jsArg(id)})">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="field-hint" style="margin:0 0 10px">Für welche Gesellschaften gelten die Prozesse dieser Kette? Die Auswahl gilt für die angehakten Prozesse,
+        ihr Geltungsbereich ist danach festgelegt. Abweichungen stellen Sie an der einzelnen Kachel ein.</p>
+      <div class="lk-gk-werke" role="group" aria-label="Gesellschaften">
+        <label class="ack-check"><input type="checkbox" id="lk-gk-alle" checked onchange="lkGkAlle(this.checked)"><span><b>Alle Standorte</b></span></label>
+        ${werke.map(w => `<label class="ack-check"><input type="checkbox" class="lk-gk-werk" value="${esc(w)}" disabled><span>${esc(lkWerkLabel(w))}</span></label>`).join('')}
+      </div>
+      <div style="font-weight:700;font-size:.86rem;margin:12px 0 4px">Prozesse der Kette <span class="field-hint">(${ps.length}, davon ${nOffen} offen)</span></div>
+      <div class="lk-gk-liste">${ps.map(p => `<label class="ack-check"><input type="checkbox" class="lk-gk-prozess" value="${esc(p.id)}"${lkIstOffen(p, 'geltung') ? ' checked' : ''}>
+        <span>${lkNrText(p) ? `<span class="lk-unter-nr">${esc(lkNrText(p))}</span> ` : ''}${esc(p.name)}
+          <span class="field-hint">${esc(gl(p.geltung))}${lkIstOffen(p, 'geltung') ? ' · offen' : ''}</span></span></label>`).join('')}</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="lkKachelOeffnen(${jsArg(id)})">Abbrechen</button>
+      <button class="btn btn-primary" onclick="lkKetteGeltungSetzen(${jsArg(id)})">Übernehmen</button>
+    </div>`);
+}
+function lkGkAlle(an) {
+  /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('.lk-gk-werk')]).forEach(x => { x.disabled = !!an; });
+}
+async function lkKetteGeltungSetzen(id) {
+  const k = lkKachelVonId(id);
+  if (!k || !lkDarfSchreiben()) return;
+  const alle = /** @type {HTMLInputElement|null} */ (document.getElementById('lk-gk-alle'));
+  const werke = alle && alle.checked ? ['ALLE']
+    : /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('.lk-gk-werk:checked')]).map(x => x.value);
+  if (!werke.length) { toast('Bitte „Alle Standorte“ oder mindestens eine Gesellschaft wählen.', 'error'); return; }
+  const ids = new Set(/** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('.lk-gk-prozess:checked')]).map(x => x.value));
+  const ziele = lkKettenProzesse(k).filter(p => ids.has(p.id));
+  if (!ziele.length) { toast('Bitte mindestens einen Prozess anhaken.', 'error'); return; }
+  ziele.forEach(p => lkGeltungFestlegen(p, werke));
+  closeModal();
+  const label = typeof geltungsbereichLabel === 'function' ? geltungsbereichLabel(werke) : werke.join(', ');
+  const ok = await lkSpeichern(`Geltungsbereich für ${ziele.length} Prozess${ziele.length === 1 ? '' : 'e'} festgelegt ✓`,
+    `Kette „${k.name}“: Geltungsbereich ${label} für ${ziele.length} Prozess${ziele.length === 1 ? '' : 'e'} festgelegt`);
+  if (ok) lkKachelOeffnen(id);
 }
 
 /**
@@ -2688,6 +2808,7 @@ function lkKachelOeffnen(id, vorher) {
         ${_lkBandDoppelt(k) ? '' : `<span class="ic-tag">${esc(_lkBandTitel(k.band))}</span>`}
         <span class="ic-tag cat">${esc(gb || 'Geltungsbereich nicht gepflegt')}${lkIstOffen(k, 'geltung') ? ' · offen' : ''}</span>
       </div>
+      ${lkIstKette(k) ? _lkKetteGeltungHinweis(k, schreiben) : ''}
       ${schritte.length ? _lkLinieHtml(k, schritte) + '<details class="lk-mehr"><summary>Mehr zur Kette: Verwaltung, Verweise, Regelwerke</summary>' : ''}
       ${_lkEbeneBlock(k)}
       ${!lkIstProzess(k) ? '' : `<div style="margin:0 0 14px;font-size:.86rem;display:flex;gap:10px;align-items:baseline">
@@ -3498,6 +3619,8 @@ function renderLkEditor() {
       ${_lkPzEditorHtml(k)}
       ${_lkWerkzeugEditorHtml(k)}
       ${(typeof renderGeltungsbereichSection === 'function') ? renderGeltungsbereichSection(k.geltung, 'lgb') : ''}
+      ${!k.neu && lkIstOffen(k, 'geltung') ? `<label class="ack-check" style="margin-top:6px"><input type="checkbox" id="lk-geltung-ok"${k.geltungBestaetigt ? ' checked' : ''}
+        onchange="_lkEditing.geltungBestaetigt=this.checked"><span>Der Geltungsbereich ist so richtig (nicht mehr offen)</span></label>` : ''}
     </div>
     <div class="modal-footer">
       <button class="btn btn-outline" onclick="lkEditorAbbrechen()">Abbrechen</button>
@@ -3627,8 +3750,9 @@ async function lkEditorSpeichern() {
   ziel.typ = String(k.typ || '');
   if (k.art === 'kette') ziel.art = 'kette'; else delete ziel.art;
   ziel.geltung = geltung;
-  // Wer den Geltungsbereich ändert, hat ihn festgelegt: Er ist nicht mehr offen.
-  if (alt.geltung !== geltung.join(',') && Array.isArray(ziel.offen)) {
+  // Wer den Geltungsbereich ändert oder bestätigt, hat ihn festgelegt: Er ist nicht mehr offen.
+  const bestaetigt = !!k.geltungBestaetigt && lkIstOffen(ziel, 'geltung') && alt.geltung === geltung.join(',');
+  if ((alt.geltung !== geltung.join(',') || bestaetigt) && Array.isArray(ziel.offen)) {
     ziel.offen = ziel.offen.filter(f => f !== 'geltung');
     if (!ziel.offen.length) delete ziel.offen;
   }
@@ -3643,6 +3767,7 @@ async function lkEditorSpeichern() {
   if (alt.kette !== lkIstKette(ziel)) teile.push(lkIstKette(ziel) ? 'jetzt Kette (Ebene 1)' : 'keine Kette mehr');
   if (alt.unter !== ziel.unter) teile.push('Untertitel geändert');
   if (alt.geltung !== geltung.join(',')) teile.push(`Geltungsbereich: ${geltungsbereichLabel(geltung)}`);
+  if (bestaetigt) teile.push(`Geltungsbereich bestätigt: ${geltungsbereichLabel(geltung)}`);
   if (alt.verantwortlich !== ziel.verantwortlich) {
     teile.push(`Verantwortlich: ${alt.verantwortlich || '(niemand)'} → ${ziel.verantwortlich || '(niemand)'}`);
   }
@@ -3683,6 +3808,7 @@ function _lkPzMarker(k) {
   if (!_lkPzBereit()) return '';
   const s = pzStatus(k);
   const teile = [];
+  if (typeof pzIstFokus === 'function' && pzIstFokus(k)) teile.push('<span class="lk-fokus-marke" title="Fokus: Priorität hoch, kommt zuerst">★</span>');
   if (s !== 'identifiziert') {
     const i = pzStatusInfo(s);
     teile.push(`<span class="lk-pz" style="--pz-c:${i.farbe}" title="Phase: ${esc(i.label)}">${esc(i.kurz)}</span>`);
@@ -3716,10 +3842,18 @@ function _lkPzBlock(k) {
       ${zeile('Priorität', prio ? `<span style="color:${prio.farbe};font-weight:600">${esc(prio.label)}</span>` : '<span class="field-hint">nicht priorisiert</span>', 'lk-pz-prio')}
       ${zeile('Nächste Überprüfung', pruef, 'lk-pz-termin')}
       ${typeof pzReifegrad === 'function' ? _lkPzReifeZeilen(k, zeile) : ''}
+      ${_lkBeschluesseHtml(k, zeile)}
     </div>`;
 }
 
-/** Reifegrad und Kennzahlen in der Kachel-Ansicht. */
+/** Die letzten Beschlüsse des Prozess-Boards an dieser Kachel (js/prozessboard.js). */
+function _lkBeschluesseHtml(k, zeile) {
+  const b = Array.isArray(k.beschluesse) ? k.beschluesse.filter(x => x && x.text) : [];
+  if (!b.length) return '';
+  const tag = (d) => String(d || '').slice(0, 10).split('-').reverse().join('.');
+  return zeile('Beschlüsse des Boards', b.slice(-3).reverse().map(x =>
+    `<div><span class="field-hint">${esc(tag(x.datum))}</span> ${esc(x.text)}</div>`).join(''), '');
+}
 /** Der Wert der Zeile „Standardisierung“: Stufe, die sieben Bausteine (oder wie viele stehen), Begründung. */
 function _lkPzStandardWert(std, si, geerbt) {
   const bi = typeof pzBausteineInfo === 'function' ? pzBausteineInfo(std.key) : null;
@@ -3728,6 +3862,7 @@ function _lkPzStandardWert(std, si, geerbt) {
   return kopf + (bi ? `<div class="field-hint">${esc(bi.liste)}</div>` : '')
     + (std.beurteilung ? `<div class="field-hint">${esc(std.beurteilung)}</div>` : '');
 }
+/** Reifegrad und Kennzahlen in der Kachel-Ansicht. */
 function _lkPzReifeZeilen(k, zeile) {
   const rg = pzReifegradInfo(pzReifegrad(k).key);
   const kz = pzKennzahlenVon(_lkDaten, _lkWerk, k);
@@ -3736,7 +3871,7 @@ function _lkPzReifeZeilen(k, zeile) {
       + (kz.geerbt ? '<span class="field-hint">Vorgabe der Konzern-Landkarte, im Werk noch nicht gemessen</span>' : '')
     : `<span${['freigegeben', 'ausgerollt'].includes(pzStatus(k)) ? ' style="color:#b45309"' : ' class="field-hint"'}>noch keine</span>`;
   return `${zeile('Reifegrad', rg ? `${esc(rg.label)} <span class="field-hint">${esc(rg.text)}</span>` : '<span class="field-hint">nicht bewertet</span>', 'lk-pz-rg')}
-      ${zeile('Kennzahlen', liste, 'lk-pz-kpi')}`;
+      ${zeile(lkIstKette(k) ? 'Kennzahl der Kette' : 'Kennzahlen', liste, 'lk-pz-kpi')}`;
 }
 
 /** Eingabefelder im Kachel-Editor. */
@@ -3804,7 +3939,8 @@ function _lkPzEditorHtml(k) {
           <span class="field-hint" id="lk-pz-rg-hinweis">${esc((pzReifegradInfo(k.reifegrad) || { text: 'Bewertet wird je Werk, beim Audit oder bei der Überprüfung.' }).text)}</span>
         </div>
         <div class="form-group full">
-          <label>Kennzahlen (ISO 9001, 4.4)</label>
+          <label>${lkIstKette(k) ? 'Kennzahl der Kette' : 'Kennzahlen (ISO 9001, 4.4)'}</label>
+          ${lkIstKette(k) ? '<span class="field-hint" style="display:block;margin:0 0 6px">Eine Kennzahl für die ganze Kette genügt, etwa die Durchlaufzeit vom ersten bis zum letzten Schritt. Bericht und Board-Mappe zählen sie für die Kette.</span>' : ''}
           <div id="lk-pz-kpi">${lkKpiEditorHtml('lk', true)}</div>
         </div>` : ''}
       </div>
