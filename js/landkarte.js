@@ -889,6 +889,8 @@ function lkBaenderVon(werk) {
 /** Darf die Karte bearbeitet werden? Wer den Reiter schreiben darf, darf es.
  *  Der Notfall-Reiter schreibt in dieselbe Datei – mit seinem eigenen Recht. */
 function lkDarfSchreiben(reiter) { return typeof canWriteTab !== 'function' || canWriteTab(reiter || 'prozesse'); }
+/** Vorerst nur für Admins: C-Level-Bericht, Vorlagen, Bereiche, neue Prozesse und das Übernehmen einer Karte. */
+function lkNurAdmin() { return typeof isCurrentUserAdmin !== 'function' || isCurrentUserAdmin(); }
 
 /** Gilt die Kachel am gewählten Standort? Ohne Filter gilt alles. */
 function lkGiltDort(k, standort) {
@@ -1115,12 +1117,12 @@ function renderLandkarte() {
       ${lkKacheln().some(k => lkUnterprozesse(k).length) ? `<button class="btn btn-ghost btn-sm"
         onclick="lkAlleAufklappen(${_lkAufgeklappt.size ? 'false' : 'true'})"
         title="Die Gliederung aller Prozesse auf einmal">${_lkAufgeklappt.size ? '⤡ Zuklappen' : '⤢ Gliederung'}</button>` : ''}
-      ${kacheln.some(lkIstKette) && typeof lkBerichtOeffnen === 'function' ? `<button class="btn btn-outline btn-sm"
+      ${kacheln.some(lkIstKette) && typeof lkBerichtOeffnen === 'function' && lkNurAdmin() ? `<button class="btn btn-outline btn-sm"
         onclick="lkBerichtOeffnen()" title="Bericht für die Geschäftsführung aus den Daten dieser Karte, zum Drucken oder als PDF">📊 C-Level-Bericht</button>` : ''}
-      ${schreiben ? `<button class="btn btn-outline btn-sm" onclick="lkVorlageDialog()" title="Fertige Prozesslandschaft einsetzen">📋 Vorlage</button>` : ''}
-      ${schreiben ? `<button class="btn btn-outline btn-sm" onclick="lkBandDialog('')"
-        title="Einen weiteren Bereich anlegen">+ Bereich</button>` : ''}
-      ${schreiben ? `<button class="btn btn-outline btn-sm" onclick="lkKachelNeu()">+ Prozess</button>` : ''}
+      ${schreiben && lkNurAdmin() ? `<button class="btn btn-outline btn-sm" onclick="lkVorlageDialog()" title="Fertige Prozesslandschaft einsetzen. Nur für Admins">📋 Vorlage</button>` : ''}
+      ${schreiben && lkNurAdmin() ? `<button class="btn btn-outline btn-sm" onclick="lkBandDialog('')"
+        title="Einen weiteren Bereich anlegen. Nur für Admins">+ Bereich</button>` : ''}
+      ${schreiben && lkNurAdmin() ? `<button class="btn btn-outline btn-sm" onclick="lkKachelNeu()" title="Neuen Prozess anlegen. Nur für Admins">+ Prozess</button>` : ''}
     </div>
     ${_lkTrefferHtml()}
     ${kacheln.length ? _lkKarteHtml(schreiben) : _lkLeerHtml(schreiben, belegt)}
@@ -1183,7 +1185,7 @@ function _lkZeileHtml(band, nr, schreiben) {
   ].filter(Boolean).join(' · ');
   // Der Balken ist eine Schaltfläche, sobald man schreiben darf – ein Bereich
   // soll sich dort ändern lassen, wo er steht, nicht in einem fernen Menü.
-  const titel = schreiben
+  const titel = schreiben && lkNurAdmin()
     ? `<div class="lk-zeile-titel lk-zeile-titel-klick" role="button" tabindex="0"
          title="Bereich „${esc(band.titel)}" bearbeiten"
          onclick="lkBandDialog(${jsArg(band.key)})"
@@ -1334,11 +1336,12 @@ function _lkLeerHtml(schreiben, belegt) {
         <b>Vorlage</b>: für die Konzernebene die sechs Bereiche einer Führungsholding, für eine
         Gesellschaft die Führungs-, Kern- und Unterstützungsprozesse. Alles bleibt danach änderbar.
       </div>
-      ${schreiben ? `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      ${schreiben && lkNurAdmin() ? `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
         <button class="btn btn-primary btn-sm" onclick="lkVorlageDialog()">📋 Vorlage verwenden</button>
         <button class="btn btn-outline btn-sm" onclick="lkKachelNeu()">+ Erster Prozess</button>
         ${quellen.length ? `<button class="btn btn-ghost btn-sm" onclick="lkUebernehmenDialog()">Von einer anderen Ebene übernehmen</button>` : ''}
-      </div>` : '<div class="field-hint">Für das Anlegen fehlt Ihnen das Schreibrecht auf „Prozesse".</div>'}
+      </div>` : schreiben ? '<div class="field-hint">Neue Landkarten legen vorerst nur Admins an.</div>'
+        : '<div class="field-hint">Für das Anlegen fehlt Ihnen das Schreibrecht auf „Prozesse".</div>'}
     </div>`;
 }
 
@@ -1519,7 +1522,7 @@ async function lkVorlageZeigen(key) {
 }
 
 function lkVorlageDialog() {
-  if (!lkDarfSchreiben()) return;
+  if (!lkDarfSchreiben() || !lkNurAdmin()) return;
   const aus = lkVorlagenAus();
   const ausgeblendet = LK_VORLAGEN.filter(v => aus.has(v.key));
   const vorhanden = lkKacheln().length;
@@ -1658,6 +1661,7 @@ function _lkZielMitWerk(v) {
 }
 
 function lkUebernehmenDialog() {
+  if (!lkDarfSchreiben() || !lkNurAdmin()) return;
   const quellen = lkWerkeMitKarte().filter(w => w !== _lkWerk);
   if (!quellen.length) return;
   openModal(`
@@ -3202,7 +3206,7 @@ function lkBandBelegung(key) { return lkKacheln().filter(k => k.band === key).le
  * Bereich anlegen oder ändern. Ohne Schlüssel ist es ein neuer.
  */
 function lkBandDialog(key) {
-  if (!lkDarfSchreiben()) return;
+  if (!lkDarfSchreiben() || !lkNurAdmin()) return;
   const baender = lkBaender();
   const b = key ? baender.find(x => x.key === key) : null;
   if (key && !b) return;
@@ -3365,7 +3369,7 @@ async function lkBandLoeschen(key) {
 }
 
 function lkKachelNeu(band) {
-  if (!lkDarfSchreiben()) return;
+  if (!lkDarfSchreiben() || !lkNurAdmin()) return;
   // In einer Werk-Karte gilt ein neuer Prozess zunächst für dieses Werk;
   // auf Konzern-Ebene konzernweit. Beides bleibt änderbar.
   const vorgabe = (_lkWerk === 'KONZERN') ? ['ALLE'] : [_lkWerk];

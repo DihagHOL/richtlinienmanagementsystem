@@ -168,6 +168,7 @@ ${m.verantwortung.length ? `<h2>Verantwortungsketten im Betrieb</h2>
 async function lkBerichtOeffnen() {
   // Der Knopf steht in der Landkarte. Wo nur die Berechnung geladen ist (Reiter Managementhandbuch), gibt es nichts zu öffnen.
   if (typeof _lkDaten === 'undefined' || !_lkDaten || typeof _lkWerk === 'undefined' || typeof lkPersonName !== 'function' || typeof lkWerkLabel !== 'function') return;
+  if (typeof lkNurAdmin === 'function' && !lkNurAdmin()) return; // vorerst nur für Admins
   const w = window.open('', '_blank');
   if (!w) { if (typeof toast === 'function') toast('Bitte Pop-ups für diese Seite erlauben.', 'error'); return; }
   w.document.write('<p style="font-family:Arial,sans-serif;margin:24px">Bericht wird erstellt …</p>');

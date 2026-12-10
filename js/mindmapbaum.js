@@ -231,6 +231,8 @@ function _vbKnotenHtml(n) {
 function _vbPlusHtml(n) {
   if (typeof lkDarfSchreiben === 'function' && !lkDarfSchreiben()) return '';
   if (!['werk', 'band', 'prozess', 'modell'].includes(n.art)) return '';
+  // Neue Prozesse legen vorerst nur Admins an (lkNurAdmin in js/landkarte.js)
+  if ((n.art === 'werk' || n.art === 'band') && typeof lkNurAdmin === 'function' && !lkNurAdmin()) return '';
   const was = { werk: 'Prozess', band: 'Prozess', prozess: 'Modell oder Regelwerk', modell: 'Regelwerk' }[n.art];
   return `<button class="vb-plus" title="${esc(was)} hinzufügen"
       aria-label="${esc(was)} zu ${esc(n.label)} hinzufügen"
