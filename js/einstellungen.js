@@ -1269,10 +1269,14 @@ function rrRenderLandkarte() {
   const funktionen = [...new Map((_rrLk.funktionen || []).map(f => [f.text.toLowerCase() + '|' + f.kachel, f])).values()];
   const ueber = _rrLkUeberzaehlig();
   const modelleFehlen = personen.filter(p => _rrLese[p.key] && _rrLese[p.key].modelle && _rrLese[p.key].modelle.ja !== true).length;
+  // Gäste, deaktivierte und unbekannte Konten sehen den Reiter nicht, lassen sich aber auch nicht freigeben.
+  const sehen = personen.filter(p => personHatReiter('prozesse', p.key, _cfgEdit)).length;
+  const ohneMoeglichkeit = personen.length - sehen - fehlend.length;
   host.innerHTML = `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
-      <span><b>${personen.length}</b> Person(en) in der Landkarte · <b>${personen.length - fehlend.length}</b> sehen den Reiter
-        ${fehlend.length ? ` · <b style="color:#b91c1c">${fehlend.length} noch nicht</b>` : ''}</span>
+      <span><b>${personen.length}</b> Person(en) in der Landkarte · <b>${sehen}</b> sehen den Reiter
+        ${fehlend.length ? ` · <b style="color:#b91c1c">${fehlend.length} noch nicht</b>` : ''}
+        ${ohneMoeglichkeit ? ` · <b style="color:#b45309">${ohneMoeglichkeit} mit Konto, das das RMS nicht freigeben kann</b>` : ''}</span>
       ${fehlend.length ? `<button class="btn btn-primary btn-sm" onclick="rrLandkarteFreigeben()">Den ${fehlend.length} fehlenden Lesen geben</button>` : ''}
     </div>
     <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
