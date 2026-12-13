@@ -119,6 +119,7 @@ function _cfgRenderBereich() {
   if (reiter) {
     rrRenderBody(); rrRenderDomaenen(); renderCfgLists(); rrRenderProtokoll(); rrRenderLandkarte();
     rrLandkarteLaden();
+    rrVertraulichLaden();
     return;
   }
   if (assets) return;
@@ -464,6 +465,27 @@ function _reiterBereichHtml() {
       </div>
     </div>
     <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><h2>🚨 Abgleich mit dem Krisenstab</h2></div>
+      <div class="card-body">
+        <div class="field-hint" style="margin-bottom:10px">
+          Wer im Krisenstab eines Werks oder des Konzerns steht, braucht im Ernstfall den Reiter „Notfall &amp; Krisenstab“
+          mit Alarmierung, Treffpunkt und Kontakten. Freigegeben wird nur <b>Lesen</b>, und erst mit „Einstellungen speichern“.
+        </div>
+        <div id="rr-krisenstab"><div class="doc-loading">Krisenstab wird gelesen …</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><h2>🔒 Vertrauliche Ablage</h2></div>
+      <div class="card-body">
+        <div class="field-hint" style="margin-bottom:10px">
+          Den Ordner der App lesen alle Mitarbeitenden, sonst liefe das RMS für sie nicht. Die Beurteilung der Vorfälle,
+          die SoA mit dem Reifegrad und die Kontakte des Krisenstabs gehören nicht dorthin: Die Reiter blenden sie aus,
+          die Dateien selbst wären lesbar. Sie ziehen deshalb in einen Unterordner mit eigenen Rechten.
+        </div>
+        <div id="rr-vertraulich"><div class="doc-loading">Ablage wird geprüft …</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
       <div class="card-header"><h2>Wer darf welchen Reiter?</h2></div>
       <div class="card-body">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
@@ -476,6 +498,7 @@ function _reiterBereichHtml() {
           </select>
         </div>
         <div id="rr-body"></div>
+        <div id="rr-buendel"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <input type="text" id="rr-input-user" list="rr-people" autocomplete="off"
             placeholder="Name oder Adresse, auch mehrere Adressen auf einmal"
@@ -490,6 +513,10 @@ function _reiterBereichHtml() {
         <div id="rr-picker" style="display:none;margin-top:12px;border:1px solid var(--c-border);border-radius:10px;padding:12px"></div>
         <div class="field-hint" id="rr-gruppen-status" style="margin-top:12px">${_rrGruppenStatus()}</div>
       </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><h2>✎ Schreibrecht je Kette</h2></div>
+      <div class="card-body" id="rr-ketten"><div class="doc-loading">Landkarte wird gelesen …</div></div>
     </div>
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><h2>Änderungen an den Berechtigungen</h2></div>
@@ -1169,6 +1196,7 @@ function rrKontenLaden() {
       }
       const keys = new Set(_rrEintraege().filter(e => e.art === 'person').map(e => e.key));
       ((_rrLk && _rrLk.personen) || []).forEach(p => keys.add(p.key));
+      ((_rrLk && _rrLk.krisenstab) || []).forEach(p => keys.add(p.key));
       const fehlt = [...keys].filter(k => !_rrKonten[k]);
       if (fehlt.length && typeof spKontenNachschlagen === 'function') {
         try { Object.assign(_rrKonten, await spKontenNachschlagen(fehlt)); } catch (e) { console.warn('[rechte] Konten nicht nachschlagbar:', e.message); }
@@ -1191,9 +1219,10 @@ function rrKontenLaden() {
 async function rrLandkarteLaden() {
   try {
     const g = (typeof spLoadLandkarte === 'function') ? await spLoadLandkarte() : null;
+    _rrLkRoh = (g && g.daten) || { karten: {} };
     _rrLk = landkartePersonen(g && g.daten);
   } catch (e) {
-    _rrLk = { fehler: e.message, personen: [], funktionen: [] };
+    _rrLk = { fehler: e.message, personen: [], funktionen: [], krisenstab: [] };
   }
   rrRenderLandkarte();
   rrRenderBody();
@@ -1240,7 +1269,13 @@ function _rrLeseZeichen(u, was) {
     : `<span title="${esc(was + ': kein Leserecht gefunden')}" style="color:#b91c1c;font-weight:700">✗</span>`;
 }
 
+/** Die Karten neben dem Abgleich hängen an denselben Daten: mit ihm neu zeichnen. */
+function _rrNebenkarten() {
+  rrRenderKrisenstab(); rrRenderBuendel(); rrRenderVertraulich(); rrRenderKetten();
+}
+
 function rrRenderLandkarte() {
+  _rrNebenkarten();
   const host = document.getElementById('rr-landkarte');
   if (!host || !_rrLk) return;
   if (_rrLk.fehler) { host.innerHTML = `<div class="field-hint">Landkarte nicht lesbar: ${esc(_rrLk.fehler)}</div>`; return; }
@@ -1314,6 +1349,281 @@ function rrLandkarteEntziehen(key) {
   _cfgEdit.landkarteZugriff = ((_cfgEdit.landkarteZugriff) || []).filter(x => String(x).toLowerCase() !== k);
   rrRenderBody();
   rrRenderLandkarte();
+}
+
+/* ── Abgleich mit dem Krisenstab ──
+   Wer im Krisenstab steht, braucht im Ernstfall den Reiter „Notfall & Krisenstab“:
+   Alarmierung, Treffpunkt, Kontakte. Am 13.12.2026 hatte ihn von neun Mitgliedern
+   des Konzern-Krisenstabs nur eines. Freigegeben wird auch hier nur Lesen. */
+
+function _rrKsFehlend() {
+  if (!_rrLk || !Array.isArray(_rrLk.krisenstab)) return [];
+  return _rrLk.krisenstab.map(p => p.key).filter(k => {
+    if (personHatReiter('notfall', k, _cfgEdit)) return false;
+    const v = _rrKonten[k];
+    return !(v && (v.gefunden === false || v.aktiv === false || v.gast));
+  });
+}
+
+function _rrKsUeberzaehlig() {
+  if (!_rrLk || _rrLk.fehler) return [];
+  const drin = new Set((_rrLk.krisenstab || []).map(p => p.key));
+  return [...new Set(((_cfgEdit && _cfgEdit.krisenstabZugriff) || []).map(x => String(x).toLowerCase()))]
+    .filter(k => !drin.has(k) && _rrStufe('notfall', k) === 'L');
+}
+
+function rrRenderKrisenstab() {
+  const host = document.getElementById('rr-krisenstab');
+  if (!host || !_rrLk) return;
+  if (_rrLk.fehler) { host.innerHTML = `<div class="field-hint">Landkarte nicht lesbar: ${esc(_rrLk.fehler)}</div>`; return; }
+  const personen = _rrLk.krisenstab || [];
+  if (!personen.length) {
+    host.innerHTML = '<div class="field-hint">Im Krisenstab ist noch niemand mit Adresse eingetragen (Reiter „Notfall &amp; Krisenstab“, je Werk).</div>';
+    return;
+  }
+  const fehlend = _rrKsFehlend();
+  const vt = typeof istVertraulichAktiv === 'function' && istVertraulichAktiv();
+  const stufeText = { admin: 'Admin', S: '✓ Schreiben', L: '✓ Lesen' };
+  const zeilen = personen.map(p => {
+    const st = personHatReiter('notfall', p.key, _cfgEdit);
+    const v = _rrKonten[p.key];
+    const konto = v && v.gefunden === false ? 'Konto nicht gefunden' : v && v.aktiv === false ? 'Konto deaktiviert'
+      : v && v.gast ? 'Gast: sieht den Notfall-Reiter nicht' : '';
+    const recht = st ? `<span style="color:#15803d;font-weight:600">${stufeText[st]}</span>`
+      : konto ? `<span style="color:#b45309;font-weight:600">${esc(konto)}</span>`
+      : '<span style="color:#b91c1c;font-weight:600">fehlt</span>';
+    const l = _rrLese[p.key];
+    const ohneKonto = v && !v.id;
+    return `<tr>
+      <td style="padding:5px 8px"><b>${esc(_rrName(p.key))}</b></td>
+      <td style="padding:5px 8px;font-size:.8rem">${esc([...new Set(p.rollen.map(r => r.kachel))].join('; '))}</td>
+      <td style="padding:5px 8px;white-space:nowrap">${recht}</td>
+      <td style="padding:5px 8px;text-align:center">${ohneKonto ? '–' : _rrLeseZeichen(l ? l.ablage : undefined, 'Ablage des RMS')}</td>
+      ${vt ? `<td style="padding:5px 8px;text-align:center">${ohneKonto ? '–' : _rrLeseZeichen(l ? l.vertraulich : undefined, 'Vertrauliche Ablage')}</td>` : ''}
+    </tr>`;
+  }).join('');
+  const sehen = personen.filter(p => personHatReiter('notfall', p.key, _cfgEdit)).length;
+  const ohneMoeglichkeit = personen.length - sehen - fehlend.length;
+  const ueber = _rrKsUeberzaehlig();
+  host.innerHTML = `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <span><b>${personen.length}</b> Person(en) im Krisenstab · <b>${sehen}</b> sehen den Reiter
+        ${fehlend.length ? ` · <b style="color:#b91c1c">${fehlend.length} noch nicht</b>` : ''}
+        ${ohneMoeglichkeit ? ` · <b style="color:#b45309">${ohneMoeglichkeit} mit Konto, das das RMS nicht freigeben kann</b>` : ''}</span>
+      ${fehlend.length ? `<button class="btn btn-primary btn-sm" onclick="rrKrisenstabFreigeben()">Den ${fehlend.length} fehlenden Lesen geben</button>` : ''}
+    </div>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
+      <thead><tr style="text-align:left;color:var(--c-muted);font-size:.75rem">
+        <th style="padding:6px 8px">Person</th><th style="padding:6px 8px">im Krisenstab</th>
+        <th style="padding:6px 8px">Reiter „Notfall“</th>
+        <th style="padding:6px 8px;text-align:center" title="SharePoint: Ordner der App auf sites/IT">Ablage</th>
+        ${vt ? '<th style="padding:6px 8px;text-align:center" title="SharePoint: Unterordner Vertraulich, dort liegen die Kontakte des Krisenstabs">Vertraulich</th>' : ''}</tr></thead>
+      <tbody>${zeilen}</tbody></table></div>
+    ${ueber.length ? `<div class="col-warning" style="display:block;margin-top:10px">Stehen nicht mehr im Krisenstab, haben aber
+      Lesen über den Abgleich: ${ueber.map(k => `<b>${esc(_rrName(k))}</b> <button class="btn btn-ghost btn-sm" onclick="rrKrisenstabEntziehen(${jsArg(k)})">Lesen entziehen</button>`).join(' · ')}</div>` : ''}`;
+}
+
+function rrKrisenstabFreigeben() {
+  const keys = _rrKsFehlend();
+  if (!keys.length) return;
+  keys.forEach(k => _rrSetzen('notfall', k, 'L', true));
+  _cfgEdit.krisenstabZugriff = [...new Set([...((_cfgEdit.krisenstabZugriff) || []).map(x => String(x).toLowerCase()), ...keys])];
+  rrRenderBody();
+  rrRenderLandkarte();
+  toast(`${keys.length} Person(en) bekommen „Notfall & Krisenstab“ zum Lesen. Wirksam wird es mit „Einstellungen speichern“.`, 'success', 8000);
+}
+
+function rrKrisenstabEntziehen(key) {
+  const k = String(key || '').toLowerCase();
+  _rrSetzen('notfall', k, '-', true);
+  _cfgEdit.krisenstabZugriff = ((_cfgEdit.krisenstabZugriff) || []).filter(x => String(x).toLowerCase() !== k);
+  rrRenderBody();
+  rrRenderLandkarte();
+}
+
+/* ── Vertrauliche Ablage ── */
+
+let _rrVt = null;   // Ergebnis von spVertraulichStatus, oder { fehler }
+
+async function rrVertraulichLaden() {
+  try { _rrVt = (typeof spVertraulichStatus === 'function') ? await spVertraulichStatus() : null; }
+  catch (e) { _rrVt = { fehler: e.message }; }
+  rrRenderVertraulich();
+}
+
+/** Wer die vertrauliche Ablage lesen muss: alle mit einem der Reiter, deren Daten dort liegen. */
+function _rrVtBrauchen() {
+  const reiter = (typeof VERTRAULICH_REITER !== 'undefined') ? VERTRAULICH_REITER : [];
+  const out = [];
+  for (const e of _rrEintraege()) {
+    if (e.art !== 'person' || _has(_cfgEdit && _cfgEdit.admins, e.key)) continue;
+    const welche = reiter.filter(v => personHatReiter(v, e.key, _cfgEdit));
+    if (welche.length) out.push({ key: e.key, reiter: welche });
+  }
+  const gruppen = _rrEintraege().filter(e => e.art !== 'person' && reiter.some(v => _rrStufe(v, e.key) !== '-'));
+  return { personen: out, gruppen };
+}
+
+function rrRenderVertraulich() {
+  const host = document.getElementById('rr-vertraulich');
+  if (!host) return;
+  const aktiv = typeof istVertraulichAktiv === 'function' && istVertraulichAktiv();
+  const st = _rrVt;
+  if (!st) { host.innerHTML = '<div class="doc-loading">Ablage wird geprüft …</div>'; return; }
+  if (st.fehler) { host.innerHTML = `<div class="field-hint">Nicht prüfbar: ${esc(st.fehler)}</div>`; return; }
+  const ordner = `${SP.configFolder}/${SP.vertraulichOrdner}`;
+  const schritte = [
+    [st.ordner, `Ordner „${ordner}“ angelegt`],
+    [st.ordner && st.geschuetzt === true, st.geschuetzt === false
+      ? `Rechte vom Konfig-Ordner getrennt (noch nicht: lesbar für ${st.offenFuer.join(', ')})` : 'Rechte vom Konfig-Ordner getrennt'],
+    [aktiv && !st.alt.some(d => VERTRAULICH_DATEIEN.includes(d)) && st.neu.includes(SP.krisenstabDatei), 'Dateien umgezogen, Krisenstab aus der Landkarte herausgelöst'],
+    [aktiv, 'In Betrieb: Das RMS liest und schreibt nur noch dort'],
+  ];
+  const b = _rrVtBrauchen();
+  const vtZeichen = (k) => {
+    const v = _rrKonten[k];
+    if (v && !v.id) return '–';
+    const l = _rrLese[k];
+    return _rrLeseZeichen(l ? l.vertraulich : undefined, 'Vertrauliche Ablage');
+  };
+  const reiterName = (v) => { const t = GOVERNABLE_TABS.find(x => x.view === v); return t ? (t.kurz || t.label) : v; };
+  const ohne = b.personen.filter(p => { const l = _rrLese[p.key]; return l && l.vertraulich && l.vertraulich.ja === false; });
+  const unveraendert = _cfgStabil(_cfgBasis) === _cfgStabil(_cfgEdit);
+  const umzugMoeglich = st.ordner && st.geschuetzt === true && !aktiv;
+  host.innerHTML = `
+    <ol style="margin:0 0 10px 18px;padding:0;font-size:.85rem">${schritte.map(([ok, text]) =>
+      `<li style="margin:2px 0">${ok ? '<span style="color:#15803d;font-weight:700">✓</span>' : '<span style="color:var(--c-muted);font-weight:700">○</span>'} ${esc(text)}</li>`).join('')}</ol>
+    ${st.alt.length ? `<div class="field-hint" style="margin-bottom:8px">Noch im offenen Konfig-Ordner: ${esc(st.alt.join(', '))}${aktiv ? '. Diese Dateien sollten nach dem Umzug dort nicht mehr liegen.' : ''}</div>` : ''}
+    ${umzugMoeglich ? `<div style="margin:8px 0 12px">
+      <button class="btn btn-primary btn-sm" onclick="rrVertraulichUmziehen()" ${unveraendert ? '' : 'disabled title="Erst die übrigen Änderungen speichern"'}>Dateien umziehen und einschalten</button>
+      <span class="field-hint" style="margin-left:6px">Verschiebt ${esc(VERTRAULICH_DATEIEN.join(', '))} samt früherer Fassungen, legt krisenstab.json an und speichert die Landkarte ohne Krisenstab.</span></div>` : ''}
+    <div class="field-hint" style="margin-bottom:6px"><b>${b.personen.length}</b> Person(en) lesen Reiter mit Daten aus dieser Ablage
+      (${esc((typeof VERTRAULICH_REITER !== 'undefined' ? VERTRAULICH_REITER : []).map(reiterName).join(', '))}) und brauchen dort Leserecht.
+      ${ohne.length ? `<b style="color:#b91c1c">${ohne.length} davon fehlt es.</b>` : ''}</div>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
+      <thead><tr style="text-align:left;color:var(--c-muted);font-size:.75rem">
+        <th style="padding:6px 8px">Person</th><th style="padding:6px 8px">Reiter</th>
+        <th style="padding:6px 8px;text-align:center">Vertraulich lesbar</th></tr></thead>
+      <tbody>${b.personen.map(p => `<tr>
+        <td style="padding:5px 8px"><b>${esc(_rrName(p.key))}</b></td>
+        <td style="padding:5px 8px;font-size:.8rem">${esc(p.reiter.map(reiterName).join(', '))}</td>
+        <td style="padding:5px 8px;text-align:center">${st.ordner ? vtZeichen(p.key) : '–'}</td></tr>`).join('')}</tbody></table></div>
+    ${b.gruppen.length ? `<div class="field-hint" style="margin-top:8px">Dazu Gruppen und Gesellschaften mit diesen Reitern:
+      ${b.gruppen.map(g => esc(g.name)).join(', ')}. Ihre Mitglieder brauchen das Leserecht ebenso.</div>` : ''}
+    <div class="field-hint" style="margin-top:8px">Das Leserecht auf den Ordner vergibt SharePoint, am einfachsten über eine
+      Entra-Gruppe, in der diese Personen stehen. Admins des RMS brauchen dort „Bearbeiten“.</div>`;
+}
+
+async function rrVertraulichUmziehen() {
+  if (typeof isCurrentUserAdmin === 'function' && !isCurrentUserAdmin()) return;
+  if (_cfgStabil(_cfgBasis) !== _cfgStabil(_cfgEdit)) { toast('Bitte zuerst die übrigen Änderungen speichern.', 'error'); return; }
+  const ok = (typeof uiConfirm === 'function')
+    ? await uiConfirm(`${VERTRAULICH_DATEIEN.join(', ')} werden in den Ordner „${SP.vertraulichOrdner}“ verschoben, der Krisenstab kommt nach krisenstab.json, `
+      + 'und die Landkarte wird ohne ihn gespeichert. Wer die Ablage nicht lesen darf, sieht danach Vorfälle, SoA, Reifegrad und Krisenstab nicht mehr.\n\n'
+      + 'Wer das RMS gerade offen hat, wird beim nächsten Speichern dieser Daten um Neuladen gebeten.',
+      { title: 'Vertrauliche Ablage einschalten', okLabel: 'Umziehen' })
+    : confirm('Dateien in die vertrauliche Ablage umziehen?');
+  if (!ok) return;
+  try {
+    const r = await spVertraulichUmziehen();
+    _cfgEdit.vertraulichAktiv = true;
+    await saveCfg();
+    if (!istVertraulichAktiv()) throw new Error('Der Schalter wurde nicht gespeichert. Die Dateien liegen schon im neuen Ordner: bitte die Einstellungen neu laden und erneut speichern.');
+    // Landkarte ohne Krisenstab schreiben (Laden mischt ihn aus krisenstab.json ein, Speichern trennt ihn ab).
+    const g = await spLoadLandkarte();
+    if (g && g.daten) {
+      const stand = await spSaveLandkarte(g.daten);
+      if (typeof _lkGeladen !== 'undefined') _lkGeladen = false;   // die offene Karte liest beim nächsten Öffnen neu
+      console.info('[vertraulich] Landkarte ohne Krisenstab gespeichert', stand);
+    }
+    toast(`Umgezogen: ${r.verschoben.length ? r.verschoben.join(', ') : 'keine Datei mehr im alten Ordner'}, Krisenstab von ${r.krisenstab} Karte(n). Die vertrauliche Ablage ist in Betrieb.`, 'success', 12000);
+  } catch (e) {
+    toast('Umzug nicht abgeschlossen: ' + e.message, 'error', 15000);
+  }
+  await rrVertraulichLaden();
+}
+
+/* ── Gleiche Bündel ── */
+
+function _rrBuendel() {
+  if (typeof rechteBuendel !== 'function') return [];
+  const personen = _rrEintraege().filter(e => e.art === 'person' && !_has(_cfgEdit && _cfgEdit.admins, e.key)).map(e => e.key);
+  return rechteBuendel((_cfgEdit && _cfgEdit.reiterRechte) || {}, GOVERNABLE_TABS.map(t => t.view), personen, 3);
+}
+
+function rrRenderBuendel() {
+  const host = document.getElementById('rr-buendel');
+  if (!host) return;
+  const liste = _rrBuendel();
+  if (!liste.length) { host.innerHTML = ''; return; }
+  const gruppen = _rrEintraege().filter(e => e.art === 'gruppe');
+  const reiterName = (v) => { const t = GOVERNABLE_TABS.find(x => x.view === v); return t ? (t.kurz || t.label) : v; };
+  host.innerHTML = liste.slice(0, 3).map((b, i) => `
+    <div class="col-warning" style="display:block;margin-top:10px">
+      <b>${b.personen.length} Personen haben genau dieselben ${Object.keys(b.reiter).length} Reiter:</b>
+      ${esc(b.personen.map(_rrName).join(', '))}.
+      ${b.obermengen.length ? `Dieselben und weitere haben ${esc(b.obermengen.map(_rrName).join(', '))}.` : ''}
+      <div class="field-hint" style="margin:4px 0">${esc(Object.entries(b.reiter).map(([v, s]) => `${reiterName(v)} ${s === 'S' ? '(S)' : ''}`.trim()).join(', '))}</div>
+      Mit einer Entra-Gruppe wären es eine Zeile statt ${b.personen.length + b.obermengen.length}.
+      ${gruppen.length ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px">
+        <select class="sort-select" id="rr-buendel-gruppe-${i}" aria-label="Gruppe für das Bündel">
+          ${gruppen.map(g => `<option value="${esc(g.key)}">${esc(g.name)}</option>`).join('')}</select>
+        <button class="btn btn-outline btn-sm" onclick="rrBuendelUebertragen(${i})">Auf diese Gruppe übertragen</button>
+        <span class="field-hint">Übertragen wird nur für Personen, die sicher Mitglied sind. Was jemand darüber hinaus hat, bleibt einzeln.</span></div>`
+        : '<div class="field-hint" style="margin-top:6px">Dazu erst die Gruppe mit „👥 + Gruppe“ in die Liste holen.</div>'}
+    </div>`).join('');
+}
+
+async function rrBuendelUebertragen(i) {
+  const b = _rrBuendel()[i];
+  const sel = document.getElementById(`rr-buendel-gruppe-${i}`);
+  if (!b || !sel || !sel.value) return;
+  const gKey = sel.value;
+  const gId = String(gruppenIdVon(gKey) || '').toLowerCase();
+  const kandidaten = b.personen.concat(b.obermengen);
+  await rrKontenLaden();
+  const konten = {};
+  kandidaten.forEach(k => { if (_rrKonten[k] && _rrKonten[k].id) konten[k] = _rrKonten[k]; });
+  let mitglied = {};
+  try { mitglied = await spGruppenMitglieder(konten, [gId]); } catch (e) { toast('Mitgliedschaft nicht prüfbar: ' + e.message, 'error'); return; }
+  const drin = kandidaten.filter(k => Array.isArray(mitglied[k]) && mitglied[k].includes(gId));
+  const draussen = kandidaten.filter(k => !drin.includes(k));
+  if (!drin.length) { toast(`Niemand aus dem Bündel ist Mitglied von „${_rrGruppenName(gId)}“. Nichts übertragen.`, 'error', 9000); return; }
+  const r = buendelAufGruppe(_cfgEdit.reiterRechte, b.reiter, gKey, drin);
+  if (r.fehler) { toast(r.fehler, 'error', 9000); return; }
+  _cfgEdit.reiterRechte = r.reiterRechte;
+  if (!_rrExtra.includes(gKey)) _rrExtra.push(gKey);
+  rrRenderBody();
+  rrRenderLandkarte();
+  toast(`„${_rrGruppenName(gId)}“ trägt jetzt das Bündel, ${drin.length} Person(en) brauchen die Einzeleinträge nicht mehr.`
+    + (draussen.length ? ` Nicht in der Gruppe und deshalb einzeln geblieben: ${draussen.map(_rrName).join(', ')}.` : '')
+    + ' Wirksam wird es mit „Einstellungen speichern“.', 'success', 12000);
+}
+
+/* ── Schreibrecht je Kette (vorbereitet) ── */
+
+let _rrLkRoh = null;   // die Landkarte, wie sie gelesen wurde (für die Vorschau)
+
+function rrRenderKetten() {
+  const host = document.getElementById('rr-ketten');
+  if (!host) return;
+  if (!_rrLkRoh) { host.innerHTML = '<div class="doc-loading">Landkarte wird gelesen …</div>'; return; }
+  const an = typeof istKettenSchreibrecht === 'function' && istKettenSchreibrecht(_cfgEdit);
+  const liste = (typeof kettenSchreibVorschau === 'function') ? kettenSchreibVorschau(_rrLkRoh) : [];
+  const ohneS = liste.filter(p => !['admin', 'S'].includes(personHatReiter('prozesse', p.key, _cfgEdit)));
+  host.innerHTML = `
+    <label style="display:flex;gap:8px;align-items:center;font-size:.88rem;margin-bottom:8px">
+      <input type="checkbox" disabled ${an ? 'checked' : ''}> Verantwortliche und Vertretungen pflegen ihre eigene Kette
+      <span class="field-hint">(vorbereitet, noch aus)</span></label>
+    <div class="field-hint" style="margin-bottom:8px">Eingeschaltet dürften sie an ihrer Kette Ziel, Rollen, Prozesse, Regelwerke,
+      Kennzahlen und Status ändern, sonst nichts. Verantwortung und Vertretung legen weiter die Admins fest. Das prüft das RMS beim
+      Speichern. SharePoint kann eine Datei nur ganz freigeben: Zum Einschalten braucht jede dieser Personen „Bearbeiten“ auf
+      prozesslandkarte.json, und der Editor der Landkarte muss die Kette für sie öffnen. Beides ist noch nicht gemacht.</div>
+    ${ohneS.length ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
+      <thead><tr style="text-align:left;color:var(--c-muted);font-size:.75rem"><th style="padding:6px 8px">Person</th><th style="padding:6px 8px">dürfte pflegen</th></tr></thead>
+      <tbody>${ohneS.map(p => `<tr><td style="padding:5px 8px"><b>${esc(_rrName(p.key))}</b></td>
+        <td style="padding:5px 8px;font-size:.8rem">${esc(p.ketten.map(k => `${k.name}${k.feld === 'vertretung' ? ' (Vertretung)' : ''}`).join(', '))}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="field-hint">Alle Kettenverantwortlichen dürfen die Landkarte schon schreiben oder sind Admins.</div>'}`;
 }
 
 /** Die letzten gespeicherten Änderungen an Rechten. */

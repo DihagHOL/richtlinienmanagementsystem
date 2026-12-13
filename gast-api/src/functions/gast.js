@@ -5,6 +5,7 @@
  *   GET  /api/kurs            freigegebene Beiträge aus wissen.json  { daten, geaendertAm }
  *   GET  /api/bestaetigungen  eigene Bestätigungen zu freigegebenen Beiträgen  [ack, …]
  *   POST /api/bestaetigung    eigene Bestätigung anlegen oder ändern  { id }
+ *   GET  /api/landkarte       Prozesslandkarte zum Lesen, nur wer selbst darin steht  { daten, geaendertAm }
  *
  * authLevel „anonymous“: Die Function prüft das Zugriffstoken des RMS selbst (src/kern.js).
  * CORS stellt die Function App ein (nur https://rms.dihag.de).
@@ -16,10 +17,10 @@ const { graph, schluessel } = require('../netz');
 const e = kern.einstellungen(process.env);
 let _spalten = null;
 
-async function anmelden(request) {
+async function anmelden(request, opt) {
   const kopf = request.headers.get('authorization') || '';
   const token = kopf.replace(/^Bearer\s+/i, '');
-  return kern.tokenPruefen(token, e, kid => schluessel(e.tenant, kid));
+  return kern.tokenPruefen(token, e, kid => schluessel(e.tenant, kid), undefined, opt);
 }
 
 function antwort(status, body) {
@@ -27,10 +28,10 @@ function antwort(status, body) {
 }
 
 /** Gemeinsamer Rahmen: anmelden, ausführen, Fehler ohne Interna melden. */
-function endpunkt(arbeit) {
+function endpunkt(arbeit, opt) {
   return async (request, context) => {
     try {
-      const nutzer = await anmelden(request);
+      const nutzer = await anmelden(request, opt);
       return antwort(200, await arbeit(nutzer, request));
     } catch (x) {
       const status = x.status || 500;
@@ -97,4 +98,21 @@ app.http('bestaetigung', {
     const neu = await graph(`/sites/${e.siteId}/lists/${e.ackListId}/items`, { method: 'POST', body: { fields: felder } });
     return { id: String(neu.id) };
   }),
+});
+
+app.http('landkarte', {
+  methods: ['GET'], authLevel: 'anonymous', route: 'landkarte',
+  handler: endpunkt(async nutzer => {
+    const pfad = e.landkarteItemId ? `/drives/${e.driveId}/items/${e.landkarteItemId}`
+      : `/drives/${e.driveId}/root:/${e.landkartePfad.split('/').map(encodeURIComponent).join('/')}`;
+    const meta = await graph(`${pfad}?$select=lastModifiedDateTime`);
+    const r = await graph(e.landkarteItemId ? `${pfad}/content` : `${pfad}:/content`, { roh: true });
+    if (!r.ok) throw Object.assign(new Error(`prozesslandkarte.json ${r.status}`), { status: 502 });
+    const daten = await r.json();
+    // Wer nicht selbst in der Karte steht, bekommt sie nicht (auch kein Hinweis, wer darin steht).
+    if (!kern.gastInLandkarte(daten, nutzer.adressen) && !e.testOids.includes(nutzer.oid)) {
+      throw Object.assign(new Error('Die Landkarte ist für Gäste freigegeben, die selbst darin eingetragen sind.'), { status: 403 });
+    }
+    return { daten: kern.landkarteFuerGast(daten), geaendertAm: meta.lastModifiedDateTime || '' };
+  }, { jederGast: true }),
 });

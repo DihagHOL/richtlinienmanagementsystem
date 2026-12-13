@@ -21,6 +21,8 @@ const SP = {
   wirkList:     'Wirksamkeit',             // Audits, Managementbewertung, Korrekturmaßnahmen
   assetRegList: 'Assets',                  // das Asset-Inventar (A.5.9) – dieselbe Liste, jetzt geführt statt nur gelesen
   configFolder: 'Richtlinienmanagement',   // Unterordner in der Dokumentbibliothek
+  vertraulichOrdner: 'Vertraulich',        // darin, mit eigenen Rechten: Vorfälle, SoA, Reifegrad, Krisenstab
+  krisenstabDatei: 'krisenstab.json',      // Krisenstab mit Kontakten, nur in der vertraulichen Ablage
   m365NachweisList: 'Compliance_M365Nachweise',  // gesicherte M365-Nachweise aus dem Compliance-Cockpit (nur lesen)
 
   // ── ISMS-Quelle: Regelwerkdokumente (nur Lesezugriff) ──
@@ -2002,8 +2004,10 @@ async function spLoadLandkarte() {
   const resp = await fetch(`${basis}:/content`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
-  if (!resp.ok) throw new Error(`Governance-Struktur nicht lesbar (HTTP ${resp.status})`);
-  return { daten: await resp.json(), geaendertAm: meta.lastModifiedDateTime || '' };
+  if (!resp.ok) throw new Error(`Landkarte nicht lesbar (HTTP ${resp.status})`);
+  const daten = await resp.json();
+  if (typeof istVertraulichAktiv === 'function' && istVertraulichAktiv()) await _krisenstabEinmischen(token, daten);
+  return { daten, geaendertAm: meta.lastModifiedDateTime || '' };
 }
 
 /** Zeitstempel der gespeicherten Karte (für die Gleichzeitigkeits-Prüfung). */
@@ -2024,9 +2028,161 @@ async function spSaveLandkarte(daten) {
   if (!token) throw new Error('Nicht angemeldet');
   await spInit();
   if (!_sp.appDriveId) throw new Error('Keine Dokumentbibliothek gefunden.');
-  const json = JSON.stringify(daten, null, 2);
+  const schreib = (typeof istVertraulichAktiv === 'function' && istVertraulichAktiv())
+    ? await _krisenstabAbtrennen(token, daten) : daten;
+  const json = JSON.stringify(schreib, null, 2);
   const item = await _uploadFile(token, _landkartePfad(), new TextEncoder().encode(json), 'application/json');
   return (item && item.lastModifiedDateTime) || '';
+}
+
+/* ── Vertrauliche Ablage ──
+   Vorfälle, SoA, Reifegrad und der Krisenstab liegen bei eingeschaltetem Schalter
+   (access-config: vertraulichAktiv) im Unterordner „Vertraulich“ mit eigenen Rechten.
+   Der Krisenstab steht an der Landkarte, gehört aber nicht in die Datei, die alle
+   lesen: Beim Laden wird er aus krisenstab.json eingemischt, beim Speichern wieder
+   abgetrennt. Wer krisenstab.json nicht lesen darf, bekommt die Karte ohne ihn. */
+
+/** Pfad einer Datei, die bei eingeschalteter vertraulicher Ablage dort liegt. */
+function _cfgPfad(datei) {
+  const v = typeof istVertraulichAktiv === 'function' && istVertraulichAktiv();
+  return v ? `${SP.configFolder}/${SP.vertraulichOrdner}/${datei}` : `${SP.configFolder}/${datei}`;
+}
+function _vertraulichPfad(datei) { return `${SP.configFolder}/${SP.vertraulichOrdner}/${datei}`; }
+
+/**
+ * Pfad zum Schreiben. Wer das RMS seit vor dem Umzug offen hat, kennt den Schalter noch nicht
+ * und würde die Datei im offenen Ordner neu anlegen, lesbar für alle. Liegt sie schon in der
+ * vertraulichen Ablage, wird deshalb nicht gespeichert, sondern um Neuladen gebeten.
+ */
+async function _cfgPfadZumSchreiben(token, datei) {
+  if (typeof istVertraulichAktiv === 'function' && istVertraulichAktiv()) return _vertraulichPfad(datei);
+  let dort = false;
+  try {
+    const r = await fetch(`${SP.graphBase}/drives/${_sp.appDriveId}/root:/${_vertraulichPfad(datei)}?$select=id`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    dort = r.ok;
+  } catch (e) { dort = false; }
+  if (dort) throw new Error('Diese Daten liegen inzwischen in der vertraulichen Ablage. Bitte die Seite neu laden und dann speichern.');
+  return `${SP.configFolder}/${datei}`;
+}
+
+let _krisenstab = { lesbar: false, stand: '' };   // was zuletzt aus krisenstab.json kam
+
+/** Der Krisenstab aller Karten: { werk → krisenstab }. */
+function _krisenstabAus(karten) {
+  const out = {};
+  for (const [w, k] of Object.entries(karten || {})) if (k && k.krisenstab) out[w] = k.krisenstab;
+  return out;
+}
+
+/** krisenstab.json in die Karten mischen; Reste in der Landkarte selbst werden nie gezeigt. */
+async function _krisenstabEinmischen(token, daten) {
+  const karten = (daten && daten.karten && typeof daten.karten === 'object') ? daten.karten : {};
+  Object.values(karten).forEach(k => { if (k && k.krisenstab) delete k.krisenstab; });
+  _krisenstab = { lesbar: false, stand: '' };
+  const resp = await fetch(`${SP.graphBase}/drives/${_sp.appDriveId}/root:/${_vertraulichPfad(SP.krisenstabDatei)}:/content`,
+    { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  if (!resp.ok) return;   // nicht lesbar (für SharePoint sieht „kein Recht“ oft aus wie „nicht da“)
+  const ks = await resp.json().catch(() => null);
+  const stab = (ks && ks.karten && typeof ks.karten === 'object') ? ks.karten : {};
+  for (const [w, k] of Object.entries(stab)) {
+    if (!karten[w]) karten[w] = { baender: [], kacheln: [] };
+    karten[w].krisenstab = k;
+  }
+  _krisenstab = { lesbar: true, stand: JSON.stringify(_krisenstabAus(karten)) };
+}
+
+/** Krisenstab abtrennen und bei Änderung in krisenstab.json schreiben. → Landkarte ohne Krisenstab. */
+async function _krisenstabAbtrennen(token, daten) {
+  const karten = {};
+  for (const [w, k] of Object.entries((daten && daten.karten) || {})) {
+    if (k && k.krisenstab) { const rest = Object.assign({}, k); delete rest.krisenstab; karten[w] = rest; }
+    else karten[w] = k;
+  }
+  const stab = _krisenstabAus((daten && daten.karten) || {});
+  const neu = JSON.stringify(stab);
+  if (neu !== _krisenstab.stand) {
+    if (!_krisenstab.lesbar) {
+      if (Object.keys(stab).length) throw new Error('Der Krisenstab liegt in der vertraulichen Ablage, Ihr Konto kann ihn nicht lesen. Gespeichert wurde nichts.');
+    } else {
+      await _uploadFile(token, _vertraulichPfad(SP.krisenstabDatei),
+        new TextEncoder().encode(JSON.stringify({ version: 1, karten: stab }, null, 2)), 'application/json');
+      _krisenstab.stand = neu;
+    }
+  }
+  return Object.assign({}, daten, { karten });
+}
+
+/** Dateien, die in die vertrauliche Ablage gehören (der Krisenstab kommt aus der Landkarte dazu). */
+const VERTRAULICH_DATEIEN = ['vorfaelle.json', 'soa-config.json', 'reifegrad-config.json'];
+
+/**
+ * Wie steht es um die vertrauliche Ablage? Gibt es den Ordner, ist er von den
+ * Rechten des Konfig-Ordners getrennt, und wo liegen die Dateien?
+ */
+async function spVertraulichStatus() {
+  const token = await acquireToken(SP.scopes);
+  if (!token) return null;
+  await spInit();
+  const basis = `${SP.graphBase}/drives/${_sp.appDriveId}/root:/`;
+  const out = { ordner: false, geschuetzt: null, offenFuer: [], alt: [], neu: [], leser: null };
+  let ordner = null;
+  try { ordner = await _get(`${basis}${SP.configFolder}/${SP.vertraulichOrdner}?$select=id`, token); } catch (e) { ordner = null; }
+  if (ordner && ordner.id) {
+    out.ordner = true;
+    try {
+      const eltern = await _ordnerLeser(token, _sp.appDriveId, SP.configFolder);
+      const selbst = await _ordnerLeser(token, _sp.appDriveId, `${SP.configFolder}/${SP.vertraulichOrdner}`);
+      // Getrennt ist der Ordner, wenn keine Entra-Gruppe des Konfig-Ordners (dort: alle Mitarbeitenden) mehr liest.
+      const offen = selbst.gruppen.filter(g => eltern.gruppen.some(e => e.id === g.id));
+      out.offenFuer = offen.map(g => g.name || g.id);
+      out.geschuetzt = !offen.length;
+      out.leser = selbst;
+    } catch (e) { out.geschuetzt = null; }
+  }
+  for (const d of VERTRAULICH_DATEIEN.concat([SP.krisenstabDatei])) {
+    try { await _get(`${basis}${SP.configFolder}/${d}?$select=id`, token); out.alt.push(d); } catch (e) { /* nicht da */ }
+    if (out.ordner) { try { await _get(`${basis}${_vertraulichPfad(d)}?$select=id`, token); out.neu.push(d); } catch (e) { /* nicht da */ } }
+  }
+  return out;
+}
+
+/**
+ * Umzug in die vertrauliche Ablage, einmalig durch einen Admin. Die Dateien werden
+ * verschoben, nicht kopiert: So gehen ihre früheren Fassungen mit und liegen danach
+ * ebenfalls geschützt. Der Krisenstab wird aus der Landkarte in krisenstab.json
+ * geschrieben; die Landkarte selbst speichert danach der Aufrufer ohne ihn, sobald
+ * der Schalter gesetzt ist. → { verschoben: [], krisenstab: Zahl der Karten }
+ */
+async function spVertraulichUmziehen() {
+  const token = await acquireToken(SP.scopes);
+  if (!token) throw new Error('Nicht angemeldet');
+  await spInit();
+  const st = await spVertraulichStatus();
+  if (!st || !st.ordner) throw new Error(`Den Ordner „${SP.configFolder}/${SP.vertraulichOrdner}“ gibt es noch nicht.`);
+  if (st.geschuetzt !== true) throw new Error('Der Ordner ist noch nicht von den Rechten des Konfig-Ordners getrennt'
+    + (st.offenFuer.length ? ` (lesbar für ${st.offenFuer.join(', ')})` : '') + '. Erst die Rechte setzen.');
+  const basis = `${SP.graphBase}/drives/${_sp.appDriveId}`;
+  const ziel = await _get(`${basis}/root:/${SP.configFolder}/${SP.vertraulichOrdner}?$select=id`, token);
+  const verschoben = [];
+  for (const d of VERTRAULICH_DATEIEN) {
+    if (!st.alt.includes(d)) continue;
+    if (st.neu.includes(d)) throw new Error(`„${d}“ liegt in beiden Ordnern. Bitte zuerst klären, welche gilt.`);
+    const item = await _get(`${basis}/root:/${SP.configFolder}/${d}?$select=id`, token);
+    await _patch(`${basis}/items/${item.id}`, token, { parentReference: { id: ziel.id } });
+    verschoben.push(d);
+  }
+  // Krisenstab: aus der Landkarte, wie sie jetzt gespeichert ist (der Schalter ist noch aus).
+  const lk = await _get(`${basis}/root:/${_landkartePfad()}?$select=id`, token);
+  const resp = await fetch(`${basis}/items/${lk.id}/content`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  if (!resp.ok) throw new Error(`Landkarte nicht lesbar (HTTP ${resp.status})`);
+  const daten = await resp.json();
+  const stab = _krisenstabAus((daten && daten.karten) || {});
+  if (!st.neu.includes(SP.krisenstabDatei)) {
+    await _uploadFile(token, _vertraulichPfad(SP.krisenstabDatei),
+      new TextEncoder().encode(JSON.stringify({ version: 1, karten: stab }, null, 2)), 'application/json');
+  }
+  return { verschoben, krisenstab: Object.keys(stab).length };
 }
 
 /* ═══════════════════════════════════════════════════
@@ -2503,6 +2659,31 @@ async function _ordnerLeser(token, driveId, pfad) {
  * @returns {Promise<Object<string,{ablage:object|null, modelle:object|null}>>}
  *   je Ablage { ja: true|false|null, ueber: 'Gruppe …' | 'persönlich' | '' }, null = Ablage selbst nicht prüfbar
  */
+/**
+ * Wer ist Mitglied welcher Gruppe (auch über verschachtelte Gruppen)? Für das Aufräumen gleicher
+ * Rechte: Einzelne Einträge fallen nur weg, wenn die Person sicher in der Gruppe ist.
+ * → { adresse → [gruppenId, …] | null (nicht prüfbar) }
+ */
+async function spGruppenMitglieder(konten, gruppenIds) {
+  const token = await acquireToken(SP.scopes);
+  const ids = [...new Set((gruppenIds || []).map(x => String(x).toLowerCase()))].slice(0, 20);
+  const out = {};
+  const eintraege = Object.entries(konten || {}).filter(([, k]) => k && k.id);
+  if (!token || !ids.length) { eintraege.forEach(([a]) => { out[a] = null; }); return out; }
+  for (let i = 0; i < eintraege.length; i += 20) {
+    const teil = eintraege.slice(i, i + 20);
+    const antw = await _graphBatch(token, teil.map(([, k], j) => ({
+      id: String(j), method: 'POST', url: `/users/${k.id}/checkMemberGroups`,
+      headers: { 'Content-Type': 'application/json' }, body: { groupIds: ids },
+    })));
+    teil.forEach(([a], j) => {
+      const r = antw[String(j)];
+      out[a] = r && r.status === 200 && r.body ? (r.body.value || []).map(x => String(x).toLowerCase()) : null;
+    });
+  }
+  return out;
+}
+
 async function spLeserechtePruefen(konten) {
   const token = await acquireToken(SP.scopes);
   if (!token) return {};
@@ -2510,7 +2691,8 @@ async function spLeserechtePruefen(konten) {
   const ablagen = {};
   try { ablagen.ablage = await _ordnerLeser(token, _sp.appDriveId, SP.configFolder); } catch (e) { ablagen.ablage = null; }
   try { await _ismsLib(token); ablagen.modelle = await _ordnerLeser(token, _sp.ismsDriveId, PROCESS_FOLDER); } catch (e) { ablagen.modelle = null; }
-  const gruppenIds = [...new Set([...(ablagen.ablage ? ablagen.ablage.gruppen : []), ...(ablagen.modelle ? ablagen.modelle.gruppen : [])].map(g => g.id))].slice(0, 20);
+  try { ablagen.vertraulich = await _ordnerLeser(token, _sp.appDriveId, `${SP.configFolder}/${SP.vertraulichOrdner}`); } catch (e) { ablagen.vertraulich = null; }
+  const gruppenIds = [...new Set(['ablage', 'modelle', 'vertraulich'].flatMap(a => ablagen[a] ? ablagen[a].gruppen : []).map(g => g.id))].slice(0, 20);
 
   const eintraege = Object.entries(konten || {}).filter(([, k]) => k && k.id);
   const mitglied = {};
@@ -2541,8 +2723,9 @@ async function spLeserechtePruefen(konten) {
   };
   const out = {};
   for (const [adr, k] of Object.entries(konten || {})) {
-    if (!k || !k.id) { out[adr] = { ablage: null, modelle: null }; continue; }
-    out[adr] = { ablage: urteil(ablagen.ablage, adr, k), modelle: urteil(ablagen.modelle, adr, k) };
+    if (!k || !k.id) { out[adr] = { ablage: null, modelle: null, vertraulich: null }; continue; }
+    out[adr] = { ablage: urteil(ablagen.ablage, adr, k), modelle: urteil(ablagen.modelle, adr, k),
+      vertraulich: ablagen.vertraulich ? urteil(ablagen.vertraulich, adr, k) : { ja: null, ueber: 'Ordner noch nicht angelegt' } };
   }
   return out;
 }
@@ -2617,7 +2800,7 @@ async function spLoadSoa() {
   if (!token) return null;
   await spInit();
   if (!_sp.appDriveId) return null;
-  const url = `${SP.graphBase}/drives/${_sp.appDriveId}/root:/${SP.configFolder}/soa-config.json:/content`;
+  const url = `${SP.graphBase}/drives/${_sp.appDriveId}/root:/${_cfgPfad('soa-config.json')}:/content`;
   const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (!resp.ok) return null; // 404 = noch nicht angelegt
   return resp.json();
@@ -2628,7 +2811,7 @@ async function spSaveSoa(data) {
   if (!token) throw new Error('Nicht angemeldet');
   await spInit();
   if (!_sp.appDriveId) throw new Error('Keine Dokumentbibliothek gefunden.');
-  await _uploadFile(token, `${SP.configFolder}/soa-config.json`,
+  await _uploadFile(token, await _cfgPfadZumSchreiben(token, 'soa-config.json'),
     new TextEncoder().encode(JSON.stringify(data, null, 2)), 'application/json');
 }
 
@@ -2675,7 +2858,7 @@ async function spLoadReifegrad() {
   if (!token) return null;
   await spInit();
   if (!_sp.appDriveId) return null;
-  const url = `${SP.graphBase}/drives/${_sp.appDriveId}/root:/${SP.configFolder}/reifegrad-config.json:/content`;
+  const url = `${SP.graphBase}/drives/${_sp.appDriveId}/root:/${_cfgPfad('reifegrad-config.json')}:/content`;
   const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (resp.status === 404) return null; // noch nicht angelegt
   if (!resp.ok) throw new Error(`Reifegrad nicht lesbar (HTTP ${resp.status})`);
@@ -2687,7 +2870,7 @@ async function spSaveReifegrad(data) {
   if (!token) throw new Error('Nicht angemeldet');
   await spInit();
   if (!_sp.appDriveId) throw new Error('Keine Dokumentbibliothek gefunden.');
-  await _uploadFile(token, `${SP.configFolder}/reifegrad-config.json`,
+  await _uploadFile(token, await _cfgPfadZumSchreiben(token, 'reifegrad-config.json'),
     new TextEncoder().encode(JSON.stringify(data, null, 2)), 'application/json');
 }
 
@@ -4305,7 +4488,7 @@ async function spGetTicketsLeise(opt) {
 }
 
 /* ── Die ISMS-Bewertung je Ticket: vorfaelle.json im Konfig-Ordner ── */
-function _vorfaellePfad() { return `${SP.configFolder}/${SP.vorfaelleDatei}`; }
+function _vorfaellePfad() { return _cfgPfad(SP.vorfaelleDatei); }
 
 /** @returns {Promise<{daten:{version:number, bewertungen:object}, geaendertAm:string}>} – leer, wenn noch nie gespeichert. */
 async function spLoadVorfaelle() {
@@ -4333,11 +4516,17 @@ async function spSaveVorfallBewertung(ticketId, bewertung) {
   if (!token) throw new Error('Nicht angemeldet');
   await spInit();
   if (!_sp.appDriveId) throw new Error('Keine Dokumentbibliothek gefunden.');
-  const akt = await spLoadVorfaelle();
-  const daten = akt.daten;
+  // Frisch und streng lesen: Ein leerer Stand nach einem Lesefehler würde beim Schreiben alle
+  // anderen Beurteilungen löschen. Nur „noch nie gespeichert“ (404) beginnt leer.
+  const ziel = await _cfgPfadZumSchreiben(token, SP.vorfaelleDatei);
+  const pfad = `${SP.graphBase}/drives/${_sp.appDriveId}/root:/${ziel}`;
+  const roh = await fetch(`${pfad}:/content`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  if (!roh.ok && roh.status !== 404) throw new Error(`Vorfälle nicht lesbar (HTTP ${roh.status}), nichts gespeichert.`);
+  const gelesen = roh.ok ? await roh.json() : null;
+  const daten = { version: 1, bewertungen: (gelesen && gelesen.bewertungen && typeof gelesen.bewertungen === 'object') ? gelesen.bewertungen : {} };
   if (bewertung === null) delete daten.bewertungen[String(ticketId)];
   else daten.bewertungen[String(ticketId)] = bewertung;
-  const item = await _uploadFile(token, _vorfaellePfad(), new TextEncoder().encode(JSON.stringify(daten, null, 2)), 'application/json');
+  const item = await _uploadFile(token, ziel, new TextEncoder().encode(JSON.stringify(daten, null, 2)), 'application/json');
   return { daten, geaendertAm: (item && item.lastModifiedDateTime) || '' };
 }
 
@@ -4474,15 +4663,20 @@ async function _uploadFile(token, path, bytes, contentType) {
 const SP_REITER_DATEIEN = {
   govstruktur: [GOV_STRUKTUR_DATEI],
   prozesse:    [LANDKARTE_DATEI, PROZESSINDEX_DATEI],   // der Index wird beim Speichern eines Modells mitgeschrieben
-  notfall:     [LANDKARTE_DATEI],                        // Krisenstab und Notfallkarte stehen in der Landkarte
+  notfall:     [LANDKARTE_DATEI],                        // Krisenstab und Notfallkarte stehen in der Landkarte (bei vertraulicher Ablage: Krisenstab in Vertraulich/krisenstab.json)
   handbuch:    [SP.handbuchDatei],
   wissen:      [SP.wissenDatei],
   vorfaelle:   [SP.vorfaelleDatei],
   abdeckung:   ['soa-config.json', 'reifegrad-config.json'],
 };
 
-/** Die Dateien eines Reiters (leer, wenn er nichts im Konfig-Ordner schreibt). */
-function spReiterDateien(view) { return (SP_REITER_DATEIEN[view] || []).slice(); }
+/** Die Dateien eines Reiters (leer, wenn er nichts im Konfig-Ordner schreibt). Bei vertraulicher Ablage mit dem Unterordner. */
+function spReiterDateien(view) {
+  const v = typeof istVertraulichAktiv === 'function' && istVertraulichAktiv();
+  const liste = (SP_REITER_DATEIEN[view] || []).map(d => (v && VERTRAULICH_DATEIEN.includes(d)) ? `${SP.vertraulichOrdner}/${d}` : d);
+  if (v && view === 'notfall') liste.push(`${SP.vertraulichOrdner}/${SP.krisenstabDatei}`);
+  return liste;
+}
 
 /** Fehlertext eines gescheiterten Uploads; bei 403 mit Dateiname und dem fehlenden Recht. */
 function spUploadFehler(status, text, pfad) {

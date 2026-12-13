@@ -818,6 +818,10 @@ function _defaultTabRead(view) {
 
 /** Darf der Reiter gesehen/geöffnet werden? (Standard ODER additive Freigabe). */
 function canReadTab(view) {
+  // Gäste haben keine Config: „Wissen“ und, was der Gast-Dienst ihnen freigibt (js/gast.js).
+  if (typeof State !== 'undefined' && State && State.gast) {
+    return view === 'wissen' || (Array.isArray(State.gastReiter) && State.gastReiter.includes(view));
+  }
   // Die Trennung nach Gesellschaft steht vor allem anderen: Sie nimmt weg, was
   // eine Freigabe gegeben hätte – sonst wäre sie keine Trennung.
   if (_domaeneGesperrt(view)) return false;
@@ -832,6 +836,7 @@ function canReadTab(view) {
 
 /** Darf im Reiter geschrieben/bearbeitet werden? (Standard-Schreiber ODER schreiben-Freigabe). */
 function canWriteTab(view) {
+  if (typeof State !== 'undefined' && State && State.gast) return false;   // Gäste lesen nur
   if (_domaeneGesperrt(view)) return false;
   if (_defaultTabRead(view)) return true;   // Standard-Zugriffsberechtigte (v. a. Admins) schreiben wie bisher
   return _matchesUserOrRole(getReiterRechte(view).schreiben, _currentUpn(), _currentRolesSync());
@@ -863,9 +868,19 @@ const LANDKARTE_PERSONENFELDER = [
  * @returns {{personen: {key:string, rollen:object[]}[], funktionen: {text:string, kachel:string}[]}}
  */
 function landkartePersonen(daten) {
-  const personen = new Map(), funktionen = [];
+  const personen = new Map(), funktionen = [], krisenstab = new Map();
   const karten = (daten && daten.karten && typeof daten.karten === 'object') ? daten.karten : {};
   for (const [werk, karte] of Object.entries(karten)) {
+    // Der Krisenstab steht an der Karte, nicht an einer Kachel. Er braucht den Reiter
+    // „Notfall & Krisenstab“, nicht die Landkarte: getrennt gezählt.
+    for (const m of (((karte && karte.krisenstab) || {}).mitglieder || [])) {
+      for (const [feld, zusatz] of [['name', ''], ['vertretung', ', Vertretung']]) {
+        const wert = String((m && m[feld]) || '').trim().toLowerCase();
+        if (!wert.includes('@')) continue;
+        if (!krisenstab.has(wert)) krisenstab.set(wert, []);
+        krisenstab.get(wert).push({ feld, label: 'Krisenstab', kachel: `${m.rolle || 'Mitglied'}${zusatz} (${werk === 'KONZERN' ? 'Konzern' : werk})`, werk });
+      }
+    }
     for (const k of ((karte && karte.kacheln) || [])) {
       for (const { feld, label } of LANDKARTE_PERSONENFELDER) {
         const wert = String((k && k[feld]) || '').trim();
@@ -881,7 +896,165 @@ function landkartePersonen(daten) {
   const liste = [...personen.entries()].map(([key, rollen]) => ({ key, rollen }))
     .sort((a, b) => b.rollen.filter(r => r.kette).length - a.rollen.filter(r => r.kette).length
       || a.key.localeCompare(b.key, 'de'));
-  return { personen: liste, funktionen };
+  const stab = [...krisenstab.entries()].map(([key, rollen]) => ({ key, rollen }))
+    .sort((a, b) => a.key.localeCompare(b.key, 'de'));
+  return { personen: liste, funktionen, krisenstab: stab };
+}
+
+/* ═══════════════════════════════════════════════════
+   Schreibrecht je Kette (vorbereitet, noch aus)
+   ═══════════════════════════════════════════════════
+   Vorerst lesen die Kettenverantwortlichen nur. Im nächsten Schritt sollen sie
+   ihre eigene Kette pflegen dürfen, ohne die übrigen 26 anzufassen. SharePoint
+   kann eine Datei nicht teilweise freigeben: Wer die Landkarte speichern darf,
+   darf technisch die ganze Datei schreiben. Die Grenze je Kette zieht deshalb
+   das RMS, und der Verlauf hält fest, wer was geändert hat. Solange der
+   Schalter `kettenSchreibrecht` aus ist, ändert sich nichts. */
+
+/** Gilt das Schreibrecht je Kette schon? */
+function istKettenSchreibrecht(cfg) { return ((cfg || _cfg()).kettenSchreibrecht) === true; }
+
+/**
+ * Darf diese Person die Kette pflegen? Admins und wer den Reiter schreiben darf,
+ * immer. Sonst nur bei eingeschaltetem Schalter und nur die eigene Kette (als
+ * verantwortlich oder Vertretung).
+ */
+function darfKetteSchreiben(kette, upn, cfg) {
+  const c = cfg || _cfg();
+  const u = String(upn || '').toLowerCase().trim();
+  if (!u || !kette) return false;
+  if (typeof State !== 'undefined' && State && State.gast) return false;
+  const recht = personHatReiter('prozesse', u, c);
+  if (recht === 'admin' || recht === 'S') return true;
+  if (!istKettenSchreibrecht(c)) return false;
+  return [kette.verantwortlich, kette.vertretung].some(v => String(v || '').toLowerCase().trim() === u);
+}
+
+/**
+ * Prüfung beim Speichern, wenn jemand nur über das Schreibrecht je Kette schreibt: Geändert sein
+ * dürfen nur die eigenen Ketten, und auch dort nicht, wer verantwortlich ist oder vertritt. Alles
+ * andere (andere Kacheln, Bänder, Krisenstab, Vorlagen) muss gleich bleiben. Der Verlauf darf wachsen.
+ * → { ok, ketten: [Namen], grund }
+ */
+function kettenAenderungErlaubt(alt, neu, upn, cfg) {
+  const c = cfg || _cfg();
+  const u = String(upn || '').toLowerCase().trim();
+  const recht = personHatReiter('prozesse', u, c);
+  if (recht === 'admin' || recht === 'S') return { ok: true, ketten: [], grund: '' };
+  if (!istKettenSchreibrecht(c)) return { ok: false, ketten: [], grund: 'Das Schreibrecht je Kette ist ausgeschaltet.' };
+  const nein = (grund) => ({ ok: false, ketten: [], grund });
+  const gleich = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  const a = alt || {}, n = neu || {};
+  const oben = new Set([...Object.keys(a), ...Object.keys(n)]);
+  oben.delete('karten'); oben.delete('historie');
+  for (const k of oben) if (!gleich(a[k], n[k])) return nein(`„${k}“ darf nur ändern, wer den Reiter schreiben darf.`);
+  const werke = new Set([...Object.keys(a.karten || {}), ...Object.keys(n.karten || {})]);
+  const ketten = [];
+  for (const w of werke) {
+    const ka = (a.karten || {})[w] || {}, kn = (n.karten || {})[w] || {};
+    for (const f of new Set([...Object.keys(ka), ...Object.keys(kn)])) {
+      if (f !== 'kacheln' && !gleich(ka[f], kn[f])) return nein(`Karte ${w}: „${f}“ ist nicht Teil einer Kette.`);
+    }
+    const la = new Map((ka.kacheln || []).map(t => [t.id, t])), ln = new Map((kn.kacheln || []).map(t => [t.id, t]));
+    if (la.size !== ln.size || [...la.keys()].some(id => !ln.has(id))) return nein(`Karte ${w}: Kacheln dürfen nur hinzufügen oder entfernen, die den Reiter schreiben dürfen.`);
+    const reihe = (m) => [...m.keys()].join('|');
+    if (reihe(la) !== reihe(ln)) return nein(`Karte ${w}: Die Reihenfolge der Kacheln darf sich nicht ändern.`);
+    for (const [id, t] of la) {
+      const t2 = ln.get(id);
+      if (gleich(t, t2)) continue;
+      if (t.art !== 'kette' || !darfKetteSchreiben(t, u, c)) return nein(`„${t.name || id}“ gehört nicht zu Ihren Ketten.`);
+      if (!gleich(t.verantwortlich, t2.verantwortlich) || !gleich(t.vertretung, t2.vertretung)) return nein(`„${t.name || id}“: Verantwortung und Vertretung legen die Admins fest.`);
+      ketten.push(t.name || id);
+    }
+  }
+  // Den Verlauf schreibt das RMS selbst dazu, gekürzt auf die letzten 100 Einträge: nicht geprüft.
+  return { ok: true, ketten, grund: '' };
+}
+
+/* ── Gleiche Rechte, viele Einträge ──
+   Neun Personen mit denselben zwölf Reitern sind neun Zeilen, die beim nächsten Wechsel
+   einzeln nachgezogen werden müssen. Eine Gruppe ist eine Zeile. Hier werden gleiche
+   Bündel gefunden und auf eine Gruppe übertragen, ohne dass jemand etwas verliert. */
+
+const _RANG = { '-': 0, L: 1, S: 2 };
+function _stufeIn(rr, view, key) {
+  const e = (rr || {})[view] || {};
+  const drin = (arr) => (arr || []).some(x => String(x).toLowerCase() === key);
+  return drin(e.schreiben) ? 'S' : drin(e.lesen) ? 'L' : '-';
+}
+
+/**
+ * Personen mit genau demselben Bündel (mindestens zwei Reiter, mindestens minPersonen Personen).
+ * Dazu je Bündel, wer alles daraus hat und mehr (obermengen): Auch sie verlieren nichts.
+ * → [{ reiter: {view: 'L'|'S'}, personen: [key], obermengen: [key] }], die größten zuerst
+ */
+function rechteBuendel(rr, views, keys, minPersonen) {
+  const min = minPersonen || 3;
+  const nach = new Map();
+  for (const k of keys) {
+    const b = {};
+    for (const v of views) { const s = _stufeIn(rr, v, k); if (s !== '-') b[v] = s; }
+    if (Object.keys(b).length < 2) continue;
+    const sig = JSON.stringify(Object.entries(b).sort());
+    if (!nach.has(sig)) nach.set(sig, { reiter: b, personen: [] });
+    nach.get(sig).personen.push(k);
+  }
+  const out = [...nach.values()].filter(x => x.personen.length >= min);
+  for (const b of out) {
+    b.obermengen = keys.filter(k => !b.personen.includes(k)
+      && Object.entries(b.reiter).every(([v, s]) => _RANG[_stufeIn(rr, v, k)] >= _RANG[s]));
+  }
+  return out.sort((x, y) => y.personen.length - x.personen.length || Object.keys(y.reiter).length - Object.keys(x.reiter).length);
+}
+
+/**
+ * Bündel auf eine Gruppe übertragen. Die Gruppe bekommt die Reiter des Bündels; bei den
+ * Personen (nur denen, die sicher Mitglied sind) fällt weg, was die Gruppe jetzt gibt. Was
+ * jemand darüber hinaus hat, bleibt als eigener Eintrag. Hat die Gruppe schon Rechte außerhalb
+ * des Bündels, wird nichts übertragen: Sonst bekämen alle Mitglieder mehr.
+ * → { reiterRechte, entfernt: Zahl, fehler: '' }
+ */
+function buendelAufGruppe(rr, reiter, gruppenKey, personen) {
+  const g = String(gruppenKey || '').toLowerCase();
+  const neu = JSON.parse(JSON.stringify(rr || {}));
+  for (const v of Object.keys(neu)) {
+    const s = _stufeIn(neu, v, g);
+    if (s !== '-' && _RANG[s] > _RANG[reiter[v] || '-']) {
+      return { reiterRechte: rr, entfernt: 0, fehler: 'Die Gruppe hat schon Rechte außerhalb dieses Bündels. Alle Mitglieder bekämen sie mit.' };
+    }
+  }
+  const setze = (v, key, s) => {
+    const e = neu[v] = neu[v] || { lesen: [], schreiben: [] };
+    e.lesen = (e.lesen || []).filter(x => String(x).toLowerCase() !== key);
+    e.schreiben = (e.schreiben || []).filter(x => String(x).toLowerCase() !== key);
+    if (s === 'L' || s === 'S') e.lesen.push(key);
+    if (s === 'S') e.schreiben.push(key);
+  };
+  for (const [v, s] of Object.entries(reiter)) setze(v, g, s);
+  let entfernt = 0;
+  for (const k of (personen || []).map(x => String(x).toLowerCase())) {
+    for (const [v, s] of Object.entries(reiter)) {
+      if (_stufeIn(neu, v, k) === s) { setze(v, k, '-'); entfernt++; }
+    }
+  }
+  return { reiterRechte: neu, entfernt, fehler: '' };
+}
+
+/** Welche Ketten dürfte jemand pflegen, wenn der Schalter an wäre? (Vorschau in den Einstellungen) */
+function kettenSchreibVorschau(daten) {
+  const out = new Map();
+  for (const [werk, karte] of Object.entries((daten && daten.karten) || {})) {
+    for (const k of ((karte && karte.kacheln) || [])) {
+      if (!k || k.art !== 'kette') continue;
+      for (const feld of ['verantwortlich', 'vertretung']) {
+        const u = String(k[feld] || '').toLowerCase().trim();
+        if (!u.includes('@')) continue;
+        if (!out.has(u)) out.set(u, []);
+        out.get(u).push({ werk, id: k.id, name: k.name || k.id, feld });
+      }
+    }
+  }
+  return [...out.entries()].map(([key, ketten]) => ({ key, ketten }));
 }
 
 /* ── Protokoll der Rechte ──
@@ -937,8 +1110,23 @@ function rechteAenderungen(alt, neu, nameVon) {
     if (weg.length) out.push(`${label}: ${weg.map(name).join(', ')} entfernt`);
   }
   if (!!a.trennungInhalte !== !!n.trennungInhalte) out.push(`Inhalte nach Gesellschaft trennen: ${n.trennungInhalte ? 'eingeschaltet' : 'ausgeschaltet'}`);
+  if (!!a.vertraulichAktiv !== !!n.vertraulichAktiv) out.push(`Vertrauliche Ablage: ${n.vertraulichAktiv ? 'in Betrieb' : 'außer Betrieb'}`);
+  if (!!a.kettenSchreibrecht !== !!n.kettenSchreibrecht) out.push(`Schreibrecht je Kette: ${n.kettenSchreibrecht ? 'eingeschaltet' : 'ausgeschaltet'}`);
   return out;
 }
+
+/* ── Vertrauliche Ablage ──
+   Den Konfig-Ordner der App lesen alle Mitarbeitenden, sonst funktionierte das
+   RMS für sie nicht. Darin lagen aber auch die Beurteilung der Sicherheitsvorfälle,
+   die SoA mit Reifegrad und die Kontakte des Krisenstabs. Die Reiter blendeten das
+   nur aus, die Dateien selbst waren für alle lesbar. Diese Dateien liegen jetzt in
+   einem Unterordner mit eigenen Rechten. Der Schalter wird erst gesetzt, wenn die
+   Dateien umgezogen sind (Einstellungen, Reiter-Berechtigungen): Bis dahin liest
+   das RMS wie bisher. */
+function istVertraulichAktiv() { return _cfg().vertraulichAktiv === true; }
+
+/** Reiter, deren Daten in der vertraulichen Ablage liegen: Wer sie lesen soll, braucht dort Leserecht. */
+const VERTRAULICH_REITER = ['vorfaelle', 'abdeckung', 'cockpit', 'compliance', 'notfall'];
 
 /**
  * Welches Recht hat eine andere Person auf einen Reiter? 'admin' | 'S' | 'L' | ''.

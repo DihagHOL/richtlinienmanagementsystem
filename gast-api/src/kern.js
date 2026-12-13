@@ -8,6 +8,9 @@
  * Dienst liest und schreibt für sie, mit eigener verwalteter Identität und nur dem Nötigsten:
  * den freigegebenen Kurs aus wissen.json lesen, die eigenen Bestätigungen lesen und schreiben.
  *
+ * Seit 13.12.2026 dazu: die Prozesslandkarte zum Lesen, für Gäste, die selbst darin stehen
+ * (etwa als Kettenverantwortliche), gekürzt um Krisenstab, Notfalldaten und Verlauf.
+ *
  * Wer fragt, weist sich mit einem Zugriffstoken des RMS aus (Scope Gast.Kurs). Geprüft werden
  * Signatur, Aussteller, Zielgruppe, Ablauf, Scope und dass der Benutzer ein Gast aus einem der
  * freigegebenen Heimatmandanten ist. Name und Adresse für die Bestätigung kommen aus dem Token,
@@ -32,6 +35,8 @@ function einstellungen(env) {
     driveId: String(env.GAST_DRIVE_ID || '').trim(),
     wissenItemId: String(env.GAST_WISSEN_ITEM_ID || '').trim(),
     wissenPfad: String(env.GAST_WISSEN_PFAD || 'Richtlinienmanagement/wissen.json').trim(),
+    landkarteItemId: String(env.GAST_LANDKARTE_ITEM_ID || '').trim(),
+    landkartePfad: String(env.GAST_LANDKARTE_PFAD || 'Richtlinienmanagement/prozesslandkarte.json').trim(),
   };
 }
 
@@ -49,9 +54,11 @@ function tokenTeile(token) {
 
 /**
  * Token prüfen. schluessel(kid) liefert den öffentlichen Schlüssel als JWK (oder null).
- * @returns {Promise<{upn:string, name:string, oid:string}>} sonst Fehler mit .status 401/403
+ * opt.jederGast: jeder Gast (B2B, Heimat egal) statt nur der freigegebenen Heimatmandanten.
+ * Für die Landkarte: Dort entscheidet der Eintrag in der Karte, nicht die Gesellschaft.
+ * @returns {Promise<{upn:string, name:string, oid:string, adressen:string[]}>} sonst Fehler mit .status 401/403
  */
-async function tokenPruefen(token, e, schluessel, jetzt) {
+async function tokenPruefen(token, e, schluessel, jetzt, opt) {
   const fehler = (status, text) => Object.assign(new Error(text), { status });
   let t;
   try { t = tokenTeile(token); } catch (x) { throw fehler(401, 'Token fehlt oder ist unlesbar.'); }
@@ -70,11 +77,15 @@ async function tokenPruefen(token, e, schluessel, jetzt) {
   if (!String(c.scp || '').split(' ').includes(SCOPE)) throw fehler(403, 'Berechtigung Gast.Kurs fehlt.');
   const oid = String(c.oid || '').toLowerCase();
   const idp = String(c.idp || '').toLowerCase();
-  const gast = !!idp && e.heimat.some(h => idp.includes(h));
-  if (!gast && !e.testOids.includes(oid)) throw fehler(403, 'Nur für Gäste der freigegebenen Gesellschaften.');
+  const gast = !!idp && ((opt && opt.jederGast) ? !idp.includes(String(e.tenant).toLowerCase()) : e.heimat.some(h => idp.includes(h)));
+  if (!gast && !e.testOids.includes(oid)) throw fehler(403, (opt && opt.jederGast) ? 'Nur für Gäste.' : 'Nur für Gäste der freigegebenen Gesellschaften.');
   const upn = String(c.preferred_username || c.email || c.upn || c.unique_name || '').toLowerCase().replace(/^live\.com#/, '');
   if (!/^[^\s@|]+@[^\s@|]+\.[a-z]{2,}$/.test(upn)) throw fehler(403, 'Im Token fehlt die Adresse.');
-  return { upn, name: String(c.name || upn).slice(0, 255), oid };
+  // Alle Adressen aus dem Token: Die Landkarte kennt den Gast unter der Adresse, die beim
+  // Eintragen gewählt wurde (Heimatadresse oder E-Mail), nicht zwingend unter preferred_username.
+  const adressen = [...new Set([c.preferred_username, c.email, c.upn, c.unique_name]
+    .map(a => String(a || '').toLowerCase().replace(/^live\.com#/, '')).filter(a => a.includes('@')))];
+  return { upn, name: String(c.name || upn).slice(0, 255), oid, adressen };
 }
 
 /** Nur die freigegebenen, aktiven Beiträge und ihre Themen; ohne Angaben zu Bearbeitern. */
@@ -142,7 +153,59 @@ function eintragGehoert(item, nutzer, rid) {
   return String(f.BenutzerUPN || '').toLowerCase() === nutzer.upn && String(f.RichtlinieId || '') === rid;
 }
 
+/* ── Landkarte für Gäste ── */
+
+const LK_PERSONENFELDER = ['verantwortlich', 'vertretung', 'prozesseigner'];
+
+/** Gastadresse aus dem Verzeichnis (vorname_firma.de#ext#@…) auf die Heimatadresse zurückführen. */
+function heimatAdresse(a) {
+  const s = String(a || '').trim().toLowerCase();
+  const i = s.indexOf('#ext#');
+  if (i < 0) return s;
+  const vorn = s.slice(0, i), u = vorn.lastIndexOf('_');
+  return u > 0 ? vorn.slice(0, u) + '@' + vorn.slice(u + 1) : vorn;
+}
+
+/** Steht eine der Adressen irgendwo in der Landkarte als verantwortlich, Vertretung oder Prozesseigner? */
+function gastInLandkarte(daten, adressen) {
+  const suche = new Set((adressen || []).map(heimatAdresse).filter(Boolean));
+  if (!suche.size) return false;
+  for (const karte of Object.values((daten && daten.karten) || {})) {
+    for (const k of ((karte && karte.kacheln) || [])) {
+      if (LK_PERSONENFELDER.some(f => suche.has(heimatAdresse(k && k[f])))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Die Karte, wie ein Gast sie sieht: Bänder, Kacheln und Ergebnisse. Ohne Krisenstab (Kontakte),
+ * ohne Notfalldaten der Kacheln (bcm) und der Assets, ohne Verlauf (wer wann was geändert hat),
+ * ohne Vorlagen, Vorstellung und Vorführung. Auf einer Positivliste, damit neue Felder erst
+ * nach einer Entscheidung bei Gästen ankommen.
+ */
+const LK_KACHEL_FELDER = ['id', 'nr', 'art', 'typ', 'band', 'unter', 'name', 'status', 'prioritaet', 'geltung',
+  'verantwortlich', 'vertretung', 'prozesseigner', 'standardisierung', 'standardBeurteilung', 'reifegrad',
+  'naechsteUeberpruefung', 'prozesse', 'regelwerke', 'werkzeuge', 'kennzahlen', 'verweise', 'offen', 'kette'];
+function landkarteFuerGast(daten) {
+  const karten = {};
+  for (const [w, k] of Object.entries((daten && daten.karten) || {})) {
+    if (!k || typeof k !== 'object') continue;
+    karten[w] = {
+      baender: Array.isArray(k.baender) ? k.baender.map(b => ({ key: b.key, titel: b.titel, form: b.form })) : [],
+      kacheln: (Array.isArray(k.kacheln) ? k.kacheln : []).map(t => {
+        const out = {};
+        for (const f of LK_KACHEL_FELDER) if (t && t[f] !== undefined) out[f] = t[f];
+        return out;
+      }),
+      ergebnisse: Array.isArray(k.ergebnisse) ? k.ergebnisse : [],
+    };
+  }
+  return { version: 2, karten };
+}
+
 /** OData-Wert in Hochkommas (Hochkomma verdoppeln). */
 function odata(s) { return String(s).replace(/'/g, "''"); }
 
-module.exports = { PREFIX, SCOPE, einstellungen, tokenTeile, tokenPruefen, kursFiltern, freigegebeneKennung, ackAusEintrag, ackFelder, eintragGehoert, odata };
+module.exports = { PREFIX, SCOPE, einstellungen, tokenTeile, tokenPruefen, kursFiltern, freigegebeneKennung, ackAusEintrag, ackFelder, eintragGehoert,
+  heimatAdresse, gastInLandkarte, landkarteFuerGast, odata };

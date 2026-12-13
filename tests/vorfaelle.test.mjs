@@ -46,7 +46,9 @@ ok(!/spAddTicket|spUpdateTicket|spDeleteTicket/.test(sp), 'Die App schreibt nie 
 ok(/amSelectVon\(_tk\.cols, _tkFeld, VF_ALIASE\)/.test(sp) && /\$filter=fields\/Created ge '\$\{seit\}'/.test(sp) && /HonorNonIndexedQueriesWarningMayFailRandomly/.test(sp) && /catch \(e2\) \{ items = await lade\(false, false\); \}/.test(sp),
   'Feldauswahl (Nachschlagewerte!), Zeitfilter mit Prefer-Header – und zweifacher Rückfall, wenn Graph ablehnt');
 ok(/modulLaden\('vorfallmodell'\)/.test(sp) && /modulLaden\('assetmodell'\)/.test(sp), 'Die Modelle werden nachgeladen, wo sie fehlen');
-ok(/async function spLoadVorfaelle\(\)/.test(sp) && /async function spSaveVorfallBewertung\(ticketId, bewertung\)/.test(sp) && /const akt = await spLoadVorfaelle\(\);/.test(sp), 'Speichern lädt erst frisch und setzt nur den einen Eintrag – zwei Beurteiler überschreiben sich nicht');
+ok(/async function spLoadVorfaelle\(\)/.test(sp) && /async function spSaveVorfallBewertung\(ticketId, bewertung\)/.test(sp) && /const roh = await fetch\(`\$\{pfad\}:\/content`/.test(sp) && /if \(!roh\.ok && roh\.status !== 404\) throw/.test(sp)
+  && /daten\.bewertungen\[String\(ticketId\)\] = bewertung/.test(sp),
+  'Speichern lädt erst frisch (streng: ein Lesefehler speichert nichts) und setzt nur den einen Eintrag – zwei Beurteiler überschreiben sich nicht');
 
 // Das Lesen im Sandkasten: Spalten wie im Ticketsystem, Filter und Auswahl in der URL, Fallback
 const sctx = { console, JSON, STANDORTE: ['HOL', 'WGC', 'SHB'], module: { exports: {} }, Date, TextEncoder, Object, Array, Number, String, Math, Set, Map, Promise, encodeURIComponent };
