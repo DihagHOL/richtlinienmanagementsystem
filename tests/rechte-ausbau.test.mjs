@@ -152,6 +152,17 @@ ok(/rrVertraulichUmziehen\(\)/.test(eins) && /_cfgStabil\(_cfgBasis\) !== _cfgSt
   const r2 = run(ctx, "buendelAufGruppe(__rr2, { cockpit: 'L', governance: 'S' }, 'gruppe:g1', ['a@x.de'])");
   ok(/außerhalb/.test(r2.fehler), 'Hat die Gruppe schon mehr, wird nichts übertragen');
 }
+{
+  // Nach dem Übertragen auf eine Gruppe darf der Abgleich die Personen nicht als „fehlt“ zählen.
+  const ctx = umgebung();
+  ctx.__cfg = { reiterRechte: { prozesse: { lesen: ['gruppe:g1', 'gruppe:g2'], schreiben: ['gruppe:g2'], domaenen: ['x.de'] } } };
+  ok(run(ctx, "personHatReiter('prozesse', 'a@x.de', __cfg)") === '', 'Ohne Gruppen: kein Recht');
+  ok(run(ctx, "personHatReiter('prozesse', 'a@x.de', __cfg, ['g1'])") === 'L' && run(ctx, "personHatReiter('prozesse', 'a@x.de', __cfg, ['g1','g2'])") === 'S',
+    'Mit Gruppen: Lesen bzw. Schreiben über die Gruppe');
+  ok(run(ctx, "personHatReiter('prozesse', 'a@y.de', __cfg, ['g1'])") === '', 'Die Sperre nach Gesellschaft gilt auch über Gruppen');
+}
+ok((eins.match(/personHatReiter\(/g) || []).length === 1 && /function _rrHat\(view, key\)/.test(eins) && /spGruppenMitglieder\(konten, gIds\.slice\(i, i \+ 20\)\)/.test(eins),
+  'Einstellungen: alle Abgleiche rechnen mit den Gruppen der Matrix');
 ok(/function rrBuendelUebertragen\(i\)/.test(eins) && /spGruppenMitglieder\(konten, \[gId\]\)/.test(eins),
   'Übertragen nur für bestätigte Mitglieder (checkMemberGroups)');
 ok(/async function spGruppenMitglieder\(konten, gruppenIds\)/.test(sp) && /checkMemberGroups/.test(sp), 'Mitgliedschaft über Graph geprüft');

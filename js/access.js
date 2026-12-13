@@ -1135,7 +1135,11 @@ const VERTRAULICH_REITER = ['vorfaelle', 'abdeckung', 'cockpit', 'compliance', '
  * Gruppe berechtigt ist, erscheint hier ohne Recht. Ein Eintrag zu viel ist
  * harmlos, ein vergessener nicht.
  */
-function personHatReiter(view, upn, cfg) {
+/**
+ * gruppen: Gruppen-Kennungen, in denen die Person Mitglied ist (für die Einstellungen
+ * nachgeschlagen). Ohne sie zählen nur eigene Einträge und die Gesellschaft.
+ */
+function personHatReiter(view, upn, cfg, gruppen) {
   const c = cfg || _cfg();
   const u = String(upn || '').toLowerCase().trim();
   if (!u) return '';
@@ -1146,7 +1150,8 @@ function personHatReiter(view, upn, cfg) {
   if (sperre.length && !sperre.includes(dom)) return '';
   const trifft = (liste) => (liste || []).some(x => {
     const s = String(x).toLowerCase().trim();
-    return s === u || (s.startsWith(RECHT_DOMAENE) && s.slice(RECHT_DOMAENE.length).trim() === dom);
+    return s === u || (s.startsWith(RECHT_DOMAENE) && s.slice(RECHT_DOMAENE.length).trim() === dom)
+      || (Array.isArray(gruppen) && s.startsWith(RECHT_GRUPPE) && gruppen.includes(s.slice(RECHT_GRUPPE.length).trim()));
   });
   if (trifft(r.schreiben)) return 'S';
   if (trifft(r.lesen)) return 'L';

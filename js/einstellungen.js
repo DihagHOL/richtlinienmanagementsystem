@@ -1122,6 +1122,19 @@ let _rrKonten = {};     // Adresse → { gefunden, id, name, aktiv, gast }
 let _rrLese = {};       // Adresse → { ablage, modelle } aus spLeserechtePruefen
 let _rrLk = null;       // { personen, funktionen } aus landkartePersonen, oder { fehler }
 let _rrKontenLauf = null;
+let _rrGruppenGeprueft = '';
+let _rrGruppenVon = {}; // Adresse → [Gruppen-Kennung] aus der Matrix, in denen die Person Mitglied ist (null = nicht prüfbar)
+
+/** Recht einer Person auf einem Reiter im Entwurf, mit den Gruppen, in denen sie Mitglied ist. */
+function _rrHat(view, key) {
+  const g = _rrGruppenVon[String(key || '').toLowerCase()];
+  return personHatReiter(view, key, _cfgEdit, Array.isArray(g) ? g : []);
+}
+
+/** Gruppen der Matrix (Entra-Kennungen). */
+function _rrMatrixGruppen() {
+  return _rrEintraege().filter(e => e.art === 'gruppe').map(e => String(gruppenIdVon(e.key) || '').toLowerCase()).filter(Boolean);
+}
 
 /** Anzeigename einer Person: Mitarbeiterliste, sonst Verzeichnis, sonst die Adresse. */
 function _rrName(key) {
@@ -1201,6 +1214,22 @@ function rrKontenLaden() {
       if (fehlt.length && typeof spKontenNachschlagen === 'function') {
         try { Object.assign(_rrKonten, await spKontenNachschlagen(fehlt)); } catch (e) { console.warn('[rechte] Konten nicht nachschlagbar:', e.message); }
       }
+      // Wer über eine Gruppe der Matrix berechtigt ist, fehlt in keinem Abgleich.
+      const gIds = _rrMatrixGruppen();
+      if (gIds.slice().sort().join() !== _rrGruppenGeprueft) { _rrGruppenVon = {}; _rrGruppenGeprueft = gIds.slice().sort().join(); }
+      const ohneG = [...keys].filter(k => _rrKonten[k] && _rrKonten[k].id && !(k in _rrGruppenVon));
+      if (gIds.length && ohneG.length && typeof spGruppenMitglieder === 'function') {
+        const konten = {}; ohneG.forEach(k => { konten[k] = _rrKonten[k]; });
+        for (let i = 0; i < gIds.length; i += 20) {
+          try {
+            const teil = await spGruppenMitglieder(konten, gIds.slice(i, i + 20));
+            for (const [k, ids] of Object.entries(teil)) {
+              if (ids === null) { if (!(k in _rrGruppenVon)) _rrGruppenVon[k] = null; continue; }
+              _rrGruppenVon[k] = (Array.isArray(_rrGruppenVon[k]) ? _rrGruppenVon[k] : []).concat(ids);
+            }
+          } catch (e) { console.warn('[rechte] Gruppen nicht prüfbar:', e.message); }
+        }
+      }
       rrRenderBody();
       rrRenderLandkarte();
       const offen = {};
@@ -1233,7 +1262,7 @@ async function rrLandkarteLaden() {
 function _rrLkFehlend() {
   if (!_rrLk || !Array.isArray(_rrLk.personen)) return [];
   return _rrLk.personen.map(p => p.key).filter(k => {
-    if (personHatReiter('prozesse', k, _cfgEdit)) return false;
+    if (_rrHat('prozesse', k)) return false;
     const v = _rrKonten[k];
     return !(v && (v.gefunden === false || v.aktiv === false || v.gast));
   });
@@ -1284,7 +1313,7 @@ function rrRenderLandkarte() {
   const fehlend = _rrLkFehlend();
   const stufeText = { admin: 'Admin', S: '✓ Schreiben', L: '✓ Lesen' };
   const zeilen = personen.map(p => {
-    const st = personHatReiter('prozesse', p.key, _cfgEdit);
+    const st = _rrHat('prozesse', p.key);
     const v = _rrKonten[p.key];
     const konto = v && v.gefunden === false ? 'Konto nicht gefunden' : v && v.aktiv === false ? 'Konto deaktiviert'
       : v && v.gast ? 'Gast: sieht im RMS nur „Wissen“' : '';
@@ -1305,7 +1334,7 @@ function rrRenderLandkarte() {
   const ueber = _rrLkUeberzaehlig();
   const modelleFehlen = personen.filter(p => _rrLese[p.key] && _rrLese[p.key].modelle && _rrLese[p.key].modelle.ja !== true).length;
   // Gäste, deaktivierte und unbekannte Konten sehen den Reiter nicht, lassen sich aber auch nicht freigeben.
-  const sehen = personen.filter(p => personHatReiter('prozesse', p.key, _cfgEdit)).length;
+  const sehen = personen.filter(p => _rrHat('prozesse', p.key)).length;
   const ohneMoeglichkeit = personen.length - sehen - fehlend.length;
   host.innerHTML = `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
@@ -1359,7 +1388,7 @@ function rrLandkarteEntziehen(key) {
 function _rrKsFehlend() {
   if (!_rrLk || !Array.isArray(_rrLk.krisenstab)) return [];
   return _rrLk.krisenstab.map(p => p.key).filter(k => {
-    if (personHatReiter('notfall', k, _cfgEdit)) return false;
+    if (_rrHat('notfall', k)) return false;
     const v = _rrKonten[k];
     return !(v && (v.gefunden === false || v.aktiv === false || v.gast));
   });
@@ -1385,7 +1414,7 @@ function rrRenderKrisenstab() {
   const vt = typeof istVertraulichAktiv === 'function' && istVertraulichAktiv();
   const stufeText = { admin: 'Admin', S: '✓ Schreiben', L: '✓ Lesen' };
   const zeilen = personen.map(p => {
-    const st = personHatReiter('notfall', p.key, _cfgEdit);
+    const st = _rrHat('notfall', p.key);
     const v = _rrKonten[p.key];
     const konto = v && v.gefunden === false ? 'Konto nicht gefunden' : v && v.aktiv === false ? 'Konto deaktiviert'
       : v && v.gast ? 'Gast: sieht den Notfall-Reiter nicht' : '';
@@ -1402,7 +1431,7 @@ function rrRenderKrisenstab() {
       ${vt ? `<td style="padding:5px 8px;text-align:center">${ohneKonto ? '–' : _rrLeseZeichen(l ? l.vertraulich : undefined, 'Vertrauliche Ablage')}</td>` : ''}
     </tr>`;
   }).join('');
-  const sehen = personen.filter(p => personHatReiter('notfall', p.key, _cfgEdit)).length;
+  const sehen = personen.filter(p => _rrHat('notfall', p.key)).length;
   const ohneMoeglichkeit = personen.length - sehen - fehlend.length;
   const ueber = _rrKsUeberzaehlig();
   host.innerHTML = `
@@ -1455,10 +1484,14 @@ async function rrVertraulichLaden() {
 function _rrVtBrauchen() {
   const reiter = (typeof VERTRAULICH_REITER !== 'undefined') ? VERTRAULICH_REITER : [];
   const out = [];
-  for (const e of _rrEintraege()) {
-    if (e.art !== 'person' || _has(_cfgEdit && _cfgEdit.admins, e.key)) continue;
-    const welche = reiter.filter(v => personHatReiter(v, e.key, _cfgEdit));
-    if (welche.length) out.push({ key: e.key, reiter: welche });
+  // Alle bekannten Personen: eigene Einträge, Landkarte, Krisenstab. Wer nur über eine Gruppe
+  // berechtigt ist, zählt so ebenfalls (soweit die Mitgliedschaft geprüft ist).
+  const keys = new Set(_rrEintraege().filter(e => e.art === 'person').map(e => e.key));
+  (((_rrLk && _rrLk.personen) || []).concat((_rrLk && _rrLk.krisenstab) || [])).forEach(p => keys.add(p.key));
+  for (const key of [...keys].sort((a, b) => _rrName(a).localeCompare(_rrName(b), 'de'))) {
+    if (_has(_cfgEdit && _cfgEdit.admins, key)) continue;
+    const welche = reiter.filter(v => _rrHat(v, key));
+    if (welche.length) out.push({ key, reiter: welche });
   }
   const gruppen = _rrEintraege().filter(e => e.art !== 'person' && reiter.some(v => _rrStufe(v, e.key) !== '-'));
   return { personen: out, gruppen };
@@ -1599,6 +1632,7 @@ async function rrBuendelUebertragen(i) {
   if (r.fehler) { toast(r.fehler, 'error', 9000); return; }
   _cfgEdit.reiterRechte = r.reiterRechte;
   if (!_rrExtra.includes(gKey)) _rrExtra.push(gKey);
+  drin.forEach(k => { _rrGruppenVon[k] = (Array.isArray(_rrGruppenVon[k]) ? _rrGruppenVon[k] : []).concat([gId]); });
   rrRenderBody();
   rrRenderLandkarte();
   toast(`„${_rrGruppenName(gId)}“ trägt jetzt das Bündel, ${drin.length} Person(en) brauchen die Einzeleinträge nicht mehr.`
@@ -1616,7 +1650,7 @@ function rrRenderKetten() {
   if (!_rrLkRoh) { host.innerHTML = '<div class="doc-loading">Landkarte wird gelesen …</div>'; return; }
   const an = typeof istKettenSchreibrecht === 'function' && istKettenSchreibrecht(_cfgEdit);
   const liste = (typeof kettenSchreibVorschau === 'function') ? kettenSchreibVorschau(_rrLkRoh) : [];
-  const ohneS = liste.filter(p => !['admin', 'S'].includes(personHatReiter('prozesse', p.key, _cfgEdit)));
+  const ohneS = liste.filter(p => !['admin', 'S'].includes(_rrHat('prozesse', p.key)));
   host.innerHTML = `
     <label style="display:flex;gap:8px;align-items:center;font-size:.88rem;margin-bottom:8px">
       <input type="checkbox" disabled ${an ? 'checked' : ''}> Verantwortliche und Vertretungen pflegen ihre eigene Kette
