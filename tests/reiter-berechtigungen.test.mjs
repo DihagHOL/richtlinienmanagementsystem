@@ -160,7 +160,7 @@ w2('_rrGruppenNamenAufraeumen(_cfgEdit)');
 ok(w2('_cfgEdit.gruppenNamen["ccc-333"]') === undefined,
   'Beim Speichern fliegen Namen von Gruppen ohne Recht wieder raus');
 ok(w2('_cfgEdit.gruppenNamen["aaa-111"]') === 'IT-Sicherheit', 'Berechtigte Gruppen behalten ihren Namen');
-ok(/_rrGruppenNamenAufraeumen\(_cfgEdit\);\n    await spSaveAccessConfig/.test(eins), 'Das passiert beim Speichern');
+ok(/_rrGruppenNamenAufraeumen\(_cfgEdit\);[\s\S]{0,1200}await spSaveAccessConfig\(_cfgEdit\)/.test(eins), 'Das passiert beim Speichern, vor dem Schreiben der Datei');
 
 w2('rrRemove("gruppe:aaa-111")');
 ok(w2('_rrStufe("risiken","gruppe:aaa-111")') === '-'

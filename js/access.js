@@ -100,54 +100,57 @@ async function loadRuntimeAccessConfig() {
   if (_runtimeConfig) return;
   try {
     const cfg = await spLoadAccessConfig();
-    if (cfg && typeof cfg === 'object') {
-      _runtimeConfig = {
-        ...cfg,   // unbekannte Felder (z.B. ki* vom KI-Dashboard) durchschleifen – Speichern darf sie nicht löschen
-        admins:     Array.isArray(cfg.admins) ? cfg.admins : [],
-        genehmiger: Array.isArray(cfg.genehmiger) ? cfg.genehmiger : [],
-        roles:      Array.isArray(cfg.roles) && cfg.roles.length ? cfg.roles : null,
-        userRoles:  (cfg.userRoles && typeof cfg.userRoles === 'object') ? cfg.userRoles : {},
-        reiterRechte: (cfg.reiterRechte && typeof cfg.reiterRechte === 'object') ? cfg.reiterRechte : {},
-        gruppenNamen: (cfg.gruppenNamen && typeof cfg.gruppenNamen === 'object' && !Array.isArray(cfg.gruppenNamen)) ? cfg.gruppenNamen : {},
-        gruppenTypen: (cfg.gruppenTypen && typeof cfg.gruppenTypen === 'object' && !Array.isArray(cfg.gruppenTypen)) ? cfg.gruppenTypen : {},
-        gesellschaften: (cfg.gesellschaften && typeof cfg.gesellschaften === 'object' && !Array.isArray(cfg.gesellschaften)) ? cfg.gesellschaften : {},
-        trennungInhalte: cfg.trennungInhalte === true,
-        konzernSicht: Array.isArray(cfg.konzernSicht) ? cfg.konzernSicht : [],
-        probelaufUser: Array.isArray(cfg.probelaufUser) ? cfg.probelaufUser : [],
-        govStrukturKoepfe: Array.isArray(cfg.govStrukturKoepfe) ? cfg.govStrukturKoepfe : [],
-        vertretungen: (cfg.vertretungen && typeof cfg.vertretungen === 'object' && !Array.isArray(cfg.vertretungen)) ? cfg.vertretungen : {},
-        zielgruppenMails: (cfg.zielgruppenMails && typeof cfg.zielgruppenMails === 'object' && !Array.isArray(cfg.zielgruppenMails)) ? cfg.zielgruppenMails : {},
-        kbrMail:           typeof cfg.kbrMail === 'string' ? cfg.kbrMail : '',
-        brMails:           (cfg.brMails && typeof cfg.brMails === 'object' && !Array.isArray(cfg.brMails)) ? cfg.brMails : {},
-        clevelMail:        typeof cfg.clevelMail === 'string' ? cfg.clevelMail : '',
-        pruefer:           Array.isArray(cfg.pruefer) ? cfg.pruefer : [],
-        geschaeftsleitung: Array.isArray(cfg.geschaeftsleitung) ? cfg.geschaeftsleitung : [],
-        konformSchwelle:   cfg.konformSchwelle === 'einer' ? 'einer' : 'alle',
-        freigabeSchwelle:  cfg.freigabeSchwelle === 'alle' ? 'alle' : 'einer',
-        eskalationMail:    typeof cfg.eskalationMail === 'string' ? cfg.eskalationMail : '',
-        // Neuer 3-stufiger Schalter; Migration vom alten Boolean (true == beide Etappen)
-        genehmigungPAScope: (cfg.genehmigungPAScope === 'gl' || cfg.genehmigungPAScope === 'alle')
-          ? cfg.genehmigungPAScope : (cfg.genehmigungPA === true ? 'alle' : 'aus'),
-        genehmigungPA:     cfg.genehmigungPA === true || cfg.genehmigungPAScope === 'gl' || cfg.genehmigungPAScope === 'alle',
-        erinnerungenAktiv:        cfg.erinnerungenAktiv !== false,
-        mailSender:               typeof cfg.mailSender === 'string' ? cfg.mailSender : '',
-        kenntnisErinnerungAktiv:   cfg.kenntnisErinnerungAktiv !== false,
-        kenntnisErsteNachTagen:    _posInt(cfg.kenntnisErsteNachTagen, 7),
-        kenntnisDannAlleTage:      _posInt(cfg.kenntnisDannAlleTage, 7),
-        kenntnisEskalationAbTagen: _posInt(cfg.kenntnisEskalationAbTagen, 21),
-        kenntnisEskalationMail:    typeof cfg.kenntnisEskalationMail === 'string' ? cfg.kenntnisEskalationMail : '',
-        schulungErinnerungAktiv:   cfg.schulungErinnerungAktiv !== false,
-        schulungErsteNachTagen:    _posInt(cfg.schulungErsteNachTagen, 7),
-        schulungDannAlleTage:      _posInt(cfg.schulungDannAlleTage, 14),
-        schulungVorlaufTage:       _posInt(cfg.schulungVorlaufTage, 14),
-        erinnerungErsteNachTagen: _posInt(cfg.erinnerungErsteNachTagen, 7),
-        erinnerungDannAlleTage:   _posInt(cfg.erinnerungDannAlleTage, 3),
-        eskalationAbTagen:        _posInt(cfg.eskalationAbTagen, 14),
-      };
-    }
+    if (cfg && typeof cfg === 'object') _runtimeConfig = accessConfigNormal(cfg);
   } catch (e) {
     console.info('[access] Keine SP-Config gefunden, nutze Default.');
   }
+}
+
+/** Die gespeicherte Config in die Form bringen, mit der die App rechnet. */
+function accessConfigNormal(cfg) {
+  return {
+    ...cfg,   // unbekannte Felder (z.B. ki* vom KI-Dashboard) durchschleifen – Speichern darf sie nicht löschen
+    admins:     Array.isArray(cfg.admins) ? cfg.admins : [],
+    genehmiger: Array.isArray(cfg.genehmiger) ? cfg.genehmiger : [],
+    roles:      Array.isArray(cfg.roles) && cfg.roles.length ? cfg.roles : null,
+    userRoles:  (cfg.userRoles && typeof cfg.userRoles === 'object') ? cfg.userRoles : {},
+    reiterRechte: (cfg.reiterRechte && typeof cfg.reiterRechte === 'object') ? cfg.reiterRechte : {},
+    gruppenNamen: (cfg.gruppenNamen && typeof cfg.gruppenNamen === 'object' && !Array.isArray(cfg.gruppenNamen)) ? cfg.gruppenNamen : {},
+    gruppenTypen: (cfg.gruppenTypen && typeof cfg.gruppenTypen === 'object' && !Array.isArray(cfg.gruppenTypen)) ? cfg.gruppenTypen : {},
+    gesellschaften: (cfg.gesellschaften && typeof cfg.gesellschaften === 'object' && !Array.isArray(cfg.gesellschaften)) ? cfg.gesellschaften : {},
+    trennungInhalte: cfg.trennungInhalte === true,
+    konzernSicht: Array.isArray(cfg.konzernSicht) ? cfg.konzernSicht : [],
+    probelaufUser: Array.isArray(cfg.probelaufUser) ? cfg.probelaufUser : [],
+    govStrukturKoepfe: Array.isArray(cfg.govStrukturKoepfe) ? cfg.govStrukturKoepfe : [],
+    vertretungen: (cfg.vertretungen && typeof cfg.vertretungen === 'object' && !Array.isArray(cfg.vertretungen)) ? cfg.vertretungen : {},
+    zielgruppenMails: (cfg.zielgruppenMails && typeof cfg.zielgruppenMails === 'object' && !Array.isArray(cfg.zielgruppenMails)) ? cfg.zielgruppenMails : {},
+    kbrMail:           typeof cfg.kbrMail === 'string' ? cfg.kbrMail : '',
+    brMails:           (cfg.brMails && typeof cfg.brMails === 'object' && !Array.isArray(cfg.brMails)) ? cfg.brMails : {},
+    clevelMail:        typeof cfg.clevelMail === 'string' ? cfg.clevelMail : '',
+    pruefer:           Array.isArray(cfg.pruefer) ? cfg.pruefer : [],
+    geschaeftsleitung: Array.isArray(cfg.geschaeftsleitung) ? cfg.geschaeftsleitung : [],
+    konformSchwelle:   cfg.konformSchwelle === 'einer' ? 'einer' : 'alle',
+    freigabeSchwelle:  cfg.freigabeSchwelle === 'alle' ? 'alle' : 'einer',
+    eskalationMail:    typeof cfg.eskalationMail === 'string' ? cfg.eskalationMail : '',
+    // Neuer 3-stufiger Schalter; Migration vom alten Boolean (true == beide Etappen)
+    genehmigungPAScope: (cfg.genehmigungPAScope === 'gl' || cfg.genehmigungPAScope === 'alle')
+      ? cfg.genehmigungPAScope : (cfg.genehmigungPA === true ? 'alle' : 'aus'),
+    genehmigungPA:     cfg.genehmigungPA === true || cfg.genehmigungPAScope === 'gl' || cfg.genehmigungPAScope === 'alle',
+    erinnerungenAktiv:        cfg.erinnerungenAktiv !== false,
+    mailSender:               typeof cfg.mailSender === 'string' ? cfg.mailSender : '',
+    kenntnisErinnerungAktiv:   cfg.kenntnisErinnerungAktiv !== false,
+    kenntnisErsteNachTagen:    _posInt(cfg.kenntnisErsteNachTagen, 7),
+    kenntnisDannAlleTage:      _posInt(cfg.kenntnisDannAlleTage, 7),
+    kenntnisEskalationAbTagen: _posInt(cfg.kenntnisEskalationAbTagen, 21),
+    kenntnisEskalationMail:    typeof cfg.kenntnisEskalationMail === 'string' ? cfg.kenntnisEskalationMail : '',
+    schulungErinnerungAktiv:   cfg.schulungErinnerungAktiv !== false,
+    schulungErsteNachTagen:    _posInt(cfg.schulungErsteNachTagen, 7),
+    schulungDannAlleTage:      _posInt(cfg.schulungDannAlleTage, 14),
+    schulungVorlaufTage:       _posInt(cfg.schulungVorlaufTage, 14),
+    erinnerungErsteNachTagen: _posInt(cfg.erinnerungErsteNachTagen, 7),
+    erinnerungDannAlleTage:   _posInt(cfg.erinnerungDannAlleTage, 3),
+    eskalationAbTagen:        _posInt(cfg.eskalationAbTagen, 14),
+  };
 }
 
 function getAccessConfig() {
@@ -836,6 +839,131 @@ function canWriteTab(view) {
 
 /** Nur-Lese-Zugriff: sichtbar, aber ohne Schreibrecht. */
 function isReadOnlyTab(view) { return canReadTab(view) && !canWriteTab(view); }
+
+/* ═══════════════════════════════════════════════════
+   Wer in der Prozesslandkarte steht, soll sie sehen
+   ═══════════════════════════════════════════════════
+   Kettenverantwortliche, Vertretungen und Prozesseigner stehen auf der Karte.
+   Sehen konnten sie sie bisher nur, wenn jemand daran dachte, ihnen den Reiter
+   in den Einstellungen freizugeben. Die Landkarte liefert deshalb den
+   Vorschlag, die Freigabe bleibt ein Eintrag in den Reiter-Rechten: So steht
+   in access-config.json weiter jede Person, die etwas sehen darf, und niemand
+   bekommt still ein Recht, weil eine Kachel geändert wurde. */
+
+const LANDKARTE_PERSONENFELDER = [
+  { feld: 'verantwortlich', label: 'verantwortet' },
+  { feld: 'vertretung',     label: 'Vertretung' },
+  { feld: 'prozesseigner',  label: 'Prozesseigner' },
+];
+
+/**
+ * Alle Personen der Landkarte mit ihren Rollen. Freitext ohne Adresse (etwa
+ * „Werksleitung“) ist eine Funktion und kein Konto: Er kommt getrennt zurück,
+ * damit niemand glaubt, die Werksleitung habe damit Zugriff.
+ * @returns {{personen: {key:string, rollen:object[]}[], funktionen: {text:string, kachel:string}[]}}
+ */
+function landkartePersonen(daten) {
+  const personen = new Map(), funktionen = [];
+  const karten = (daten && daten.karten && typeof daten.karten === 'object') ? daten.karten : {};
+  for (const [werk, karte] of Object.entries(karten)) {
+    for (const k of ((karte && karte.kacheln) || [])) {
+      for (const { feld, label } of LANDKARTE_PERSONENFELDER) {
+        const wert = String((k && k[feld]) || '').trim();
+        if (!wert) continue;
+        const rolle = { feld, label, kachel: String(k.name || k.id || ''), nr: k.nr || '', kette: k.art === 'kette', werk };
+        if (!wert.includes('@')) { funktionen.push({ text: wert, kachel: rolle.kachel }); continue; }
+        const key = wert.toLowerCase();
+        if (!personen.has(key)) personen.set(key, []);
+        personen.get(key).push(rolle);
+      }
+    }
+  }
+  const liste = [...personen.entries()].map(([key, rollen]) => ({ key, rollen }))
+    .sort((a, b) => b.rollen.filter(r => r.kette).length - a.rollen.filter(r => r.kette).length
+      || a.key.localeCompare(b.key, 'de'));
+  return { personen: liste, funktionen };
+}
+
+/* ── Protokoll der Rechte ──
+   Wer wann wem welches Recht gegeben oder genommen hat, stand bisher nirgends:
+   access-config.json wurde einfach überschrieben. Für die Überprüfung von
+   Zugriffsrechten (ISO 27001 A.5.18) braucht es den Verlauf. Er steht als
+   rechteHistorie in derselben Datei, neueste zuerst, begrenzt. */
+const RECHTE_PROTOKOLL_MAX = 60;
+
+const RECHTE_ROLLENLISTEN = [
+  ['admins', 'Administration'], ['genehmiger', 'Genehmiger'], ['pruefer', 'Konformitätsprüfung'],
+  ['geschaeftsleitung', 'Freigabe (Geschäftsleitung)'], ['konzernSicht', 'Konzernsicht'],
+  ['govStrukturKoepfe', 'Aufbau der Governance-Struktur'], ['probelaufUser', 'Probelauf'],
+  ['ismsVerantwortlich', 'ISMS-Verantwortliche'], ['vorschlagEmpfaenger', 'Empfänger von Vorschlägen'],
+];
+
+/**
+ * Was sich an den Rechten geändert hat, als lesbare Zeilen.
+ * nameVon(key) macht aus Adressen und Gruppen-Einträgen Namen (optional).
+ */
+function rechteAenderungen(alt, neu, nameVon) {
+  const a = alt || {}, n = neu || {};
+  const name = (k) => (typeof nameVon === 'function' && nameVon(k)) || k;
+  const stufe = (cfg, view, key) => {
+    const e = ((cfg.reiterRechte || {})[view]) || {};
+    const drin = (l) => (l || []).some(x => String(x).toLowerCase().trim() === key);
+    return drin(e.schreiben) ? 'S' : drin(e.lesen) ? 'L' : '-';
+  };
+  const traeger = (cfg) => {
+    const s = new Set();
+    for (const e of Object.values(cfg.reiterRechte || {})) [...((e && e.lesen) || []), ...((e && e.schreiben) || [])].forEach(x => s.add(String(x).toLowerCase().trim()));
+    return s;
+  };
+  const views = [...new Set([...Object.keys(a.reiterRechte || {}), ...Object.keys(n.reiterRechte || {})])];
+  const titel = (v) => { const t = GOVERNABLE_TABS.find(x => x.view === v); return t ? t.label : v; };
+  const wort = { '-': 'kein Zugriff', L: 'Lesen', S: 'Schreiben' };
+  const out = [];
+  for (const key of [...new Set([...traeger(a), ...traeger(n)])].sort()) {
+    const teile = views.filter(v => stufe(a, v, key) !== stufe(n, v, key))
+      .map(v => `${titel(v)}: ${wort[stufe(a, v, key)]} → ${wort[stufe(n, v, key)]}`);
+    if (teile.length) out.push(`${name(key)}: ${teile.join('; ')}`);
+  }
+  const doms = (cfg, v) => (((cfg.reiterRechte || {})[v] || {}).domaenen || []).map(d => domaeneNormal(d)).filter(Boolean).sort();
+  for (const v of views) {
+    const d1 = doms(a, v), d2 = doms(n, v);
+    if (d1.join() !== d2.join()) out.push(`${titel(v)}: ${d2.length ? 'nur noch für ' + d2.join(', ') : 'Trennung nach Gesellschaft aufgehoben'}`);
+  }
+  for (const [feld, label] of RECHTE_ROLLENLISTEN) {
+    const l1 = new Set((a[feld] || []).map(x => String(x).toLowerCase().trim()).filter(Boolean));
+    const l2 = new Set((n[feld] || []).map(x => String(x).toLowerCase().trim()).filter(Boolean));
+    const dazu = [...l2].filter(x => !l1.has(x)), weg = [...l1].filter(x => !l2.has(x));
+    if (dazu.length) out.push(`${label}: ${dazu.map(name).join(', ')} aufgenommen`);
+    if (weg.length) out.push(`${label}: ${weg.map(name).join(', ')} entfernt`);
+  }
+  if (!!a.trennungInhalte !== !!n.trennungInhalte) out.push(`Inhalte nach Gesellschaft trennen: ${n.trennungInhalte ? 'eingeschaltet' : 'ausgeschaltet'}`);
+  return out;
+}
+
+/**
+ * Welches Recht hat eine andere Person auf einen Reiter? 'admin' | 'S' | 'L' | ''.
+ * Gezählt werden Admin, der eigene Eintrag und die Gesellschaft (Domäne).
+ * Gruppen und Rollen fremder Konten kennt das RMS nicht: Wer nur über eine
+ * Gruppe berechtigt ist, erscheint hier ohne Recht. Ein Eintrag zu viel ist
+ * harmlos, ein vergessener nicht.
+ */
+function personHatReiter(view, upn, cfg) {
+  const c = cfg || _cfg();
+  const u = String(upn || '').toLowerCase().trim();
+  if (!u) return '';
+  if (_has(c.admins, u)) return 'admin';
+  const r = ((c.reiterRechte || {})[view]) || {};
+  const dom = domaeneVon(u);
+  const sperre = Array.isArray(r.domaenen) ? r.domaenen.map(d => domaeneNormal(d)).filter(Boolean) : [];
+  if (sperre.length && !sperre.includes(dom)) return '';
+  const trifft = (liste) => (liste || []).some(x => {
+    const s = String(x).toLowerCase().trim();
+    return s === u || (s.startsWith(RECHT_DOMAENE) && s.slice(RECHT_DOMAENE.length).trim() === dom);
+  });
+  if (trifft(r.schreiben)) return 'S';
+  if (trifft(r.lesen)) return 'L';
+  return '';
+}
 
 /**
  * Navigations-Einträge je nach Berechtigung ein-/ausblenden.

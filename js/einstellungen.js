@@ -27,14 +27,63 @@ let _cfgEdit = null;          // Einstellungen-Entwurf
 let _cfgBereich = 'rollen';   // 'rollen' | 'reiter' | 'assets' | 'vorfaelle'
 let _cfgTickets = null;       // { tickets, kategorien, arten } – für die Auswahl der Sicherheits-Kategorien
 
+let _cfgBasis = null;         // der Stand, auf dem der Entwurf beruht (für Protokoll und Hinweis „ungespeichert“)
+let _cfgStand = '';           // Zeitstempel von access-config.json, als der Entwurf geladen wurde
+
 function renderEinstellungen() {
   _cfgEdit = getAccessConfig();
+  _cfgBasis = JSON.parse(JSON.stringify(_cfgEdit));
+  _cfgStand = '';
   _rrExtra = [];
   _rrOffen = new Set();
   _rrSuche = '';
   _rrReiterFilter = '';
   _rrGefunden = [];
   _cfgRenderBereich();
+  _cfgFrischLaden();
+}
+
+/* Die Config der Sitzung stammt vom Start der App. Hat seitdem jemand anders
+   gespeichert, beruhte der Entwurf auf einem alten Stand, und „Speichern“ hätte
+   dessen Änderungen still überschrieben. Beim Öffnen wird deshalb frisch
+   gelesen; vor dem Speichern prüft saveCfg den Zeitstempel. */
+async function _cfgFrischLaden() {
+  if (typeof spLoadAccessConfigStand !== 'function' || typeof accessConfigNormal !== 'function') return;
+  let r;
+  try { r = await spLoadAccessConfigStand(); } catch (e) { return; }
+  if (!r || !r.daten) return;
+  const unberuehrt = _cfgStabil(_cfgEdit) === _cfgStabil(_cfgBasis);
+  const vorher = _cfgStabil(_cfgBasis);
+  setRuntimeConfig(accessConfigNormal(r.daten));
+  const frisch = getAccessConfig();
+  if (_cfgStabil(frisch) === vorher) { _cfgStand = r.geaendertAm || ''; return; }
+  if (!unberuehrt) {
+    // Schon angefangen zu ändern: nichts ersetzen, aber auch nicht blind speichern lassen.
+    _cfgStand = 'veraltet';
+    toast('Die Einstellungen wurden seit dem Start der App an anderer Stelle geändert. Bitte die Seite neu laden, bevor Sie speichern.', 'error', 12000);
+    return;
+  }
+  _cfgStand = r.geaendertAm || '';
+  _cfgEdit = frisch;
+  _cfgBasis = JSON.parse(JSON.stringify(frisch));
+  if (typeof initRoleNav === 'function') initRoleNav();
+  _cfgRenderBereich();
+  toast('Die Einstellungen wurden inzwischen an anderer Stelle geändert. Angezeigt ist jetzt der aktuelle Stand.', 'info', 8000);
+}
+
+/** Vergleichbare Form eines Objekts: Schlüssel sortiert, damit die Reihenfolge nicht zählt. */
+function _cfgStabil(o) {
+  const sortiert = (x) => Array.isArray(x) ? x.map(sortiert)
+    : (x && typeof x === 'object') ? Object.keys(x).sort().reduce((a, k) => { a[k] = sortiert(x[k]); return a; }, {}) : x;
+  return JSON.stringify(sortiert(o));
+}
+
+/** Wie viele Änderungen an Rechten noch nicht gespeichert sind – neben dem Knopf. */
+function _cfgUngespeichertZeigen() {
+  const el = document.getElementById('cfg-ungespeichert');
+  if (!el || typeof rechteAenderungen !== 'function') return;
+  const n = rechteAenderungen(_cfgBasis, _cfgEdit).length;
+  el.textContent = n ? `${n} Änderung${n === 1 ? '' : 'en'} an Rechten noch nicht gespeichert` : '';
 }
 
 /** Bereich wechseln – ohne den Entwurf zu verlieren. */
@@ -62,11 +111,16 @@ function _cfgRenderBereich() {
     <div style="max-width:${reiter ? '1100px' : (assets || vorfaelle) ? '900px' : '680px'}">
       ${_cfgBereichLeiste()}
       ${reiter ? _reiterBereichHtml() : assets ? _assetsBereichHtml() : vorfaelle ? _vorfaelleBereichHtml() : _rollenBereichHtml()}
-      <div style="display:flex;justify-content:flex-end;margin-top:16px">
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:16px">
+        <span id="cfg-ungespeichert" class="field-hint" style="color:#b45309;font-weight:600"></span>
         <button class="btn btn-primary" onclick="saveCfg()">Einstellungen speichern</button>
       </div>
     </div>`;
-  if (reiter) { rrRenderBody(); rrRenderDomaenen(); renderCfgLists(); return; }
+  if (reiter) {
+    rrRenderBody(); rrRenderDomaenen(); renderCfgLists(); rrRenderProtokoll(); rrRenderLandkarte();
+    rrLandkarteLaden();
+    return;
+  }
   if (assets) return;
   if (vorfaelle) { _cfgTicketsLaden(); return; }
   renderCfgLists();
@@ -397,6 +451,19 @@ function _reiterBereichHtml() {
       ${_rrSharePointHinweis()}
     </div>
     <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><h2>📍 Abgleich mit der Prozesslandkarte</h2></div>
+      <div class="card-body">
+        <div class="field-hint" style="margin-bottom:10px">
+          Wer in der Landkarte als verantwortlich, Vertretung oder Prozesseigner steht, soll die Karte
+          sehen. Hier steht, wer den Reiter „Prozesse &amp; Landkarte“ schon hat und wer nicht. Freigegeben
+          wird nur <b>Lesen</b>, und erst mit „Einstellungen speichern“. Die Spalten zu SharePoint zeigen, ob
+          die Person die Ablage der Landkarte und die Prozessmodelle auch lesen darf: Das entscheidet
+          SharePoint, nicht das RMS.
+        </div>
+        <div id="rr-landkarte"><div class="doc-loading">Landkarte wird gelesen …</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
       <div class="card-header"><h2>Wer darf welchen Reiter?</h2></div>
       <div class="card-body">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
@@ -410,8 +477,11 @@ function _reiterBereichHtml() {
         </div>
         <div id="rr-body"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-          <input type="email" id="rr-input-user" placeholder="name@dihag.com"
+          <input type="text" id="rr-input-user" list="rr-people" autocomplete="off"
+            placeholder="Name oder Adresse, auch mehrere Adressen auf einmal"
+            title="Einen Namen aus der Liste wählen oder Adressen einfügen, etwa aus Outlook kopiert (durch Komma oder Semikolon getrennt)"
             onkeydown="if(event.key==='Enter')rrAddUser()" style="flex:1;min-width:200px;${_rrFeldStil}">
+          <datalist id="rr-people">${_rrPersonenOptionen()}</datalist>
           <button class="btn btn-outline btn-sm" onclick="rrAddUser()">+ Person</button>
           <button class="btn btn-outline btn-sm" onclick="rrPicker()">👥 + Gruppe</button>
           <button class="btn btn-outline btn-sm" onclick="cfgBereichZuDomaenen()"
@@ -420,6 +490,10 @@ function _reiterBereichHtml() {
         <div id="rr-picker" style="display:none;margin-top:12px;border:1px solid var(--c-border);border-radius:10px;padding:12px"></div>
         <div class="field-hint" id="rr-gruppen-status" style="margin-top:12px">${_rrGruppenStatus()}</div>
       </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><h2>Änderungen an den Berechtigungen</h2></div>
+      <div class="card-body" id="rr-protokoll"></div>
     </div>
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><h2>Trennung nach Gesellschaft</h2></div>
@@ -516,7 +590,7 @@ function _rrEintraege() {
       }
       return (typeof istGruppenEintrag === 'function' && istGruppenEintrag(key))
         ? { key, art: 'gruppe', name: _rrGruppenName(gruppenIdVon(key)) }
-        : { key, art: 'person', name: key };
+        : { key, art: 'person', name: _rrName(key) };
     })
     // Gesellschaften zuerst, dann Gruppen, dann Personen: nach der Zahl der
     // Betroffenen – wer viele betrifft, gehört nach oben.
@@ -630,15 +704,27 @@ function rrRenderBody() {
             </tr>`;
           }).join('')}</tbody>
         </table>
+        ${_rrVorbilder(e.key).length ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <label class="field-hint" for="rr-wie-${esc(e.key)}" style="margin:0">Rechte übernehmen von</label>
+          <select id="rr-wie-${esc(e.key)}" class="sort-select" onchange="rrRechteUebernehmen(${jsArg(e.key)}, this.value)">
+            <option value="">bitte wählen …</option>
+            ${_rrVorbilder(e.key).map(v => `<option value="${esc(v.key)}">${esc(v.name)} (${v.anzahl} Reiter)</option>`).join('')}
+          </select>
+          <span class="field-hint">setzt alle Reiter dieser Zeile genau so wie beim Vorbild</span>
+        </div>` : ''}
       </div></td></tr>`;
 
   const koerper = zeilen.map(e => {
     const offen = _rrOffen.has(e.key);
     const anzahl = GOVERNABLE_TABS.filter(t => _rrStufe(t.view, e.key) !== '-').length;
+    const hinweis = e.art === 'person' ? _rrKontoHinweis(e.key) : '';
     const zusatz = e.art === 'gruppe'
       ? `<span class="field-hint" style="font-weight:400"> · ${esc(_rrGruppenArtLabel(gruppenIdVon(e.key)))}</span>`
       : e.art === 'gesellschaft'
-      ? `<span class="field-hint" style="font-weight:400"> · alle @${esc(e.domaene)}</span>` : '';
+      ? `<span class="field-hint" style="font-weight:400"> · alle @${esc(e.domaene)}</span>`
+      : (e.name !== e.key ? `<span class="field-hint" style="font-weight:400"> · ${esc(e.key)}</span>` : '')
+        + (_rrInLandkarte(e.key) ? '<span class="field-hint" style="font-weight:400" title="Steht in der Prozesslandkarte"> · 📍 Landkarte</span>' : '')
+        + (hinweis ? `<br><span style="font-size:.75rem;color:#b45309;font-weight:600">⚠ ${esc(hinweis)}</span>` : '');
     return `<tr>
         <td style="padding:5px 8px;position:sticky;left:0;background:var(--c-bg)">
           <div style="display:flex;align-items:center;gap:6px">
@@ -659,8 +745,10 @@ function rrRenderBody() {
   const gesellschaften = alle.filter(e => e.art === 'gesellschaft').length;
   const gruppen = alle.length - personen - gesellschaften;
   const freigaben = alle.reduce((n, e) => n + GOVERNABLE_TABS.filter(t => _rrStufe(t.view, e.key) !== '-').length, 0);
+  const mitHinweis = alle.filter(e => e.art === 'person' && _rrKontoHinweis(e.key)).length;
   const kopfzeile = `<div class="field-hint" style="margin-bottom:8px">
       ${personen} Person(en), ${gruppen} Gruppe(n), ${gesellschaften} Gesellschaft(en) · ${freigaben} Freigabe(n)
+      ${mitHinweis ? ` · <b style="color:#b45309" title="Konto deaktiviert, nicht gefunden, Gast, Admin ohnehin berechtigt oder Ablage nicht lesbar: in der Zeile steht, was es ist">⚠ ${mitHinweis} zum Aufräumen</b>` : ''}
       ${zeilen.length !== alle.length ? ` · <b>${zeilen.length}</b> passen zum Filter` : ''}
       · <b>L</b> = Lesen, <b>S</b> = Schreiben${GOVERNABLE_TABS.some(t => _rrDateien(t.view).length) ? ' · <b>*</b> = Schreiben braucht zusätzlich SharePoint-Rechte' : ''}</div>`;
 
@@ -668,12 +756,13 @@ function rrRenderBody() {
     ? `<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
          <thead>${kopf}</thead><tbody>${koerper}</tbody></table></div>`
     : '<div class="field-hint">Keine Treffer für Suche/Filter.</div>');
+  _cfgUngespeichertZeigen();
 }
 
 /* ── Ändern ── */
 
 /** Stufe setzen; 'S' schließt 'L' ein. Der Eintrag bleibt sichtbar, auch wenn nichts mehr gesetzt ist. */
-function _rrSetzen(view, key, stufe) {
+function _rrSetzen(view, key, stufe, still) {
   const vorher = _rrStufe(view, key);
   if (!_cfgEdit.reiterRechte) _cfgEdit.reiterRechte = {};
   const e = _cfgEdit.reiterRechte[view] = _cfgEdit.reiterRechte[view] || { lesen: [], schreiben: [] };
@@ -683,7 +772,9 @@ function _rrSetzen(view, key, stufe) {
   if (stufe === 'L') e.lesen.push(key);
   if (stufe === 'S') { e.schreiben.push(key); e.lesen.push(key); }
   if (!_rrExtra.includes(key)) _rrExtra.push(key);
+  if (still) return;   // Sammeländerungen zeichnen einmal am Ende
   rrRenderBody();
+  rrRenderLandkarte();
   const warnung = (stufe === 'S' && vorher !== 'S') ? _rrSchreibWarnung(view, key) : '';
   if (warnung && typeof toast === 'function') toast(warnung, 'info', 9000);
 }
@@ -716,6 +807,7 @@ function rrRemove(key) {
     if (_cfgEdit.gruppenTypen) delete _cfgEdit.gruppenTypen[gid];
   }
   rrRenderBody();
+  rrRenderLandkarte();
 }
 
 /* ── Gesellschaften: Träger von Rechten und Sperre je Reiter ──
@@ -962,15 +1054,278 @@ function rrRenderDomaenen() {
     + werkzeug;
 }
 
+/**
+ * Adressen aus einer Eingabe lesen: eine oder mehrere, auch so, wie Outlook sie
+ * kopiert („Name <a@b.de>; …“). Ohne Adresse zählt ein Name aus der
+ * Mitarbeiterliste (die Auswahl unter dem Feld).
+ */
+function rrAdressenAus(text, leute) {
+  const roh = String(text || '');
+  const adressen = (roh.match(/[^\s<>;,()"']+@[^\s<>;,()"']+\.[^\s<>;,()"']+/g) || []).map(a => a.toLowerCase());
+  if (adressen.length) return [...new Set(adressen)];
+  const t = roh.trim().toLowerCase();
+  const p = t ? (leute || []).find(m => String(m.name || '').toLowerCase() === t) : null;
+  return p ? [String(p.upn || p.mail).toLowerCase()] : [];
+}
+
 function rrAddUser() {
   const inp = document.getElementById('rr-input-user');
-  const val = (inp.value || '').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)) { toast('Bitte gültige E-Mail eingeben.', 'error'); return; }
-  if (_rrEintraege().some(e => e.key === val)) { toast('Bereits vorhanden.', 'error'); return; }
-  _rrExtra.push(val);
-  _rrOffen.add(val);        // gleich aufgeklappt: die Rechte müssen ja noch gesetzt werden
+  const adressen = rrAdressenAus(inp && inp.value, _rrLeute);
+  if (!adressen.length) { toast('Bitte eine Adresse eingeben oder einen Namen aus der Liste wählen.', 'error'); return; }
+  const schon = new Set(_rrEintraege().map(e => e.key));
+  const neu = adressen.filter(a => !schon.has(a));
+  if (!neu.length) { toast(adressen.length > 1 ? 'Alle stehen schon in der Liste.' : 'Bereits vorhanden.', 'error'); return; }
+  neu.forEach(a => _rrExtra.push(a));
+  if (neu.length === 1) _rrOffen.add(neu[0]);   // gleich aufgeklappt: die Rechte müssen ja noch gesetzt werden
   inp.value = '';
   rrRenderBody();
+  rrKontenLaden();
+  if (neu.length > 1) toast(`${neu.length} Personen hinzugefügt. In der Zeile die Reiter freigeben oder „Rechte übernehmen von“ nutzen.`, 'success', 7000);
+}
+
+/* ═══════════════════════════════════════════════════
+   Namen, Konten, Landkarte und Protokoll
+   ═══════════════════════════════════════════════════
+   Die Matrix zeigte nur Adressen. Ob ein Konto noch aktiv ist, ob jemand Gast
+   ist oder die Ablage gar nicht lesen kann, stand nirgends. Das wird jetzt
+   einmal je Öffnen nachgeschlagen (ein Graph-Aufruf für bis zu 20 Konten). */
+
+let _rrLeute = [];      // Mitarbeiterliste (für Namen und die Auswahl)
+let _rrKonten = {};     // Adresse → { gefunden, id, name, aktiv, gast }
+let _rrLese = {};       // Adresse → { ablage, modelle } aus spLeserechtePruefen
+let _rrLk = null;       // { personen, funktionen } aus landkartePersonen, oder { fehler }
+let _rrKontenLauf = null;
+
+/** Anzeigename einer Person: Mitarbeiterliste, sonst Verzeichnis, sonst die Adresse. */
+function _rrName(key) {
+  const k = String(key || '').toLowerCase();
+  const p = (_rrLeute || []).find(m => String(m.upn || '').toLowerCase() === k || String(m.mail || '').toLowerCase() === k);
+  if (p && p.name) return p.name;
+  const v = _rrKonten[k];
+  return (v && v.gefunden && v.name) ? v.name : k;
+}
+
+/** Name für das Protokoll: Personen, Gruppen und Gesellschaften lesbar. */
+function _rrNameVon(key) {
+  const k = String(key || '').toLowerCase();
+  if (typeof istGruppenEintrag === 'function' && istGruppenEintrag(k)) return 'Gruppe ' + _rrGruppenName(gruppenIdVon(k));
+  if (typeof istDomaenenEintrag === 'function' && istDomaenenEintrag(k)) return 'Gesellschaft ' + gesellschaftLabel(domaeneIdVon(k));
+  return _rrName(k);
+}
+
+/** Auswahl unter dem Personenfeld: Name und Abteilung, Wert ist die Adresse. */
+function _rrPersonenOptionen() {
+  return (_rrLeute || []).slice(0, 2000).map(p => `<option value="${esc(String(p.upn || p.mail || '').toLowerCase())}">${esc(p.name || '')}${p.department ? ' · ' + esc(p.department) : ''}</option>`).join('');
+}
+
+function _rrInLandkarte(key) {
+  return !!(_rrLk && Array.isArray(_rrLk.personen) && _rrLk.personen.some(p => p.key === key));
+}
+
+/** Was an diesem Eintrag nicht stimmt ('' = nichts). */
+function _rrKontoHinweis(key) {
+  const k = String(key || '').toLowerCase();
+  if (_has(_cfgEdit && _cfgEdit.admins, k)) return 'Admin: sieht ohnehin alles, der Eintrag ist überflüssig';
+  const v = _rrKonten[k];
+  if (v && v.gefunden === false) return 'Konto im Verzeichnis nicht gefunden';
+  if (v && v.aktiv === false) return 'Konto deaktiviert';
+  if (v && v.gast) return 'Gastkonto: Gäste sehen im RMS nur „Wissen“';
+  const l = _rrLese[k];
+  if (l && l.ablage && l.ablage.ja === false) return 'darf die Ablage des RMS in SharePoint nicht lesen, sieht deshalb nichts';
+  return '';
+}
+
+/** Andere Personen und Gruppen mit Rechten, als Vorbild für „Rechte übernehmen von“. */
+function _rrVorbilder(key) {
+  return _rrEintraege().filter(e => e.key !== key)
+    .map(e => ({ key: e.key, name: e.name, anzahl: GOVERNABLE_TABS.filter(t => _rrStufe(t.view, e.key) !== '-').length }))
+    .filter(v => v.anzahl > 0);
+}
+
+/** Alle Reiter einer Zeile so setzen wie beim Vorbild. */
+function rrRechteUebernehmen(ziel, quelle) {
+  if (!quelle || quelle === ziel) return;
+  let schreiben = false;
+  for (const t of GOVERNABLE_TABS) {
+    const st = _rrStufe(t.view, quelle);
+    if (st === 'S' && _rrDateien(t.view).length && _rrStufe(t.view, ziel) !== 'S') schreiben = true;
+    _rrSetzen(t.view, ziel, st, true);
+  }
+  rrRenderBody();
+  rrRenderLandkarte();
+  toast(`Rechte von ${_rrNameVon(quelle)} übernommen. Mit „Einstellungen speichern“ wird es wirksam.`
+    + (schreiben ? ' Für Reiter mit * braucht Schreiben zusätzlich „Bearbeiten“ in SharePoint.' : ''), 'success', 8000);
+}
+
+/** Namen, Konten und Leserechte nachschlagen, für Matrix und Abgleich. */
+function rrKontenLaden() {
+  if (_rrKontenLauf) return _rrKontenLauf;
+  _rrKontenLauf = (async () => {
+    try {
+      if (!_rrLeute.length && typeof spGetMembers === 'function') {
+        try { _rrLeute = (await spGetMembers()) || []; } catch (e) { _rrLeute = []; }
+        const dl = document.getElementById('rr-people');
+        if (dl) dl.innerHTML = _rrPersonenOptionen();
+      }
+      const keys = new Set(_rrEintraege().filter(e => e.art === 'person').map(e => e.key));
+      ((_rrLk && _rrLk.personen) || []).forEach(p => keys.add(p.key));
+      const fehlt = [...keys].filter(k => !_rrKonten[k]);
+      if (fehlt.length && typeof spKontenNachschlagen === 'function') {
+        try { Object.assign(_rrKonten, await spKontenNachschlagen(fehlt)); } catch (e) { console.warn('[rechte] Konten nicht nachschlagbar:', e.message); }
+      }
+      rrRenderBody();
+      rrRenderLandkarte();
+      const offen = {};
+      for (const k of keys) if (_rrKonten[k] && _rrKonten[k].id && !_rrLese[k]) offen[k] = _rrKonten[k];
+      if (Object.keys(offen).length && typeof spLeserechtePruefen === 'function') {
+        try { Object.assign(_rrLese, await spLeserechtePruefen(offen)); } catch (e) { console.warn('[rechte] Leserechte nicht prüfbar:', e.message); }
+        rrRenderBody();
+        rrRenderLandkarte();
+      }
+    } finally { _rrKontenLauf = null; }
+  })();
+  return _rrKontenLauf;
+}
+
+/** Die Landkarte frisch lesen: Sie ist der Maßstab, nicht der Stand der Sitzung. */
+async function rrLandkarteLaden() {
+  try {
+    const g = (typeof spLoadLandkarte === 'function') ? await spLoadLandkarte() : null;
+    _rrLk = landkartePersonen(g && g.daten);
+  } catch (e) {
+    _rrLk = { fehler: e.message, personen: [], funktionen: [] };
+  }
+  rrRenderLandkarte();
+  rrRenderBody();
+  await rrKontenLaden();
+}
+
+/** Wer aus der Landkarte den Reiter noch nicht hat und ihn bekommen kann. */
+function _rrLkFehlend() {
+  if (!_rrLk || !Array.isArray(_rrLk.personen)) return [];
+  return _rrLk.personen.map(p => p.key).filter(k => {
+    if (personHatReiter('prozesse', k, _cfgEdit)) return false;
+    const v = _rrKonten[k];
+    return !(v && (v.gefunden === false || v.aktiv === false || v.gast));
+  });
+}
+
+/** Wer Lesen über den Abgleich bekam, aber nicht mehr in der Landkarte steht. */
+function _rrLkUeberzaehlig() {
+  if (!_rrLk || _rrLk.fehler) return [];
+  const drin = new Set((_rrLk.personen || []).map(p => p.key));
+  return [...new Set(((_cfgEdit && _cfgEdit.landkarteZugriff) || []).map(x => String(x).toLowerCase()))]
+    .filter(k => !drin.has(k) && _rrStufe('prozesse', k) === 'L');
+}
+
+/** Rollen einer Person in der Landkarte als kurzer Text. */
+function _rrLkRollenText(rollen) {
+  const nach = {};
+  for (const r of (rollen || [])) (nach[r.label] = nach[r.label] || []).push(r.kachel);
+  return Object.entries(nach).map(([label, kacheln]) => {
+    const u = [...new Set(kacheln)];
+    return `${label} ${u.slice(0, 3).join(', ')}${u.length > 3 ? ` und ${u.length - 3} weitere` : ''}`;
+  }).join('; ');
+}
+
+/** Ein Urteil aus spLeserechtePruefen als Zeichen. */
+function _rrLeseZeichen(u, was) {
+  if (u === undefined) return '<span class="field-hint" title="wird geprüft">…</span>';
+  if (!u || u.ja === null) {
+    const warum = u && u.ueber ? `Nicht sicher: ${u.ueber}. SharePoint-Gruppen einer Site kann das RMS nicht lesen.` : `${was}: nicht prüfbar`;
+    return `<span title="${esc(warum)}" style="color:var(--c-muted);font-weight:700">?</span>`;
+  }
+  return u.ja
+    ? `<span title="${esc(was + ' lesbar' + (u.ueber ? ', ' + u.ueber : ''))}" style="color:#15803d;font-weight:700">✓</span>`
+    : `<span title="${esc(was + ': kein Leserecht gefunden')}" style="color:#b91c1c;font-weight:700">✗</span>`;
+}
+
+function rrRenderLandkarte() {
+  const host = document.getElementById('rr-landkarte');
+  if (!host || !_rrLk) return;
+  if (_rrLk.fehler) { host.innerHTML = `<div class="field-hint">Landkarte nicht lesbar: ${esc(_rrLk.fehler)}</div>`; return; }
+  const personen = _rrLk.personen || [];
+  if (!personen.length) { host.innerHTML = '<div class="field-hint">In der Landkarte ist noch niemand eingetragen.</div>'; return; }
+  const fehlend = _rrLkFehlend();
+  const stufeText = { admin: 'Admin', S: '✓ Schreiben', L: '✓ Lesen' };
+  const zeilen = personen.map(p => {
+    const st = personHatReiter('prozesse', p.key, _cfgEdit);
+    const v = _rrKonten[p.key];
+    const konto = v && v.gefunden === false ? 'Konto nicht gefunden' : v && v.aktiv === false ? 'Konto deaktiviert'
+      : v && v.gast ? 'Gast: sieht im RMS nur „Wissen“' : '';
+    const recht = st ? `<span style="color:#15803d;font-weight:600">${stufeText[st]}</span>`
+      : konto ? `<span style="color:#b45309;font-weight:600">${esc(konto)}</span>`
+      : '<span style="color:#b91c1c;font-weight:600">fehlt</span>';
+    const l = _rrLese[p.key];
+    const ohneKonto = v && !v.id;
+    return `<tr>
+      <td style="padding:5px 8px"><b>${esc(_rrName(p.key))}</b>${_rrName(p.key) !== p.key ? `<br><span class="field-hint">${esc(p.key)}</span>` : ''}</td>
+      <td style="padding:5px 8px;font-size:.8rem">${esc(_rrLkRollenText(p.rollen))}</td>
+      <td style="padding:5px 8px;white-space:nowrap">${recht}</td>
+      <td style="padding:5px 8px;text-align:center">${ohneKonto ? '–' : _rrLeseZeichen(l ? l.ablage : undefined, 'Ablage der Landkarte')}</td>
+      <td style="padding:5px 8px;text-align:center">${ohneKonto ? '–' : _rrLeseZeichen(l ? l.modelle : undefined, 'Prozessmodelle (ISMS)')}</td>
+    </tr>`;
+  }).join('');
+  const funktionen = [...new Map((_rrLk.funktionen || []).map(f => [f.text.toLowerCase() + '|' + f.kachel, f])).values()];
+  const ueber = _rrLkUeberzaehlig();
+  const modelleFehlen = personen.filter(p => _rrLese[p.key] && _rrLese[p.key].modelle && _rrLese[p.key].modelle.ja !== true).length;
+  host.innerHTML = `
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <span><b>${personen.length}</b> Person(en) in der Landkarte · <b>${personen.length - fehlend.length}</b> sehen den Reiter
+        ${fehlend.length ? ` · <b style="color:#b91c1c">${fehlend.length} noch nicht</b>` : ''}</span>
+      ${fehlend.length ? `<button class="btn btn-primary btn-sm" onclick="rrLandkarteFreigeben()">Den ${fehlend.length} fehlenden Lesen geben</button>` : ''}
+    </div>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:.83rem">
+      <thead><tr style="text-align:left;color:var(--c-muted);font-size:.75rem">
+        <th style="padding:6px 8px">Person</th><th style="padding:6px 8px">in der Landkarte</th>
+        <th style="padding:6px 8px">Reiter „Prozesse“</th>
+        <th style="padding:6px 8px;text-align:center" title="SharePoint: Ordner der App auf sites/IT, dort liegt die Landkarte">Ablage</th>
+        <th style="padding:6px 8px;text-align:center" title="SharePoint: Ordner „Prozesse“ der ISMS-Bibliothek">Modelle</th></tr></thead>
+      <tbody>${zeilen}</tbody></table></div>
+    ${modelleFehlen ? `<div class="field-hint" style="margin-top:8px">Die Modelle liegen in der ISMS-Ablage. Wer dort kein Leserecht hat,
+      sieht Landkarte und Ketten, aber die BPMN-Modelle nicht. Das Leserecht vergeben die Besitzer der ISMS-Site, nicht das RMS.</div>` : ''}
+    ${funktionen.length ? `<div class="field-hint" style="margin-top:8px">Als Funktion statt als Person eingetragen: ${
+      funktionen.map(f => `„${esc(f.text)}“ (${esc(f.kachel)})`).join(', ')}. Eine Funktion bekommt keinen Zugriff, die Personen dahinter
+      werden einzeln oder als Gruppe freigegeben.</div>` : ''}
+    ${ueber.length ? `<div class="col-warning" style="display:block;margin-top:10px">Stehen nicht mehr in der Landkarte, haben aber
+      Lesen über den Abgleich: ${ueber.map(k => `<b>${esc(_rrName(k))}</b> <button class="btn btn-ghost btn-sm" onclick="rrLandkarteEntziehen(${jsArg(k)})">Lesen entziehen</button>`).join(' · ')}</div>` : ''}`;
+  _cfgUngespeichertZeigen();
+}
+
+/** Allen aus der Landkarte, denen der Reiter fehlt, Lesen geben (nur im Entwurf). */
+function rrLandkarteFreigeben() {
+  const keys = _rrLkFehlend();
+  if (!keys.length) return;
+  keys.forEach(k => _rrSetzen('prozesse', k, 'L', true));
+  _cfgEdit.landkarteZugriff = [...new Set([...((_cfgEdit.landkarteZugriff) || []).map(x => String(x).toLowerCase()), ...keys])];
+  rrRenderBody();
+  rrRenderLandkarte();
+  toast(`${keys.length} Person(en) bekommen „Prozesse & Landkarte“ zum Lesen. Wirksam wird es mit „Einstellungen speichern“.`, 'success', 8000);
+}
+
+/** Lesen wieder entziehen, wenn jemand nicht mehr in der Landkarte steht. */
+function rrLandkarteEntziehen(key) {
+  const k = String(key || '').toLowerCase();
+  _rrSetzen('prozesse', k, '-', true);
+  _cfgEdit.landkarteZugriff = ((_cfgEdit.landkarteZugriff) || []).filter(x => String(x).toLowerCase() !== k);
+  rrRenderBody();
+  rrRenderLandkarte();
+}
+
+/** Die letzten gespeicherten Änderungen an Rechten. */
+function rrRenderProtokoll() {
+  const host = document.getElementById('rr-protokoll');
+  if (!host) return;
+  const h = Array.isArray(_cfgEdit && _cfgEdit.rechteHistorie) ? _cfgEdit.rechteHistorie : [];
+  if (!h.length) {
+    host.innerHTML = '<div class="field-hint">Noch keine Einträge. Ab jetzt steht hier jede gespeicherte Änderung an Reitern, Rollen und der Trennung nach Gesellschaft, mit Datum und Person.</div>';
+    return;
+  }
+  const datum = (iso) => { const d = new Date(iso); return isNaN(d) ? String(iso || '') : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  host.innerHTML = h.slice(0, 15).map(x => `<div style="padding:6px 0;border-bottom:1px solid var(--c-border)">
+      <div class="field-hint">${esc(datum(x.am))} · ${esc(x.von || '')}</div>
+      <ul style="margin:4px 0 0 18px;padding:0;font-size:.83rem">${(x.was || []).map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>`).join('')
+    + (h.length > 15 ? `<div class="field-hint" style="margin-top:6px">Dazu ${h.length - 15} ältere Einträge in access-config.json.</div>` : '');
 }
 
 /* ── Gruppen auswählen ── */
@@ -1388,11 +1743,33 @@ function _vorfaelleBereichHtml() {
 
 async function saveCfg() {
   try {
+    // Hat inzwischen jemand anders gespeichert, wird nichts überschrieben.
+    if (_cfgStand && typeof spAccessConfigMeta === 'function') {
+      const jetzt = await spAccessConfigMeta();
+      if (_cfgStand === 'veraltet' || (jetzt && jetzt !== _cfgStand)) {
+        toast('Nicht gespeichert: Die Einstellungen wurden inzwischen an anderer Stelle geändert. Bitte die Seite neu laden und die Änderung noch einmal vornehmen.', 'error', 12000);
+        return;
+      }
+    }
     _rrGruppenNamenAufraeumen(_cfgEdit);
-    await spSaveAccessConfig(_cfgEdit);
+    // Jede Änderung an Rechten kommt ins Protokoll, in derselben Datei: Änderung und Nachweis gehen zusammen oder gar nicht.
+    const aenderungen = (typeof rechteAenderungen === 'function') ? rechteAenderungen(_cfgBasis, _cfgEdit, _rrNameVon) : [];
+    if (aenderungen.length) {
+      const u = (typeof State !== 'undefined' && State.user) ? State.user : {};
+      const alt = Array.isArray(_cfgEdit.rechteHistorie) ? _cfgEdit.rechteHistorie : [];
+      _cfgEdit.rechteHistorie = [{ am: new Date().toISOString(), von: u.name || u.upn || '', was: aenderungen.slice(0, 40) }]
+        .concat(alt).slice(0, RECHTE_PROTOKOLL_MAX);
+    }
+    const stand = await spSaveAccessConfig(_cfgEdit);
+    if (stand) _cfgStand = stand;
     setRuntimeConfig(JSON.parse(JSON.stringify(_cfgEdit)));
+    _cfgBasis = JSON.parse(JSON.stringify(_cfgEdit));
     initRoleNav();
-    toast('Einstellungen gespeichert ✓', 'success');
+    toast(aenderungen.length
+      ? `Einstellungen gespeichert ✓ ${aenderungen.length} Änderung${aenderungen.length === 1 ? '' : 'en'} an Rechten im Protokoll.`
+      : 'Einstellungen gespeichert ✓', 'success');
+    _cfgUngespeichertZeigen();
+    rrRenderProtokoll();
   } catch (e) { toast('Fehler beim Speichern: ' + e.message, 'error'); }
 }
 

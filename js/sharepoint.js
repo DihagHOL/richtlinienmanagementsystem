@@ -2396,8 +2396,155 @@ async function spSaveAccessConfig(config) {
   await spInit();
   if (!_sp.appDriveId) throw new Error('Keine Dokumentbibliothek gefunden.');
   const json = JSON.stringify(config, null, 2);
-  await _uploadFile(token, `${SP.configFolder}/access-config.json`,
+  const item = await _uploadFile(token, `${SP.configFolder}/access-config.json`,
     new TextEncoder().encode(json), 'application/json');
+  return (item && item.lastModifiedDateTime) || '';
+}
+
+/* Zwei Admins, die gleichzeitig Rechte pflegen, überschrieben sich bisher still:
+   Gespeichert wurde der Entwurf, der beim Start der App geladen war. Die
+   Einstellungen lesen deshalb beim Öffnen den aktuellen Stand und prüfen vor
+   dem Speichern, ob ihn inzwischen jemand anders geändert hat. */
+
+/** Zeitstempel von access-config.json ('' = nicht lesbar oder noch nicht angelegt). */
+async function spAccessConfigMeta() {
+  const token = await acquireToken(SP.scopes);
+  if (!token) return '';
+  await spInit();
+  if (!_sp.appDriveId) return '';
+  try {
+    const meta = await _get(`${SP.graphBase}/drives/${_sp.appDriveId}/root:/${SP.configFolder}/access-config.json?$select=lastModifiedDateTime`, token);
+    return meta.lastModifiedDateTime || '';
+  } catch (e) { return ''; }
+}
+
+/** access-config.json frisch lesen, mit Zeitstempel. null = nicht lesbar. */
+async function spLoadAccessConfigStand() {
+  const geaendertAm = await spAccessConfigMeta();
+  const daten = await spLoadAccessConfig();
+  return daten ? { daten, geaendertAm } : null;
+}
+
+/* ═══════════════════════════════════════════════════
+   Konten und Leserechte (Einstellungen → Reiter-Berechtigungen)
+   ═══════════════════════════════════════════════════
+   Das RMS gibt Reiter frei, über die Dateien dahinter entscheidet SharePoint.
+   Wer den Reiter hat, aber die Ablage nicht lesen darf, sieht eine Fehlermeldung,
+   und in den Einstellungen sah das niemand. Geprüft werden die beiden Ablagen,
+   die die Reiter am häufigsten brauchen: der Konfig-Ordner der App (Landkarte,
+   Rechte, Bibliothek) und der Ordner „Prozesse“ der ISMS-Bibliothek (Modelle).
+   Mitgliedschaften in SharePoint-Gruppen einer Site (etwa „ISMS Visitors“) sind
+   über Graph nicht lesbar: Dann steht dort „?“ statt einer falschen Antwort. */
+
+/** Mehrere Graph-Abfragen in einem Aufruf (höchstens 20). → { id → Antwort } */
+async function _graphBatch(token, anfragen) {
+  const resp = await _fetchRetry(`${SP.graphBase}/$batch`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests: anfragen }),
+  });
+  if (!resp.ok) throw new Error(`Graph $batch (${resp.status}): ${(await resp.text()).slice(0, 200)}`);
+  const j = await resp.json();
+  const out = {};
+  (j.responses || []).forEach(r => { out[r.id] = r; });
+  return out;
+}
+
+/**
+ * Konten zu Adressen nachschlagen, über den Anmeldenamen oder die Mailadresse
+ * (Gäste stehen mit ihrer eigenen Adresse in der Landkarte, ihr Anmeldename
+ * ist ein anderer). → { adresse → { gefunden, id, name, aktiv, gast } }
+ */
+async function spKontenNachschlagen(adressen) {
+  const out = {};
+  const liste = [...new Set((adressen || []).map(a => String(a || '').toLowerCase().trim()).filter(a => a.includes('@')))];
+  if (!liste.length) return out;
+  const token = await acquireToken(SP.scopes);
+  if (!token) return out;
+  for (let i = 0; i < liste.length; i += 20) {
+    const teil = liste.slice(i, i + 20);
+    const antw = await _graphBatch(token, teil.map((a, j) => {
+      const q = a.replace(/'/g, "''");
+      const filter = encodeURIComponent(`userPrincipalName eq '${q}' or mail eq '${q}'`);
+      return { id: String(j), method: 'GET',
+        url: `/users?$filter=${filter}&$select=id,displayName,accountEnabled,userType,mail,userPrincipalName` };
+    }));
+    teil.forEach((a, j) => {
+      const r = antw[String(j)];
+      const u = r && r.status === 200 && r.body && Array.isArray(r.body.value) ? r.body.value[0] : null;
+      out[a] = u
+        ? { gefunden: true, id: String(u.id || ''), name: u.displayName || a, aktiv: u.accountEnabled !== false,
+            gast: u.userType === 'Guest' }
+        : { gefunden: !(r && r.status === 200) ? null : false, id: '', name: a, aktiv: null, gast: false };
+    });
+  }
+  return out;
+}
+
+/** Wer darf diesen Ordner lesen? Personen, Entra-Gruppen und SharePoint-Gruppen. */
+async function _ordnerLeser(token, driveId, pfad) {
+  const ordner = await _get(`${SP.graphBase}/drives/${driveId}/root:/${pfad}?$select=id`, token);
+  const r = await _get(`${SP.graphBase}/drives/${driveId}/items/${ordner.id}/permissions`, token);
+  const leser = { personen: [], gruppen: [], spGruppen: [] };
+  for (const p of (r.value || [])) {
+    const g = p.grantedToV2 || {};
+    const rollen = p.roles || [];
+    if (!rollen.some(x => ['read', 'write', 'owner'].includes(x))) continue;
+    if (g.group && g.group.id) leser.gruppen.push({ id: String(g.group.id).toLowerCase(), name: g.group.displayName || '' });
+    else if (g.user) leser.personen.push({ id: String(g.user.id || '').toLowerCase(), mail: String(g.user.email || '').toLowerCase() });
+    else if (g.siteGroup) leser.spGruppen.push({ name: g.siteGroup.displayName || '', nurBesitzer: rollen.every(x => x === 'owner') });
+  }
+  return leser;
+}
+
+/**
+ * Können diese Konten die Ablage der App und die Prozessmodelle lesen?
+ * @param {Object<string,{id:string}>} konten  aus spKontenNachschlagen
+ * @returns {Promise<Object<string,{ablage:object|null, modelle:object|null}>>}
+ *   je Ablage { ja: true|false|null, ueber: 'Gruppe …' | 'persönlich' | '' }, null = Ablage selbst nicht prüfbar
+ */
+async function spLeserechtePruefen(konten) {
+  const token = await acquireToken(SP.scopes);
+  if (!token) return {};
+  await spInit();
+  const ablagen = {};
+  try { ablagen.ablage = await _ordnerLeser(token, _sp.appDriveId, SP.configFolder); } catch (e) { ablagen.ablage = null; }
+  try { await _ismsLib(token); ablagen.modelle = await _ordnerLeser(token, _sp.ismsDriveId, PROCESS_FOLDER); } catch (e) { ablagen.modelle = null; }
+  const gruppenIds = [...new Set([...(ablagen.ablage ? ablagen.ablage.gruppen : []), ...(ablagen.modelle ? ablagen.modelle.gruppen : [])].map(g => g.id))].slice(0, 20);
+
+  const eintraege = Object.entries(konten || {}).filter(([, k]) => k && k.id);
+  const mitglied = {};
+  // Ohne Entra-Gruppe an den Ordnern gibt es nichts nachzufragen: dann ist niemand darüber Mitglied.
+  if (!gruppenIds.length) eintraege.forEach(([adr]) => { mitglied[adr] = []; });
+  for (let i = 0; i < eintraege.length && gruppenIds.length; i += 20) {
+    const teil = eintraege.slice(i, i + 20);
+    const antw = await _graphBatch(token, teil.map(([, k], j) => ({
+      id: String(j), method: 'POST', url: `/users/${k.id}/checkMemberGroups`,
+      headers: { 'Content-Type': 'application/json' }, body: { groupIds: gruppenIds },
+    })));
+    teil.forEach(([adr], j) => {
+      const r = antw[String(j)];
+      mitglied[adr] = r && r.status === 200 && r.body ? (r.body.value || []).map(x => String(x).toLowerCase()) : null;
+    });
+  }
+
+  const urteil = (leser, adr, k) => {
+    if (!leser) return null;
+    const id = String(k.id || '').toLowerCase();
+    if (leser.personen.some(p => (p.id && p.id === id) || (p.mail && p.mail === adr))) return { ja: true, ueber: 'persönlich' };
+    const g = mitglied[adr] === null || mitglied[adr] === undefined ? null : leser.gruppen.find(x => mitglied[adr].includes(x.id));
+    if (g) return { ja: true, ueber: 'Gruppe ' + (g.name || g.id) };
+    // Leserechte über SharePoint-Gruppen der Site sind nicht prüfbar. Gibt es solche, bleibt es offen.
+    const spLeser = leser.spGruppen.filter(x => !x.nurBesitzer).map(x => x.name);
+    if (mitglied[adr] === null || mitglied[adr] === undefined) return { ja: null, ueber: '' };
+    return spLeser.length ? { ja: null, ueber: 'vielleicht über ' + spLeser.join(', ') } : { ja: false, ueber: '' };
+  };
+  const out = {};
+  for (const [adr, k] of Object.entries(konten || {})) {
+    if (!k || !k.id) { out[adr] = { ablage: null, modelle: null }; continue; }
+    out[adr] = { ablage: urteil(ablagen.ablage, adr, k), modelle: urteil(ablagen.modelle, adr, k) };
+  }
+  return out;
 }
 
 /* ═══════════════════════════════════════════════════

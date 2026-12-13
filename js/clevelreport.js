@@ -38,7 +38,28 @@ function _clevelCountReifegrad(cfg) {
 }
 
 /** Alle Kennzahlen zusammentragen (lädt fehlende Daten bei Bedarf nach). */
+/*
+ * Die Landkarte für Notfall und Verantwortung: die der Sitzung, wenn sie noch dem
+ * gespeicherten Stand entspricht, sonst frisch. Bisher galt die der Sitzung ohne
+ * Prüfung, auch wenn die Karte inzwischen in einem anderen Fenster geändert war.
+ * Einmal je Bericht gelesen, beide Abschnitte rechnen auf demselben Stand.
+ */
+let _clevelLkLauf = null;
+function _clevelLandkarte() {
+  if (!_clevelLkLauf) {
+    _clevelLkLauf = (async () => {
+      if (typeof _lkDaten !== 'undefined' && _lkDaten) {
+        if (typeof lkAktuellHalten === 'function') { try { await lkAktuellHalten(); } catch (e) { /* dann der Stand der Sitzung */ } }
+        return { daten: _lkDaten };
+      }
+      return (typeof spLoadLandkarte === 'function') ? spLoadLandkarte() : null;
+    })();
+  }
+  return _clevelLkLauf;
+}
+
 async function _clevelGather() {
+  _clevelLkLauf = null;   // jeder Bericht prüft den Stand der Landkarte neu
   const m = { stamp: new Date(), fehler: [] };
 
   // Die Tickets sind der längste Abruf des Berichts. Sie laufen schon los, während
@@ -195,8 +216,7 @@ async function _clevelGather() {
   try {
     if (typeof nfKennzahlen !== 'function') { m.notfall = null; }
     else {
-      const g = (typeof _lkDaten !== 'undefined' && _lkDaten) ? { daten: _lkDaten }
-        : ((typeof spLoadLandkarte === 'function') ? await spLoadLandkarte() : null);
+      const g = await _clevelLandkarte();
       if (!g || !g.daten) { m.notfall = null; }
       else {
         m.notfall = nfKennzahlen(g.daten, Array.isArray(_wirk) ? _wirk : [], nfSichtbareWerke(), nfPflichtWerke());
@@ -209,8 +229,7 @@ async function _clevelGather() {
   try {
     if (typeof vwKennzahlen !== 'function') { m.verantwortung = null; }
     else {
-      const g = (typeof _lkDaten !== 'undefined' && _lkDaten) ? { daten: _lkDaten }
-        : ((typeof spLoadLandkarte === 'function') ? await spLoadLandkarte() : null);
+      const g = await _clevelLandkarte();
       const z = (g && g.daten) ? vwKennzahlen(g.daten, { acks: AdminState.allAcks || [], members: AdminState.members || [] }) : null;
       m.verantwortung = (z && z.ketten) ? z : null;
     }

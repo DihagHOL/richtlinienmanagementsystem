@@ -949,10 +949,11 @@ function lkRegelwerkeVon(k) {
 
 /* ── Laden und Speichern ─────────────────────────────────────────────── */
 
-async function lkDatenLaden() {
-  if (_lkGeladen) return _lkDaten;
+/** Laden; `vorgeladen` (aus spLoadLandkarte) übernimmt einen schon gelesenen Stand. */
+async function lkDatenLaden(vorgeladen) {
+  if (_lkGeladen && !vorgeladen) return _lkDaten;
   try {
-    const gespeichert = (typeof spLoadLandkarte === 'function') ? await spLoadLandkarte() : null;
+    const gespeichert = vorgeladen || ((typeof spLoadLandkarte === 'function') ? await spLoadLandkarte() : null);
     if (gespeichert && gespeichert.daten) {
       const d = gespeichert.daten;
       if (d.karten && typeof d.karten === 'object') {
@@ -1005,6 +1006,28 @@ async function lkDatenLaden() {
   return _lkDaten;
 }
 let _lkNrNeu = 0;   // beim Laden neu vergebene Nummern – der erste Schreiber macht sie fest
+
+/*
+ * Die Karte wird einmal je Sitzung geladen. Ändert sie inzwischen jemand anders
+ * (ein zweites Fenster, ein anderes Konto), rechneten C-Level-Bericht, Audit
+ * Report und Karte mit dem alten Stand weiter, bis die Seite neu geladen wurde.
+ * Am 13.12.2026 fehlte so im Bericht eine Verantwortung, die zwei Fenster weiter
+ * schon eingetragen war. Vor dem Bericht und beim Öffnen der Karte wird deshalb
+ * der Zeitstempel der Datei verglichen: eine kleine Abfrage, neu geladen wird nur
+ * bei einer Änderung. Scheitert das Lesen, bleibt der alte Stand stehen. Der
+ * Startbestand darf dabei nie an die Stelle der gespeicherten Karte treten.
+ */
+async function lkAktuellHalten() {
+  if (!_lkGeladen || typeof spLandkarteMeta !== 'function' || typeof spLoadLandkarte !== 'function') return false;
+  let stand;
+  try { stand = await spLandkarteMeta(); } catch (e) { return false; }
+  if (!stand || stand === _lkGeaendertAm) return false;
+  let gespeichert;
+  try { gespeichert = await spLoadLandkarte(); } catch (e) { return false; }
+  if (!gespeichert || !gespeichert.daten || !gespeichert.daten.karten) return false;
+  await lkDatenLaden(gespeichert);
+  return true;
+}
 
 /** Eintrag in den Versionsverlauf (wer, wann, was). */
 function _lkVerlauf(was) {
@@ -1060,11 +1083,18 @@ function _lkNachSpeichern() {
 async function initLandkarte() {
   const mount = document.getElementById('prozesse-mount');
   if (!mount) return;
+  const warGeladen = _lkGeladen;
   if (!_lkGeladen) {
     mount.innerHTML = '<div class="doc-loading">Lade Prozesslandkarte …</div>';
     await lkDatenLaden();
   }
   renderLandkarte();
+  // Schon geladen: sofort zeigen, im Hintergrund nachsehen, ob die Datei inzwischen neuer ist.
+  if (warGeladen) {
+    lkAktuellHalten().then(neu => {
+      if (neu && (typeof _prozModus === 'undefined' || _prozModus === 'karte')) renderLandkarte();
+    }).catch(() => {});
+  }
   lkMitgliederLaden();   // Namen statt Adressen auf den Kacheln, sobald die Liste da ist
   // Wer schreiben darf, macht frisch vergebene Nummern gleich fest – still,
   // ohne Meldung. Danach sind sie in der Datei und für alle dieselben.
@@ -3737,7 +3767,9 @@ async function lkEditorSpeichern() {
     lkNummernVergeben();
     closeModal();
     _lkEditing = null;
-    await lkSpeichern(`„${name}" angelegt (${lkNrText(neu)}) ✓`, `Prozess „${name}" (${lkNrText(neu)}) angelegt`);
+    if (await lkSpeichern(`„${name}" angelegt (${lkNrText(neu)}) ✓`, `Prozess „${name}" (${lkNrText(neu)}) angelegt`)) {
+      lkZugriffHinweis([neu.verantwortlich, neu.vertretung, neu.prozesseigner]);
+    }
     return;
   }
   const ziel = lkKachelVonId(k.id);
@@ -3773,9 +3805,25 @@ async function lkEditorSpeichern() {
   }
   closeModal();
   _lkEditing = null;
+  const personen = [ziel.verantwortlich, ziel.vertretung, ziel.prozesseigner];
   const ort = _lkPflegeOrtNehmen(k.id);
-  await lkSpeichern('Gespeichert ✓', `„${name}" geändert${teile.length ? ': ' + teile.join('; ') : ''}`);
+  if (await lkSpeichern('Gespeichert ✓', `„${name}" geändert${teile.length ? ': ' + teile.join('; ') : ''}`)) lkZugriffHinweis(personen);
   if (ort && lkKachelVonId(k.id)) _lkOrtOeffnen(ort);
+}
+
+/*
+ * Wer in der Landkarte steht, soll sie auch sehen. Freigegeben wird der Reiter
+ * weiterhin in den Einstellungen, damit dort jede Berechtigung nachvollziehbar
+ * steht. Wer als Admin jemanden ohne Zugriff einträgt, erfährt es aber gleich
+ * und muss nicht erst auf den Abgleich stoßen.
+ */
+function lkZugriffHinweis(werte) {
+  if (typeof personHatReiter !== 'function' || typeof isCurrentUserAdmin !== 'function' || !isCurrentUserAdmin()) return;
+  const ohne = [...new Set((werte || []).map(v => String(v || '').trim().toLowerCase()).filter(v => v.includes('@')))]
+    .filter(v => !personHatReiter('prozesse', v));
+  if (!ohne.length) return;
+  const namen = ohne.map(v => lkPersonName(v)).join(', ');
+  toast(`${namen} ${ohne.length === 1 ? 'sieht' : 'sehen'} die Landkarte noch nicht. Freigeben unter Einstellungen, Reiter-Berechtigungen, Abgleich mit der Prozesslandkarte.`, 'info', 10000);
 }
 
 async function lkKachelLoeschen(id) {

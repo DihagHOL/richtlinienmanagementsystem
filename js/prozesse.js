@@ -185,6 +185,7 @@ function _procSprachmodule() {
    die Liste die Modelle. Beide brauchen dieselbe Prozessliste – deshalb ein
    Reiter mit Umschalter statt zweier Reiter. */
 let _prozModus = 'karte';   // 'karte' | 'gesamt' | 'netz' | 'matrix' | 'kette' | 'backlog' | 'liste'
+let _procNichtLesbar = '';   // Fehlertext, wenn die Modelle (sites/ISMS) für dieses Konto nicht lesbar sind
 
 /** Umschalter, den beide Ansichten oben einblenden. */
 function prozessModusLeiste(aktiv) {
@@ -238,10 +239,17 @@ async function initProzesse() {
   } catch (e) {
     _processesLoading = false;
     if (_processes) { toast('Aktualisieren fehlgeschlagen: ' + e.message, 'error'); return; }
-    mount.innerHTML = `<div class="col-warning" style="display:block">Prozesse konnten nicht geladen werden: ${esc(e.message)}
-      <br><span class="field-hint">Prozesse liegen als .bpmn-Dateien im Ordner „Prozesse" der ISMS-Bibliothek (wird beim ersten Speichern automatisch angelegt). „↻ Aktualisieren" versuchen.</span></div>`;
+    // Die Landkarte liegt woanders als die Modelle (sites/IT statt sites/ISMS). Wer die
+    // ISMS-Ablage nicht lesen darf, etwa eine Kettenverantwortliche ohne ISMS-Rolle,
+    // sah bisher nur diese Fehlermeldung statt der Karte, auf der sie selbst steht.
+    // Die Karte kommt deshalb ohne Modelle, die Liste sagt, warum sie leer ist.
+    _processes = [];
+    _procNichtLesbar = e.message || 'nicht lesbar';
+    renderProzesseAktuell();
+    toast('Die Prozessmodelle sind für Ihr Konto nicht lesbar. Landkarte und Ketten sehen Sie trotzdem.', 'info', 8000);
     return;
   }
+  _procNichtLesbar = '';
   _processesLoading = false;
   renderProzesseAktuell();
 }
@@ -272,6 +280,9 @@ function renderProzesseList() {
       Prozesse (BPMN 2.0) im Camunda-Stil selbst modellieren und mit Richtlinien verknüpfen,
       „<b>im Einklang mit den Richtlinien</b>". Gespeichert als <b>.bpmn</b> im Ordner „Prozesse" der ISMS-Bibliothek, je Werk ein Unterordner.
     </div>
+    ${_procNichtLesbar ? `<div class="col-warning" style="display:block;margin-bottom:12px">Die Modelle sind für Ihr Konto nicht lesbar.
+      Sie liegen in der ISMS-Ablage, das Leserecht dort vergeben deren Besitzer. Landkarte und Ketten sind davon nicht betroffen.
+      <br><span class="field-hint">${esc(_procNichtLesbar)}</span></div>` : ''}
     <div class="view-toolbar">
       <div class="search-box">
         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg>

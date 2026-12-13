@@ -28,6 +28,20 @@ function lkNameAusAdresse(s) {
       : (x.length === 1 ? x.toUpperCase() + '.' : x[0].toUpperCase() + x.slice(1))).join(' ');
 }
 
+/**
+ * „Stand“ des Berichts: wann die Landkarte zuletzt gespeichert wurde, nicht der
+ * Tag des Drucks. Ein Bericht vom Montag mit Daten vom Freitag sah sonst aus wie
+ * vom Montag. Gedruckt an einem anderen Tag steht das Erstelldatum dahinter.
+ */
+function lkBerichtStand(geaendertAm, jetzt) {
+  const tag = (d) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const heute = jetzt instanceof Date && !isNaN(jetzt) ? jetzt : new Date();
+  const d = geaendertAm ? new Date(geaendertAm) : null;
+  if (!d || isNaN(d)) return tag(heute);
+  const zeit = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return tag(d) === tag(heute) ? `${tag(d)}, ${zeit} Uhr` : `${tag(d)}, ${zeit} Uhr (erstellt am ${tag(heute)})`;
+}
+
 /** Die Zahlen und Listen des Berichts. opt: { personName(upn), stand, werkLabel } */
 function lkBerichtDaten(daten, werk, opt) {
   const o = opt || {};
@@ -189,13 +203,17 @@ async function lkBerichtOeffnen() {
   const w = window.open('', '_blank');
   if (!w) { if (typeof toast === 'function') toast('Bitte Pop-ups für diese Seite erlauben.', 'error'); return; }
   w.document.write('<p style="font-family:Arial,sans-serif;margin:24px">Bericht wird erstellt …</p>');
+  // Gerechnet wird mit der Karte, wie sie jetzt gespeichert ist, nicht wie sie beim
+  // Start der Sitzung war. Hat sie sich geändert, zieht die Ansicht gleich mit.
+  if (typeof lkAktuellHalten === 'function' && await lkAktuellHalten()
+      && typeof renderLandkarte === 'function' && (typeof _prozModus === 'undefined' || _prozModus === 'karte')) renderLandkarte();
   // Die Namen der Eigner: Ohne Mitarbeiterliste stünden dort Mailadressen.
   if (typeof _lkMembers !== 'undefined' && !_lkMembers && typeof spGetMembers === 'function') {
     try { _lkMembers = (await spGetMembers()) || []; } catch (e) { /* dann eben mit Adresse */ }
   }
   const m = lkBerichtDaten(_lkDaten, _lkWerk, {
     personName: lkPersonName, werkLabel: lkWerkLabel(_lkWerk),
-    stand: new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    stand: lkBerichtStand(typeof _lkGeaendertAm !== 'undefined' ? _lkGeaendertAm : '', new Date()),
   });
   const html = lkBerichtHtml(m, {
     kopf: druckKopf('Prozessmanagement'),
@@ -207,4 +225,4 @@ async function lkBerichtOeffnen() {
   w.document.close();
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { lkBerichtDaten, lkBerichtHtml, lkNameAusAdresse };
+if (typeof module !== 'undefined' && module.exports) module.exports = { lkBerichtDaten, lkBerichtHtml, lkNameAusAdresse, lkBerichtStand };
