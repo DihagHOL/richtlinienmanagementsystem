@@ -1580,6 +1580,12 @@ async function rrBuendelUebertragen(i) {
   if (!b || !sel || !sel.value) return;
   const gKey = sel.value;
   const gId = String(gruppenIdVon(gKey) || '').toLowerCase();
+  // Die Gruppe gibt das Bündel allen ihren Mitgliedern, nicht nur den Personen hier.
+  const ok = (typeof uiConfirm === 'function')
+    ? await uiConfirm(`Alle Mitglieder von „${_rrGruppenName(gId)}“ bekommen diese ${Object.keys(b.reiter).length} Reiter, auch wer hier nicht aufgeführt ist. `
+      + 'Die Gruppe sollte deshalb nur diese Personen enthalten.', { title: 'Bündel auf eine Gruppe übertragen', okLabel: 'Übertragen' })
+    : confirm('Bündel auf die Gruppe übertragen?');
+  if (!ok) return;
   const kandidaten = b.personen.concat(b.obermengen);
   await rrKontenLaden();
   const konten = {};
