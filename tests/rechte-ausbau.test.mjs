@@ -58,7 +58,7 @@ const run = (ctx, a) => vm.runInContext(a, ctx);
     'Rolle und Vertretung mit Werk, Adresse klein geschrieben');
   ok(lp.personen.length === 1 && lp.personen[0].key === 'anna@beispiel.de', 'Der Krisenstab zählt nicht zu den Personen der Landkarte (anderer Reiter)');
 }
-ok(/function _rrKsFehlend\(\)/.test(eins) && /personHatReiter\('notfall', k, _cfgEdit\)/.test(eins)
+ok(/function _rrKsFehlend\(\)/.test(eins) && /_rrHat\('notfall', k\)/.test(eins)
   && /_rrSetzen\('notfall', k, 'L', true\)/.test(eins) && !/_rrSetzen\('notfall', k, 'S'/.test(eins),
   'Abgleich Krisenstab: fehlend ist, wer „Notfall“ nicht hat; vergeben wird nur Lesen');
 ok(/krisenstabZugriff/.test(eins) && /function rrKrisenstabEntziehen/.test(eins), 'Wer nicht mehr im Krisenstab steht, lässt sich wieder entziehen');
