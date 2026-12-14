@@ -62,12 +62,20 @@ let _procPm = null;             // Prozessmanagement des offenen Modells (Status
 /** Ein Feld für den Marker tauglich machen: Trenner und Klammern raus. */
 function _docFeld(s) { return String(s == null ? '' : s).replace(/[|\[\]\r\n]/g, ' ').trim(); }
 
-/** Gegenstück zu _xmlEsc – im gespeicherten XML stehen die Entitäten. */
+/** Gegenstück zu _xmlEsc – im gespeicherten XML stehen die Entitäten.
+ *  Auch &apos; (so schreibt der Generator in prozessschema.js ein Apostroph)
+ *  und Zahlen-Entitäten, wie sie fremde Modeler schreiben. */
 function _xmlUnesc(s) {
   return String(s == null ? '' : s)
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (g, n) => _xmlZeichen(parseInt(n, 10), g))
+    .replace(/&#x([0-9a-fA-F]+);/g, (g, n) => _xmlZeichen(parseInt(n, 16), g))
     .replace(/&amp;/g, '&');   // zuletzt, sonst entstehen aus &amp;lt; spitze Klammern
+}
+/** Ein Zeichen aus seiner Nummer; Unsinniges bleibt als Text stehen. */
+function _xmlZeichen(n, sonst) {
+  return (n > 0 && n <= 0x10FFFF) ? String.fromCodePoint(n) : sonst;
 }
 
 /** Die Anlagen eines Modells aus seinem BPMN-XML lesen. */

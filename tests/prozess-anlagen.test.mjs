@@ -43,6 +43,11 @@ ok(_xmlUnesc('a&amp;b') === 'a&b', 'Aus &amp; wird wieder ein kaufmännisches Un
 ok(_xmlUnesc('&lt;x&gt; &quot;y&quot;') === '<x> "y"', 'Spitze Klammern und Anführungszeichen ebenso');
 ok(_xmlUnesc('&amp;lt;') === '&lt;',
   'Reihenfolge stimmt: aus &amp;lt; wird &lt; als Text – keine spitze Klammer');
+ok(_xmlUnesc('Let&apos;s Encrypt') === "Let's Encrypt",
+  'Apostroph als &apos; (so schreibt ihn der Generator in prozessschema.js)');
+ok(_xmlUnesc('a&#39;b&#x27;c&#252;') === "a'b'cü", 'Zahlen-Entitäten dezimal und hexadezimal');
+ok(_xmlUnesc('&amp;apos; &amp;#39;') === '&apos; &#39;', 'Aus &amp;apos; wird &apos; als Text, kein Apostroph');
+ok(_xmlUnesc('&#0; &#99999999;') === '&#0; &#99999999;', 'Unsinnige Nummern bleiben als Text stehen');
 
 const einDoc = { name: 'Partnerinfo.pdf', url: 'https://x.test/a?b=1&c=2', driveId: 'd1', itemId: 'i1' };
 ok(_procDocMarker(einDoc) === '[[rms:doc=Partnerinfo.pdf|https://x.test/a?b=1&c=2|d1|i1]]',
