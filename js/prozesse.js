@@ -614,6 +614,8 @@ function _procBaumKnoten(id, pfad, kante, gruppe, ctx) {
       </div>
       <div class="pg-aktionen">
         <button type="button" class="pg-knopf" onclick="procModellPng(${jsArg(id)})" title="Als PNG herunterladen, in den Farben der Ansicht">🖼 PNG</button>
+        ${!kreis && procGliederungKinder(id).some(k => k.art === 'unter') ? `<button type="button" class="pg-knopf" onclick="procPaketHerunterladen(${jsArg(id)})"
+          title="Mit allen Unterprozessen als ZIP: jede BPMN-Datei, je ein Bild und eine Übersicht der Gliederung">⬇ mit Unterprozessen</button>` : ''}
         ${!tiefe && typeof pfStatusHtml === 'function' && pfIstHauptprozess(id) ? pfStatusHtml(id) : ''}
         ${ctx.canWrite && !kreis ? `<button type="button" class="pg-knopf" onclick="procGliederungDialog(${jsArg(id)})"
           title="Ein vorhandenes Modell als Unter- oder Nebenprozess zuordnen oder ein neues anlegen">+ Unter-/Nebenprozess</button>` : ''}
@@ -2227,6 +2229,8 @@ async function openProcessAnsicht(itemId) {
             <button type="button" onclick="procAnsichtAktion('png')" title="Farbiges Bild als PNG, doppelt aufgelöst: für E-Mail, Teams, Word und PowerPoint">🖼 PNG</button>
             <button type="button" onclick="procAnsichtAktion('svg')" title="Farbiges Bild als SVG: bleibt in jeder Größe scharf">SVG</button>
             <button type="button" class="dl" onclick="procAnsichtAktion('bpmn')" title="Die BPMN-Datei, unverändert">⬇ BPMN</button>
+            <button type="button" class="dl" id="pa-paket" hidden onclick="procPaketHerunterladen(${jsArg(itemId)})"
+              title="Mit allen Unterprozessen als ZIP: jede BPMN-Datei, je ein Bild und eine Übersicht der Gliederung">⬇ mit Unterprozessen</button>
           </div>
         </div>
         <div class="pa-kennzahlen" id="pa-kennzahlen"></div>
@@ -2293,6 +2297,9 @@ async function openProcessAnsicht(itemId) {
   procUnterMarker();
   procDokMarker();
   _procAnsichtenLeiste(itemId, herkunft);
+  // Den Download mit Unterprozessen gibt es nur, wo es Unterprozesse gibt.
+  const paket = document.getElementById('pa-paket');
+  if (paket) paket.hidden = !procGliederungAusEintrag(itemId, procEintragAusXml(xml)).some(k => k.art === 'unter');
   try { _bpmnModeler.get('eventBus').on('selection.changed', (e) => _procAuswahlSpiegeln(e && e.newSelection)); }
   catch (e) { /* dann ohne Rückmeldung in den Listen */ }
 
@@ -3741,6 +3748,162 @@ async function procModellPng(itemId) {
     _procHerunterladen(await procSvgAlsPng(svg), String(p.title).replace(/\.bpmn$/i, '') + '.png');
     toast('Bild gespeichert ✓', 'success');
   } catch (e) { toast('Bild-Export fehlgeschlagen: ' + e.message, 'error'); }
+}
+
+/* ── Ein Modell mit allen Unterprozessen herunterladen ──
+   Ein Unterprozess ist ein eigenes Modell, im Ablauf eingebunden (⊞) oder
+   zugeordnet (↳). Die Datei des Gesamtprozesses allein zeigt deshalb nicht den
+   ganzen Ablauf. Das Paket ist ein ZIP: jedes Modell der Gliederung als
+   BPMN-Datei, so wie die Ansicht sie herausgibt, dazu als Bild, und eine
+   Übersicht mit der Gliederung und den Links ins RMS. Steht ein Unterprozess in
+   mehreren Zweigen, liegt er einmal darin. Nebenprozesse gehören nicht zum
+   Ablauf, die Übersicht nennt sie nur. Das ZIP schreibt _baZip
+   (js/bpmnanleitung.js, mit den Prozessen geladen). */
+
+/** Welcher Schritt welches Modell aufruft: [{id, schritt}] aus den ⊞ eines Modells. */
+function procAufrufeAusXml(xml) {
+  const s = String(xml || '');
+  const out = [];
+  // Attributwerte dürfen ein > enthalten, deshalb werden sie als Ganzes übersprungen.
+  const re = /<(?:\w+:)?callActivity\b((?:[^>"]|"[^"]*")*)>/g;
+  let m;
+  while ((m = re.exec(s))) {
+    if (/\/\s*$/.test(m[1])) continue;   // <callActivity … /> hat keine Dokumentation
+    const rest = s.slice(re.lastIndex);
+    const ende = rest.search(/<\/(?:\w+:)?callActivity>/);
+    const ziel = String(((ende < 0 ? '' : rest.slice(0, ende)).match(PROC_MODELL_MARKER) || [])[1] || '').trim();
+    if (!ziel) continue;
+    const name = (m[1].match(/\sname="([^"]*)"/) || [])[1] || '';
+    out.push({ id: ziel, schritt: _xmlUnesc(name).replace(/\s+/g, ' ').trim() });
+  }
+  return out;
+}
+
+/**
+ * Das Modell und darunter alle Unterprozesse, in der Reihenfolge der
+ * Gliederung (erst die eingebundenen, dann die zugeordneten). Jede Datei wird
+ * einmal gelesen, die Kinder eines Modells gleichzeitig. Ein Modell, das schon
+ * weiter oben steht (geteilt oder im Kreis), steht noch einmal in der Liste,
+ * als `doppelt` und ohne Inhalt.
+ * @param {string} startId
+ * @param {(id: string) => Promise<string>} lesen liefert das XML einer Datei
+ * @returns {Promise<{modelle: {id:string, tiefe:number, eltern:string, quelle:string, schritte:string[], xml:string, fehler:string, doppelt:boolean}[], neben: {id:string, eltern:string}[]}>}
+ */
+async function procPaketSammeln(startId, lesen) {
+  const laeufe = new Map();
+  const holen = (id) => {
+    if (!laeufe.has(id)) {
+      const lauf = Promise.resolve().then(() => lesen(id));
+      lauf.catch(() => {});   // gemeldet wird beim Abholen
+      laeufe.set(id, lauf);
+    }
+    return laeufe.get(id);
+  };
+  const modelle = [], neben = [], gesehen = new Set();
+  const besuchen = async (id, tiefe, eltern, quelle, schritte) => {
+    const m = { id, tiefe, eltern, quelle, schritte, xml: '', fehler: '', doppelt: gesehen.has(id) };
+    modelle.push(m);
+    if (m.doppelt) return;
+    gesehen.add(id);
+    try { m.xml = String((await holen(id)) || ''); }
+    catch (e) { m.fehler = (e && e.message) || String(e); return; }
+    const kinder = procGliederungAusEintrag(id, procEintragAusXml(m.xml));
+    const aufrufe = procAufrufeAusXml(m.xml);
+    kinder.forEach(k => { if (k.art === 'unter' && !gesehen.has(k.id)) holen(k.id); });
+    for (const k of kinder) {
+      if (k.art === 'neben') { if (!neben.some(n => n.id === k.id)) neben.push({ id: k.id, eltern: id }); continue; }
+      const namen = k.quelle === 'ablauf' ? aufrufe.filter(a => a.id === k.id && a.schritt).map(a => a.schritt) : [];
+      await besuchen(k.id, tiefe + 1, id, k.quelle, [...new Set(namen)]);
+    }
+  };
+  await besuchen(String(startId), 0, '', '', []);
+  return { modelle, neben: neben.filter(n => !gesehen.has(n.id)) };
+}
+
+/** Ein Titel als Dateiname: ohne die Zeichen, die Windows in Namen nicht erlaubt. */
+function procDateiTitel(titel) {
+  return String(titel || '').replace(/\.bpmn$/i, '').replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80).trim() || 'Modell';
+}
+
+/**
+ * Die Übersicht im Paket: die Gliederung mit den Nummern der Dateien, Werk,
+ * aufrufendem Schritt und Link ins RMS. `info(id)` liefert {titel, werk, link}.
+ */
+function procPaketUebersicht(erg, nummern, info, stand) {
+  const z = [];
+  const kopf = info(erg.modelle[0].id);
+  z.push(`${kopf.titel} mit Unterprozessen`, `Stand ${stand}, aus dem RMS (Reiter Prozesse)`, '', 'Gliederung');
+  for (const m of erg.modelle) {
+    const i = info(m.id);
+    const einzug = '   '.repeat(m.tiefe);
+    const zeichen = m.tiefe ? (m.quelle === 'ablauf' ? '⊞ ' : '↳ ') : '';
+    let zeile = einzug + zeichen + (nummern.has(m.id) ? nummern.get(m.id) + ' ' : '') + i.titel + (i.werk ? ` (${i.werk})` : '');
+    if (m.tiefe) zeile += m.quelle !== 'ablauf' ? ', zugeordnet'
+      : (m.schritte.length ? `, eingebunden im Schritt ${m.schritte.map(s => `„${s}"`).join(', ')}` : ', im Ablauf eingebunden');
+    if (m.doppelt) zeile += ', steht schon weiter oben';
+    else if (m.fehler) zeile += `, nicht im Paket: ${m.fehler}`;
+    z.push(zeile);
+    if (!m.doppelt && !m.fehler && i.link) z.push(einzug + (zeichen ? '  ' : '') + i.link);
+  }
+  if (erg.neben.length) {
+    z.push('', 'Nebenprozesse, nicht im Paket');
+    erg.neben.forEach(n => {
+      const i = info(n.id);
+      z.push(`⇢ ${i.titel}${i.werk ? ` (${i.werk})` : ''}`);
+      if (i.link) z.push('  ' + i.link);
+    });
+  }
+  z.push('', 'Zu den Dateien',
+    'Je Modell eine BPMN-Datei und ein Bild (PNG). Die Nummer vor dem Namen ist die Stelle in der Gliederung.',
+    'Die BPMN-Dateien öffnen sich in jedem Werkzeug für BPMN 2.0. Ein Schritt mit ⊞ ruft einen Unterprozess auf, dessen Datei ebenfalls im Paket liegt.');
+  return z.join('\r\n') + '\r\n';
+}
+
+let _procPaketLaeuft = false;
+/** Ein Modell mit allen Unterprozessen als ZIP herunterladen: BPMN-Dateien, Bilder, Übersicht. */
+async function procPaketHerunterladen(itemId) {
+  if (_procPaketLaeuft) { toast('Das Paket wird gerade erstellt …'); return; }
+  if (typeof _baZip !== 'function') { toast('Das Paket lässt sich gerade nicht erstellen. Bitte die Seite neu laden.', 'error'); return; }
+  const start = procModellVon(itemId);
+  if (!start) { toast('Modell nicht gefunden, bitte neu laden.', 'error'); return; }
+  _procPaketLaeuft = true;
+  toast(`${start.title}: Paket mit Unterprozessen wird erstellt …`);
+  try {
+    // Ohne Stand gelesen, also immer frisch, wie im Editor.
+    const erg = await procPaketSammeln(itemId, (id) => spGetProcessXml(id));
+    const lesbar = erg.modelle.filter(m => !m.doppelt && !m.fehler);
+    if (!lesbar.length) throw new Error(erg.modelle[0].fehler || 'Das Modell ist nicht lesbar.');
+    const enc = new TextEncoder();
+    const stellen = Math.max(2, String(lesbar.length).length);
+    const nummern = new Map(), teile = [];
+    let ohneBild = 0;
+    for (const m of lesbar) {
+      const nr = String(nummern.size + 1).padStart(stellen, '0');
+      nummern.set(m.id, nr);
+      const p = procModellVon(m.id);
+      const name = nr + ' ' + procDateiTitel(p ? p.title : m.id);
+      const xml = _procPfeileRichten(m.xml).xml;
+      teile.push({ name: name + '.bpmn', bytes: enc.encode(xml) });
+      try {
+        const png = await procSvgAlsPng(await procSvgAusXml(xml));
+        teile.push({ name: name + '.png', bytes: new Uint8Array(await png.arrayBuffer()) });
+      } catch (e) { ohneBild++; }
+    }
+    const info = (id) => {
+      const p = procModellVon(id);
+      return { titel: p ? String(p.title).replace(/\.bpmn$/i, '') : 'Modell fehlt', werk: _procWerkLabel(p), link: p ? procLinkFuer(id) : '' };
+    };
+    const text = procPaketUebersicht(erg, nummern, info, new Date().toLocaleDateString('de-DE'));
+    // Mit Byte-Order-Mark, damit auch ältere Editoren die Umlaute richtig zeigen.
+    teile.unshift({ name: '0'.repeat(stellen) + ' Übersicht.txt', bytes: enc.encode(String.fromCharCode(0xFEFF) + text) });
+    _procHerunterladen(new Blob([_baZip(teile)], { type: 'application/zip' }), procDateiTitel(start.title) + ' mit Unterprozessen.zip');
+    const fehlen = erg.modelle.filter(m => m.fehler).length;
+    toast(`Paket gespeichert ✓ ${lesbar.length} ${lesbar.length === 1 ? 'Modell' : 'Modelle'}`
+      + (fehlen ? `, ${fehlen} nicht lesbar, siehe Übersicht` : '') + (ohneBild ? `, ${ohneBild} ohne Bild` : ''),
+      fehlen || ohneBild ? 'info' : 'success');
+  } catch (e) { toast('Paket fehlgeschlagen: ' + e.message, 'error'); }
+  finally { _procPaketLaeuft = false; }
 }
 
 /** Das Diagramm aus dem Modeler als PNG, in den Farben der Ansicht. */
