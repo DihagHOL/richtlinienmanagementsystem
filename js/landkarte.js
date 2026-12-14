@@ -4087,7 +4087,10 @@ function _lkKpiVorgabe(ort) {
 
 function _lkKpiAmpel(k) {
   const b = pzKpiBewertung(k);
-  const [farbe, text] = { erfuellt: ['#15803d', 'im Ziel'], verfehlt: ['#b91c1c', 'Ziel verfehlt'], offen: ['#94a3b8', 'noch nicht gemessen'] }[b];
+  // Gemessen, aber ohne Ziel: über das Ziel entscheidet der Prozess, nicht die Messung.
+  const ohneZiel = b === 'offen' && pzZahl(k && k.ist) !== null;
+  const [farbe, text] = { erfuellt: ['#15803d', 'im Ziel'], verfehlt: ['#b91c1c', 'Ziel verfehlt'],
+    offen: ['#94a3b8', ohneZiel ? 'gemessen, Ziel noch offen' : 'noch nicht gemessen'] }[b];
   return `<i class="pz-kpi-ampel" style="background:${farbe}" title="${text}" aria-label="${text}"></i>`;
 }
 

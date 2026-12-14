@@ -171,6 +171,8 @@ w('lkKpiFeld("lk", 0, "ist", "93")');
 ok(/^\d{4}-\d{2}-\d{2}$/.test(w('_lkEditing.kennzahlen[0].stand')), 'Ein neuer Messwert bekommt das heutige Datum');
 const editorHtml = w('lkKpiEditorHtml("lk", true)');
 ok(editorHtml.includes('title="Ziel verfehlt"') && editorHtml.includes('lkKpiWeg(&quot;lk&quot;,0)'), 'Die Tabelle zeigt die Ampel und lässt entfernen');
+ok(w('_lkKpiAmpel({ name: "Quote", ist: "22", ziel: "" })').includes('title="gemessen, Ziel noch offen"')
+  && w('_lkKpiAmpel({ name: "Quote", ist: "", ziel: "95" })').includes('title="noch nicht gemessen"'), 'Gemessen ohne Ziel heißt nicht „noch nicht gemessen“');
 w('lkKpiNeu("lk"); lkKpiNeu("lk"); lkKpiFeld("lk", 2, "name", "Reklamationen"); lkKpiWeg("lk", 2)');
 ok(w('_lkEditing.kennzahlen.length') === 2, 'Neu und Entfernen');
 w('_lkEditing.reifegrad = "2"; lkPzStatusWahl("ausgerollt")');
