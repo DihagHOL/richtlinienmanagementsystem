@@ -432,6 +432,9 @@ function _vfKonzern() { return ((_lkDaten && _lkDaten.karten) || {}).KONZERN || 
 async function _vfDatenLaden() {
   if (typeof _lkDaten === 'undefined' || !_lkDaten) { if (typeof lkDatenLaden === 'function') await lkDatenLaden(); }
   try { if (typeof _processes !== 'undefined' && !_processes && typeof spListProcesses === 'function') _processes = await spListProcesses(); } catch (e) { /* ohne Modelle weiter */ }
+  // Welche Regelwerke an einem Prozess hängen, steht in seinen Modellen. Ohne
+  // gelesene Modelle hieße es sonst „Regeln offen", obwohl Regelwerke dran sind.
+  try { if (typeof procEintraegeLaden === 'function') await procEintraegeLaden(); } catch (e) { /* dann mit dem, was der Speicher kennt */ }
   try { if (typeof _lkMembers !== 'undefined' && !_lkMembers && typeof spGetMembers === 'function') _lkMembers = (await spGetMembers()) || []; } catch (e) { /* Namen aus der Adresse */ }
   try { if (typeof _lkAssetsLaden === 'function') await _lkAssetsLaden(); } catch (e) { /* ohne Werkzeugnamen weiter */ }
 }

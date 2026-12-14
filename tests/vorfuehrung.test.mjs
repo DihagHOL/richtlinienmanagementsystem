@@ -158,6 +158,8 @@ console.log('Notfall');
 }
 
 console.log('Sauber');
+ok(/_processes = await spListProcesses\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*try \{ if \(typeof procEintraegeLaden === 'function'\) await procEintraegeLaden\(\); \}/.test(quelle),
+  'Vor dem Start liest die Vorführung die Modelle: sonst stünde „Regeln offen", obwohl Regelwerke dran sind');
 ok(!/@dihag|DIHAG|Gießerei|Lissitsa|Waldow|3\.440/i.test(quelle), 'Kein Firmenname, keine Person, keine Zahl aus dem Haus im Code');
 ok(!/[–—]/.test(quelle.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '').split("'–'").join('')), 'Kein Gedankenstrich in den Texten (der Platzhalter „–“ der Notfall-Daten zählt nicht)');
 
