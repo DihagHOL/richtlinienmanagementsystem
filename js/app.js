@@ -188,7 +188,8 @@ async function applyDeepLinkOrDefault() {
   // Deep-Link auf einen Prozess der Landkarte (?prozess=WERK:KACHEL) – aus
   // Mails, Regelwerken und Schulungen. Ohne Leserecht führt er ins Leere,
   // deshalb dieselbe Prüfung wie bei den anderen Ansichten.
-  const prozessZiel = params.get('prozess');
+  // Die Gesamtkarte der RMS-Prozesse nutzt prozess= für ihre eigenen Kennungen (unten).
+  const prozessZiel = params.get('karte') === 'gesamt' ? '' : params.get('prozess');
   if (prozessZiel) {
     if (typeof canReadTab === 'function' && !canReadTab('prozesse')) {
       await switchView('meine');
@@ -550,6 +551,7 @@ async function switchView(view) {
   // Detail und Wissenstest gehören zu „Meine Regelwerke". Die Schranke gilt
   // für jeden Reiter der Matrix – auch für Freigaben und Vorschläge, die
   // früher der Rolle folgten.
+  adresseZuruecksetzen();   // Prozess oder Modell in der Adresszeile gilt nur, solange es offen ist
   const rechtFuer = { detail: 'meine', quiz: 'meine' }[view] || view;
   if (typeof GOVERNABLE_TABS !== 'undefined' && GOVERNABLE_TABS.some(t => t.view === rechtFuer)
       && typeof canReadTab === 'function' && !canReadTab(rechtFuer)) {
@@ -1144,7 +1146,41 @@ function openModal(html, wide = false, opts = {}) {
   }, 30);
 }
 
+/**
+ * Die Adresszeile zeigt, was gerade offen ist, damit man sie kopieren und
+ * verschicken kann (Prozess der Landkarte, Modell). replaceState legt keinen
+ * neuen Eintrag im Verlauf an, „Zurück" im Browser bleibt, wie es war.
+ * @param {string} suche z. B. '?ansicht=prozesse&prozess=KONZERN:rechnungspruefung', '' für die blanke Adresse
+ */
+function adresseZeigen(suche) {
+  try {
+    const ziel = location.pathname + (suche || '');
+    if (location.pathname + location.search !== ziel) history.replaceState(history.state, '', ziel);
+  } catch (e) { /* ohne History-API bleibt die Adresse, wie sie ist */ }
+}
+
+/** Zeigt die Adresszeile einen Prozess oder ein Modell? Dann wieder die blanke Adresse. */
+function adresseZuruecksetzen() {
+  try { if (/[?&](prozess|modell)=/.test(location.search)) adresseZeigen(''); } catch (e) { /* wie oben */ }
+}
+
+/**
+ * Einen Link in die Zwischenablage legen. Ohne Zwischenablage-Recht bleibt er
+ * wenigstens sichtbar, zum Markieren und Kopieren von Hand.
+ * @param {string} url
+ * @param {string} titel Überschrift des Ersatzfensters
+ */
+async function linkKopieren(url, titel) {
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link kopiert ✓ Er öffnet nach der Anmeldung genau diese Stelle, wenn der Empfänger Leserecht auf Prozesse hat.', 'success');
+  } catch (e) {
+    if (typeof uiConfirm === 'function') uiConfirm(`<div style="word-break:break-all">${esc(url)}</div>`, { title: titel || 'Link', okLabel: 'Schließen', html: true });
+  }
+}
+
 function closeModal() {
+  adresseZuruecksetzen();
   document.getElementById('modal-mount').innerHTML = '';
   if (_modalKeyHandler) { document.removeEventListener('keydown', _modalKeyHandler, true); _modalKeyHandler = null; }
   if (_modalOpener && typeof _modalOpener.focus === 'function' && document.contains(_modalOpener)) _modalOpener.focus();

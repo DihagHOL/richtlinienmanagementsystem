@@ -406,21 +406,21 @@ function lkKurzname(upn) {
 /** Verantwortliche(r) einer Kachel – '' wenn nicht gepflegt. */
 function lkVerantwortlich(k) { return String((k && k.verantwortlich) || '').trim(); }
 
+/** Der Teil des Links nach der Adresse: ?ansicht=prozesse&prozess=WERK:KACHEL */
+function lkLinkSuche(werk, id) {
+  return `?ansicht=prozesse&prozess=${encodeURIComponent(werk)}:${encodeURIComponent(id)}`;
+}
+
 /** Dauerhafter Link auf einen Prozess – für Mails, Regelwerke, Schulungen. */
 function lkLinkFuer(werk, id) {
   const basis = (typeof location !== 'undefined') ? (location.origin + location.pathname) : '';
-  return `${basis}?ansicht=prozesse&prozess=${encodeURIComponent(werk)}:${encodeURIComponent(id)}`;
+  return basis + lkLinkSuche(werk, id);
 }
 
 async function lkLinkKopieren(werk, id) {
   const url = lkLinkFuer(werk, id);
-  try {
-    await navigator.clipboard.writeText(url);
-    toast('Link kopiert ✓', 'success');
-  } catch (e) {
-    // Ohne Zwischenablage-Recht bleibt der Link wenigstens sichtbar.
-    if (typeof uiConfirm === 'function') uiConfirm(`<div style="word-break:break-all">${esc(url)}</div>`, { title: 'Link zum Prozess', okLabel: 'Schließen', html: true });
-  }
+  if (typeof linkKopieren === 'function') { await linkKopieren(url, 'Link zum Prozess'); return; }
+  try { await navigator.clipboard.writeText(url); toast('Link kopiert ✓', 'success'); } catch (e) { /* ohne Zwischenablage */ }
 }
 
 /** Tiefe Kopie des Startbestands – nie die Konstante verändern. */
@@ -2819,6 +2819,8 @@ function lkKachelOeffnen(id, vorher) {
   const k = lkKachelVonId(id);
   if (!k) return;
   _lkOrt = { werk: _lkWerk, id: k.id, vorher: vorher || null };
+  // Die Adresszeile zeigt den Prozess: kopieren und verschicken wie jeden Link.
+  if (typeof adresseZeigen === 'function') adresseZeigen(lkLinkSuche(_lkWerk, k.id));
   const schritte = lkIstKette(k) ? lkKettenSchritte(k) : [];
   if (schritte.length) lkMitgliederLaden();   // Namen statt Adressen in der Kopfzeile der Linie
   const modelle = lkProzesseVon(k);

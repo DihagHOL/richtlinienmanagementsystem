@@ -2165,12 +2165,23 @@ const PROC_BEFUND_TYP = 'rms-befund';
 const PROC_LEGENDE_SPEICHER = 'rms_proc_legende';
 
 /** Das Modell zum Lesen öffnen. */
+/** Dauerhafter Link auf ein Modell (?modell=<Kennung der Datei>), übersteht Umbenennen und Umzug. */
+function procLinkSuche(itemId) { return `?ansicht=prozesse&modell=${encodeURIComponent(String(itemId))}`; }
+function procLinkFuer(itemId) {
+  const basis = (typeof location !== 'undefined') ? (location.origin + location.pathname) : '';
+  return basis + procLinkSuche(itemId);
+}
+async function procLinkKopieren(itemId) {
+  if (typeof linkKopieren === 'function') await linkKopieren(procLinkFuer(itemId), 'Link zum Modell');
+}
+
 async function openProcessAnsicht(itemId) {
   const mount = document.getElementById('prozesse-mount');
   if (!mount || !itemId) return;
   if (!_processes) { try { _processes = await spListProcesses(); } catch (e) { /* unten gemeldet */ } }
   const proc = (_processes || []).find(p => String(p.itemId) === String(itemId));
   if (!proc) { toast('Dieses Modell gibt es nicht mehr, vielleicht wurde es gelöscht.', 'error'); return; }
+  if (typeof adresseZeigen === 'function') adresseZeigen(procLinkSuche(itemId));
   _destroyModeler();
   _procAnsicht = true;
   _procAnsichtXml = '';
@@ -2184,10 +2195,12 @@ async function openProcessAnsicht(itemId) {
     <div id="proc-ansicht">
       <div class="view-toolbar">
         ${typeof lkModellZurueckKnopf === 'function' ? lkModellZurueckKnopf() : ''}
-        <button class="btn btn-sm btn-ghost" onclick="initProzesse()">← Zurück zur Liste</button>
+        <button class="btn btn-sm btn-ghost" onclick="adresseZuruecksetzen();initProzesse()">← Zurück zur Liste</button>
         ${herkunft ? `<button class="btn btn-sm btn-ghost" onclick="procZurueck()"
           title="Zurück in das Modell, das diesen Unterprozess einbindet">↰ Zurück zu „${esc(herkunft.title)}"</button>` : ''}
         <div class="toolbar-spacer"></div>
+        <button class="btn btn-sm btn-ghost" onclick="procLinkKopieren(${jsArg(itemId)})"
+          title="Dauerhafter Link auf dieses Modell für Mails, Regelwerke, Schulungen">🔗 Link</button>
         ${canWrite ? `<button class="btn btn-primary btn-sm" onclick="openProcessEditor(${jsArg(itemId)})"
           title="Im Modeler ändern">✎ Bearbeiten</button>` : ''}
       </div>
