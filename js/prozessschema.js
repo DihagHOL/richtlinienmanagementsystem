@@ -918,7 +918,7 @@ function prozessAblauf(xml) {
   let m;
   PS_KNOTEN_RE.lastIndex = 0;
   while ((m = PS_KNOTEN_RE.exec(s))) {
-    knoten.push({ typ: m[1], id: PS_ATTR(m[2], 'id'), name: _psText(PS_ATTR(m[2], 'name')) });
+    knoten.push({ typ: m[1], id: PS_ATTR(m[2], 'id'), name: _psText(PS_ATTR(m[2], 'name')), standard: PS_ATTR(m[2], 'default') });
   }
   const fluesse = [...s.matchAll(/<bpmn:sequenceFlow\b([^>]*)>/g)].map(x => ({
     id: PS_ATTR(x[1], 'id'), von: PS_ATTR(x[1], 'sourceRef'),
@@ -958,7 +958,8 @@ function prozessAblauf(xml) {
     nr: nr[k.id], id: k.id, typ: k.typ, art: prozessArt(k.typ, k.name),
     name: k.name, bahn: bahnVon[k.id] || '',
     unerreichbar: !erreichbar.has(k.id),
-    aus: raus(k.id).map(f => ({ label: f.name, nach: f.nach, nachNr: nr[f.nach], nachName: beiId[f.nach].name })),
+    aus: raus(k.id).map(f => ({ label: f.name, nach: f.nach, nachNr: nr[f.nach], nachName: beiId[f.nach].name,
+      standard: !!k.standard && k.standard === f.id })),   // Standardfluss: der Regelfall, vom Verfasser gesetzt
     uebergabeVon: '',
   }));
 

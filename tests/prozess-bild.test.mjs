@@ -71,7 +71,7 @@ const P = lies('js/prozesse.js');
 ok(/onclick="procAnsichtAktion\('png'\)"[^>]*>🖼 PNG<\/button>/.test(P) && /onclick="procAnsichtAktion\('svg'\)"[^>]*>SVG<\/button>/.test(P), 'Modellansicht: „🖼 PNG" und „SVG"');
 ok(/else if \(act === 'png'\) _procAnsichtBild\('png'\);/.test(P), 'Die Ansicht kennt die Aktion');
 ok(/onclick="downloadProcessPng\(\)"[^>]*>⬇ PNG<\/button>/.test(P) && /onclick="downloadProcessSvg\(\)"[^>]*>⬇ SVG<\/button>/.test(P), 'Modeler: „⬇ PNG" und „⬇ SVG"');
-ok(/procSvgAlsPng\(_procSvgFaerben\(_procSvgMitRahmen\(svg\)\)\)/.test(P) && /const farbig = _procSvgFaerben\(_procSvgMitRahmen\(svg\)\);/.test(P) && /procSvgAlsPng\(farbig\)/.test(P),
+ok(/procSvgAlsPng\(_procSvgFaerben\(_procSvgMitRahmen\(svg\)\)\)/.test(P) && /const farbig = weg \? peSvg\(weg, \{ proZeile: 6 \}\) : _procSvgFaerben\(_procSvgMitRahmen\(/.test(P) && /procSvgAlsPng\(farbig\)/.test(P),
   'Beide PNG in den Farben der Ansicht, mit Größe auch im verdeckten Fenster');
 ok(/„🖼 PNG"/.test(lies('js/dokumentation.js')) && /„⬇ PNG"/.test(lies('js/dokumentation.js')) && /in der Modell-Liste/.test(lies('js/dokumentation.js')), 'Die Dokumentation nennt alle drei Orte');
 ok(/class="ic-png" onclick="event\.stopPropagation\(\);procModellPng\(\$\{jsArg\(p\.itemId\)\}\)"/.test(P) && /class="pg-knopf" onclick="procModellPng\(\$\{jsArg\(id\)\}\)"/.test(P),

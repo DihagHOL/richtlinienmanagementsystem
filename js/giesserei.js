@@ -263,7 +263,7 @@ function gzRoute(wahl) {
       + ` Im Fokus: ${pr.fokus.length || 'noch keiner'}${pr.empfohlen ? `, empfohlen ${pr.empfohlen[0]} bis ${pr.empfohlen[1]}` : ''}. Im Betrieb: ${pr.betrieb.length}.` }));
 
   halte.push(_gz3d('meister', { key: 'meister', titel: 'Meister = Verantwortliche',
-    text: 'Jede Kette hat eine verantwortliche Person.' + (ketten.length ? ` Benannt: ${mitV} von ${ketten.length}.` : '') }));
+    text: 'Für jede Kette ist eine Person oder Funktion verantwortlich.' + (ketten.length ? ` Benannt: ${mitV} von ${ketten.length}.` : '') }));
 
   if (b) {
     const k = b.x.k, n = b.x.s.length, ja = _vfBeschrieben(b.x);

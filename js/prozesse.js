@@ -2227,9 +2227,9 @@ async function openProcessAnsicht(itemId) {
             <div class="pa-chips" id="pa-chips"></div>
           </div>
           <div class="pa-aktionen">
-            <button type="button" onclick="procAnsichtAktion('in')" title="Vergrößern">＋</button>
-            <button type="button" onclick="procAnsichtAktion('out')" title="Verkleinern">－</button>
-            <button type="button" onclick="procAnsichtAktion('fit')" title="Ganzes Diagramm zeigen">⤢ Einpassen</button>
+            <button type="button" class="pa-zoom" onclick="procAnsichtAktion('in')" title="Vergrößern">＋</button>
+            <button type="button" class="pa-zoom" onclick="procAnsichtAktion('out')" title="Verkleinern">－</button>
+            <button type="button" class="pa-zoom" onclick="procAnsichtAktion('fit')" title="Ganzes Diagramm zeigen">⤢ Einpassen</button>
             <button type="button" onclick="procAnsichtAktion('voll')" title="Vollbild, Esc beendet">⛶ Vollbild</button>
             <button type="button" onclick="procAnsichtAktion('png')" title="Farbiges Bild als PNG, doppelt aufgelöst: für E-Mail, Teams, Word und PowerPoint">🖼 PNG</button>
             <button type="button" onclick="procAnsichtAktion('svg')" title="Farbiges Bild als SVG: bleibt in jeder Größe scharf">SVG</button>
@@ -2240,8 +2240,10 @@ async function openProcessAnsicht(itemId) {
         </div>
         <div class="pa-kennzahlen" id="pa-kennzahlen"></div>
         <div class="pa-ansichten" id="pa-ansichten"></div>
+        <div class="pa-ansichten" id="pa-form"></div>
         <div class="pa-box" id="pa-box">
           <div id="bpmn-canvas"></div>
+          <div id="pa-einfach"></div>
           <div class="pa-hint">Ziehen verschiebt · Strg + Mausrad zoomt · ⊞ öffnet den Unterprozess · Klick auf Schritt oder Befund zeigt die Stelle</div>
         </div>
         ${_procLegendeHtml()}
@@ -2297,6 +2299,7 @@ async function openProcessAnsicht(itemId) {
   setze('pa-schritte', _procSchritteHtml(_procAblauf, _procBefunde));
   setze('pa-befunde', _procBefundeHtml(_procBefunde, {}));
   setze('pa-stellschrauben', _procStellschraubenHtml(_procAblauf));
+  procEinfachSetzen(_procGemerkt(PROC_EINFACH_SPEICHER, false));
   _procBefundeMarkieren(_procBefunde);
   procSprungMarker();
   procUnterMarker();
@@ -2315,6 +2318,69 @@ async function openProcessAnsicht(itemId) {
   else notfall();
   // Die Namen der eingebundenen Modelle stehen in deren Dateien.
   procEintraegeLaden().then(() => { if (nochDa()) { procUnterMarker(); _procAnsichtenLeiste(itemId, herkunft); } }).catch(() => {});
+}
+
+/* ── Einfache Darstellung ──
+   Dasselbe Modell, nur der Regelweg (js/prozesseinfach.js). Umgeschaltet wird
+   über dem Diagramm, der Browser merkt sich die Wahl. Das vollständige BPMN
+   bleibt im Hintergrund geladen: Klicks, Befunde und Unterprozesse nutzen es weiter. */
+const PROC_EINFACH_SPEICHER = 'rms_proc_einfach';
+let _procEinfach = false;
+
+function _procRegelweg() {
+  if (typeof peRegelweg !== 'function' || !_procAblauf) return null;
+  const r = peRegelweg(_procAblauf);
+  return r.weg.length > 1 ? r : null;
+}
+
+/** Umschalten ohne zu merken. Ohne lesbaren Regelweg bleibt es beim vollständigen BPMN. */
+function procEinfachSetzen(an) {
+  const box = document.getElementById('pa-box');
+  if (!box) return;
+  const r = _procRegelweg();
+  _procEinfach = !!an && !!r;
+  const form = document.getElementById('pa-form');
+  if (form) {
+    form.innerHTML = !r ? '' : `<span>Darstellung:</span>
+      <button type="button" class="${_procEinfach ? '' : 'active'}" aria-pressed="${!_procEinfach}" onclick="procEinfachUmschalten(false)"
+        title="Das ganze Modell mit Bahnen, Ausnahmen und Anmerkungen">BPMN vollständig</button>
+      <button type="button" class="${_procEinfach ? 'active' : ''}" aria-pressed="${_procEinfach}" onclick="procEinfachUmschalten(true)"
+        title="Nur der Regelweg, in Zeilen umgebrochen">Einfach</button>`;
+  }
+  box.classList.toggle('pa-ist-einfach', _procEinfach);
+  document.querySelectorAll('.pa-aktionen .pa-zoom').forEach(b => { b.hidden = _procEinfach; });
+  _procEinfachZeichnen(r);
+  if (_procEinfach) { box.style.height = 'auto'; return; }
+  _procBoxHoehe();
+  try { _bpmnModeler.get('canvas').resized(); } catch (e) { /* Modeler gerade fort */ }
+}
+
+function _procEinfachZeichnen(r) {
+  const host = document.getElementById('pa-einfach'), box = document.getElementById('pa-box');
+  if (!host || !box) return;
+  const weg = _procEinfach ? (r || _procRegelweg()) : null;
+  host.innerHTML = !weg ? '' : `<div class="pe-bild">${peSvg(weg, {
+    proZeile: Math.max(2, Math.min(8, Math.floor((box.clientWidth - 70) / PE_FELD))), klick: 'procEinfachKlick' })}</div>
+    <p class="pa-note">${esc(peHinweis(weg))}</p>`;
+}
+
+function procEinfachUmschalten(an) {
+  _procMerken(PROC_EINFACH_SPEICHER, an);
+  procEinfachSetzen(an);
+  if (!_procEinfach) _procBuehneNeu(true);
+}
+
+/** Klick in die einfache Darstellung: ein Unterprozess öffnet sich, sonst zeigt die Liste den Schritt. */
+function procEinfachKlick(id) {
+  let el = null;
+  try { el = _bpmnModeler.get('elementRegistry').get(id); } catch (e) { /* ohne Diagramm */ }
+  const modell = el ? procElementModell(el) : '';
+  if (modell && procModellVon(modell)) { procUnterprozessOeffnen(modell); return; }
+  document.querySelectorAll('[data-schritt],[data-befund]').forEach(n => {
+    n.classList.toggle('pa-aktiv', (n.getAttribute('data-schritt') || n.getAttribute('data-befund')) === id);
+  });
+  const zeile = [...document.querySelectorAll('#pa-schritte [data-schritt]')].find(n => n.getAttribute('data-schritt') === id);
+  if (zeile && zeile.scrollIntoView && !document.fullscreenElement) zeile.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 /** Aus dem Editor zurück in die Ansicht. */
@@ -2488,6 +2554,8 @@ function _procBefundeMarkieren(r) {
 /** Die Stelle eines Elements zeigen: in die Mitte holen, auswählen, kurz aufleuchten lassen. */
 function procStelleZeigen(id) {
   if (!_bpmnModeler || !id) return;
+  // Was nicht auf dem Regelweg liegt, zeigt nur das vollständige BPMN. Gemerkt wird dieser Wechsel nicht.
+  if (_procAnsicht && _procEinfach && ![...document.querySelectorAll('#pa-einfach [data-schritt]')].some(n => n.getAttribute('data-schritt') === id)) procEinfachSetzen(false);
   let reg, canvas;
   try { reg = _bpmnModeler.get('elementRegistry'); canvas = _bpmnModeler.get('canvas'); } catch (e) { return; }
   const el = reg.get(id);
@@ -2777,6 +2845,7 @@ async function _procAnsichtVollbild(an) {
     if (ziel && !document.fullscreenElement && box.requestFullscreen) await box.requestFullscreen();
     if (!ziel && document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
   } catch (e) { /* dann bleibt es bei der Überlagerung */ }
+  if (_procEinfach) { box.style.height = 'auto'; _procEinfachZeichnen(); return; }
   _procBuehneNeu(true);
 }
 
@@ -2833,10 +2902,11 @@ function _procSvgFaerben(svg) {
 async function _procAnsichtBild(format) {
   if (!_bpmnModeler) return;
   try {
-    const { svg } = await _bpmnModeler.saveSVG();
-    const farbig = _procSvgFaerben(_procSvgMitRahmen(svg));
-    if (format === 'png') _procHerunterladen(await procSvgAlsPng(farbig), _procDateiName() + '.png');
-    else _procHerunterladen(new Blob([farbig], { type: 'image/svg+xml' }), _procDateiName() + '.svg');
+    const weg = _procEinfach ? _procRegelweg() : null;
+    const farbig = weg ? peSvg(weg, { proZeile: 6 }) : _procSvgFaerben(_procSvgMitRahmen((await _bpmnModeler.saveSVG()).svg));
+    const name = _procDateiName() + (weg ? ' (einfach)' : '');
+    if (format === 'png') _procHerunterladen(await procSvgAlsPng(farbig), name + '.png');
+    else _procHerunterladen(new Blob([farbig], { type: 'image/svg+xml' }), name + '.svg');
     toast('Bild gespeichert ✓', 'success');
   } catch (e) { toast('Bild-Export fehlgeschlagen: ' + e.message, 'error'); }
 }

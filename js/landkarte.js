@@ -384,14 +384,24 @@ function lkPersonName(upn) {
   return (t && t.name) || u;
 }
 
+/** Steht als Verantwortung eine Funktion da (etwa „Werksleitung“) statt der Adresse einer Person? */
+function lkIstFunktion(v) { const u = String(v || '').trim(); return !!u && !u.includes('@'); }
+
+/** Person mit Mail-Link, Funktion als Text. */
+function lkPersonLink(v) {
+  return lkIstFunktion(v) ? esc(String(v).trim()) : `<a href="mailto:${esc(v)}">${esc(lkPersonName(v))}</a>`;
+}
+
 /**
  * Kurzer Name für die Kachel: der Nachname, mit „von“, „van“, „de“, „zu“ davor.
  * Fehlt die Mitarbeiterliste noch, aus der Adresse („A.von.Waldow@…“ → „von Waldow“).
+ * Steht statt einer Person eine Funktion da („Werksleitung“), bleibt sie, wie sie ist.
  */
 function lkKurzname(upn) {
   const u = String(upn || '').trim();
   if (!u) return '';
   const voll = lkPersonName(u);
+  if (lkIstFunktion(u)) return voll;
   if (voll !== u && voll.includes(',')) return voll.split(',')[0].trim();   // „Nachname, Vorname“
   const teile = (voll !== u ? voll : u.split('@')[0].replace(/[._]+/g, ' ')).trim().split(/\s+/).filter(Boolean);
   if (!teile.length) return u;
@@ -2847,7 +2857,7 @@ function lkKachelOeffnen(id, vorher) {
       ${_lkEbeneBlock(k)}
       ${!lkIstProzess(k) ? '' : `<div style="margin:0 0 14px;font-size:.86rem;display:flex;gap:10px;align-items:baseline">
         <span style="flex:1">${lkVerantwortlich(k)
-          ? `👤 Verantwortlich: <a href="mailto:${esc(lkVerantwortlich(k))}">${esc(lkPersonName(lkVerantwortlich(k)))}</a>${
+          ? `👤 Verantwortlich: ${lkPersonLink(lkVerantwortlich(k))}${
               k.vertretung ? ` <span class="field-hint">· Vertretung: ${esc(lkPersonName(k.vertretung))}</span>` : ''}`
           : `<span style="color:#b45309">👤 Kein Prozessverantwortlicher gepflegt</span>`}</span>${_lkPflegeStift(k, 'lk-verantw', 'Prozessverantwortlich')}
       </div>`}
@@ -3638,10 +3648,10 @@ function renderLkEditor() {
           </label>
         </div>
         <div class="form-group">
-          <label>Prozessverantwortlich (E-Mail)</label>
+          <label>Prozessverantwortlich (E-Mail oder Funktion)</label>
           <input type="text" id="lk-verantw" list="lk-people" value="${esc(k.verantwortlich || '')}"
             oninput="_lkEditing.verantwortlich=this.value" placeholder="name@dihag.com">
-          <span class="field-hint">Wer den Ablauf verantwortet. Danach fragt jedes Audit.</span>
+          <span class="field-hint">Wer den Ablauf verantwortet. Danach fragt jedes Audit. Gibt es dafür kein Konto im Haus, genügt die Funktion, etwa „Werksleitung“.</span>
         </div>
         <div class="form-group">
           <label>Vertretung (E-Mail)</label>
@@ -3889,7 +3899,7 @@ function _lkPzBlock(k) {
   return `<div class="lk-pz-block" style="margin:0 0 14px;font-size:.84rem;border:1px solid var(--c-border);border-radius:8px;padding:8px 10px">
       <div style="font-weight:700;font-size:.86rem;margin-bottom:4px">Prozessmanagement</div>
       ${zeile('Phase', `<span class="lk-pz" style="--pz-c:${st.farbe}">${esc(st.label)}</span>`, 'lk-pz-status')}
-      ${zeile('Prozesseigner', eig.upn ? `<a href="mailto:${esc(eig.upn)}">${esc(lkPersonName(eig.upn))}</a>${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>', 'lk-pz-eigner')}
+      ${zeile('Prozesseigner', eig.upn ? `${lkPersonLink(eig.upn)}${eig.geerbt ? geerbt : ''}` : '<span style="color:#b45309">nicht benannt</span>', 'lk-pz-eigner')}
       ${zeile('Standardisierung', _lkPzStandardWert(std, si, geerbt), 'lk-pz-std')}
       ${zeile('Priorität', prio ? `<span style="color:${prio.farbe};font-weight:600">${esc(prio.label)}</span>` : '<span class="field-hint">nicht priorisiert</span>', 'lk-pz-prio')}
       ${zeile('Nächste Überprüfung', pruef, 'lk-pz-termin')}

@@ -1591,6 +1591,15 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .pa-box #bpmn-canvas { position: absolute; inset: 0; height: auto; min-height: 0; border: 0; border-radius: 0; background: transparent; }
 .pa-box.pa-voll { position: fixed; inset: 0; z-index: 1200; height: auto !important; min-height: 0; border-radius: 0; }
 .pa-box:fullscreen { height: 100vh !important; border-radius: 0; }
+.pa-box.pa-ist-einfach { min-height: 0; overflow: auto; }
+.pa-box.pa-ist-einfach #bpmn-canvas { visibility: hidden; }
+.pa-box.pa-ist-einfach .pa-hint { display: none; }
+#pa-einfach { position: relative; }
+#pa-einfach:not(:empty) { padding: 14px 18px 16px; background: #fff; min-height: 100%; }
+#pa-einfach .pe-bild svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+#pa-einfach .pe-z:hover { filter: brightness(.96); }
+#pa-einfach .pe-z.pa-aktiv > rect, #pa-einfach .pe-z.pa-aktiv > circle:first-of-type, #pa-einfach .pe-z.pa-aktiv > path:first-of-type { stroke-width: 5; }
+.pa-aktionen button[hidden] { display: none; }
 .pa-hint { position: absolute; left: 12px; bottom: 10px; font-size: .72rem; color: var(--c-muted); background: rgba(255,255,255,.92);
            padding: 4px 9px; border-radius: 6px; pointer-events: none; }
 .pa-legende { margin: 10px 0 0; border: 1px solid var(--c-border); border-radius: 10px; background: #f8fafc; }

@@ -154,6 +154,10 @@ ok(/Gibt weiter an/.test(det.innerHTML) && /Berechtigungen/.test(det.innerHTML),
 ok(w(`lkKurzname('erika.muster@beispiel.de')`) === 'Muster', 'Ohne Liste: Nachname aus der Adresse');
 ok(w(`lkKurzname('A.von.Waldow@beispiel.de')`) === 'von Waldow', 'Ohne Liste: „von“ gehört zum Nachnamen');
 ok(w(`lkKurzname('lissitsa@beispiel.de')`) === 'Lissitsa', 'Ohne Liste: klein geschriebene Adresse wird groß');
+ok(w(`lkKurzname('Werksleitung')`) === 'Werksleitung' && w(`lkKurzname('Arbeitsschutz (extern)')`) === 'Arbeitsschutz (extern)',
+  'Eine Funktion statt einer Person bleibt ganz stehen');
+ok(w(`lkPersonLink('Arbeitsschutz (extern)')`) === 'Arbeitsschutz (extern)' && /^<a href="mailto:erika\.muster@beispiel\.de">/.test(w(`lkPersonLink('erika.muster@beispiel.de')`)),
+  'Nur eine Adresse wird zum Mail-Link');
 w(`_lkMembers = [{ upn: 'erika.muster@beispiel.de', name: 'Dr. Erika Muster' }, { upn: 'max@beispiel.de', name: 'Mustermann, Max' }];`);
 ok(w(`lkKurzname('erika.muster@beispiel.de')`) === 'Muster' && w(`lkKurzname('max@beispiel.de')`) === 'Mustermann',
   'Mit Liste: Nachname, auch bei „Dr.“ davor und bei „Nachname, Vorname“');
