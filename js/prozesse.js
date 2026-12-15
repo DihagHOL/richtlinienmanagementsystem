@@ -2296,7 +2296,7 @@ async function openProcessAnsicht(itemId) {
   setze('pa-kennzahlen', _procKennzahlenHtml(_procAblauf));
   setze('pa-befunde', _procBefundeHtml(_procBefunde, {}));
   setze('pa-stellschrauben', _procStellschraubenHtml(_procAblauf));
-  procEinfachSetzen(_procGemerkt(PROC_EINFACH_SPEICHER, false));
+  procEinfachSetzen(procEinfachZuerst());
   _procBefundeMarkieren(_procBefunde);
   procSprungMarker();
   procUnterMarker();
@@ -2310,7 +2310,7 @@ async function openProcessAnsicht(itemId) {
 
   // Die Landkarte weiß, an welcher Kachel das Modell hängt und wie es um BIA
   // und Notfallplan steht. Sie ist gecacht; beim ersten Mal kommt sie nach.
-  const notfall = () => { if (nochDa()) { setze('pa-notfall', _procNotfallHtml(itemId)); setze('pa-chips', _procChipsHtml(proc, ids, _procDocs)); procSprungMarker(); } };
+  const notfall = () => { if (nochDa()) { setze('pa-notfall', _procNotfallHtml(itemId)); setze('pa-chips', _procChipsHtml(proc, ids, _procDocs)); procSprungMarker(); if (_procEinfach) _procEinfachZeichnen(); } };
   if (typeof lkDatenLaden === 'function') lkDatenLaden().then(notfall).catch(notfall);
   else notfall();
   // Die Namen der eingebundenen Modelle stehen in deren Dateien.
@@ -2318,8 +2318,8 @@ async function openProcessAnsicht(itemId) {
 }
 
 /* ── Einfache Darstellung ──
-   Dasselbe Modell, nur der Regelweg (js/prozesseinfach.js). Umgeschaltet wird
-   über dem Diagramm, der Browser merkt sich die Wahl. Das vollständige BPMN
+   Dasselbe Modell, nur der Regelweg (js/prozesseinfach.js). Damit beginnt die
+   Ansicht. Umgeschaltet wird über dem Diagramm, der Browser merkt sich die Wahl. Das vollständige BPMN
    bleibt im Hintergrund geladen: Klicks, Befunde und Unterprozesse nutzen es weiter. */
 const PROC_EINFACH_SPEICHER = 'rms_proc_einfach';
 let _procEinfach = false;
@@ -2328,6 +2328,16 @@ function _procRegelweg() {
   if (typeof peRegelweg !== 'function' || !_procAblauf) return null;
   const r = peRegelweg(_procAblauf);
   return r.weg.length > 1 ? r : null;
+}
+
+/**
+ * Womit die Ansicht beginnt: einfach, außer jemand hat das vollständige BPMN
+ * gewählt. Zeigt der Regelweg nicht einmal ein Fünftel des Modells, ist es
+ * unfertig (lose Elemente, mehrere Auslöser). Dann hilft nur das Ganze.
+ */
+function procEinfachZuerst() {
+  const r = _procRegelweg();
+  return !!r && r.weg.length * 5 >= r.gesamt && _procGemerkt(PROC_EINFACH_SPEICHER, true);
 }
 
 /** Umschalten ohne zu merken. Ohne lesbaren Regelweg bleibt es beim vollständigen BPMN. */
@@ -2356,18 +2366,24 @@ function _procEinfachZeichnen(r) {
   const host = document.getElementById('pa-einfach'), box = document.getElementById('pa-box');
   if (!host || !box) return;
   const weg = _procEinfach ? (r || _procRegelweg()) : null;
-  // Anklickbar ist, was etwas öffnet: ein Unterprozess, die Dokumente eines Schritts.
-  const oeffnet = new Set(), dokumente = {};
+  // Anklickbar ist, was etwas öffnet: ein Unterprozess, die Dokumente eines Schritts, der nächste Prozess.
+  const oeffnet = new Set(), dokumente = {}, spruenge = {};
   (weg ? weg.weg : []).forEach(k => {
     const el = _procElementVon(k.id);
     if (!el) return;
     if (procModellVon(procElementModell(el))) oeffnet.add(k.id);
     const n = procElementDocs(el).length;
     if (n) { dokumente[k.id] = n; oeffnet.add(k.id); }
+    const ziel = procElementZiel(el);
+    if (ziel) {
+      const treffer = (typeof lkKachelVonZiel === 'function') ? lkKachelVonZiel(ziel) : null;
+      spruenge[k.id] = treffer ? treffer.kachel.name : ziel;
+      oeffnet.add(k.id);
+    }
   });
   host.innerHTML = !weg ? '' : `<div class="pe-bild">${peSvg(weg, {
     proZeile: Math.max(2, Math.min(8, Math.floor((box.clientWidth - 70) / PE_FELD))),
-    klick: 'procEinfachKlick', klickbar: oeffnet, dokKlick: 'procElementDocsZeigen', dokumente })}</div>
+    klick: 'procEinfachKlick', klickbar: oeffnet, dokKlick: 'procElementDocsZeigen', dokumente, sprungKlick: 'procEinfachSprung', spruenge })}</div>
     <p class="pa-note">${esc(peHinweis(weg))}</p>`;
 }
 
@@ -2381,12 +2397,18 @@ function _procElementVon(id) {
   try { return _bpmnModeler.get('elementRegistry').get(id) || null; } catch (e) { return null; }
 }
 
-/** Klick in die einfache Darstellung: öffnet den Unterprozess, sonst die Dokumente am Schritt. */
+function procEinfachSprung(id) {
+  const el = _procElementVon(id), ziel = el ? procElementZiel(el) : '';
+  if (ziel) procSprungOeffnen(ziel);
+}
+
+/** Klick in die einfache Darstellung: öffnet den Unterprozess, sonst die Dokumente am Schritt, sonst den nächsten Prozess. */
 function procEinfachKlick(id) {
   const el = _procElementVon(id);
   const modell = el ? procElementModell(el) : '';
   if (modell && procModellVon(modell)) procUnterprozessOeffnen(modell);
-  else procElementDocsZeigen(id);
+  else if (el && procElementDocs(el).length) procElementDocsZeigen(id);
+  else procEinfachSprung(id);
 }
 
 /** Aus dem Editor zurück in die Ansicht. */

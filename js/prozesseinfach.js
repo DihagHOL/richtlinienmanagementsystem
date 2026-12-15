@@ -147,9 +147,10 @@ function peZeilen(text, breite, hoechstens) {
  * Der Regelweg als SVG.
  *
  * @param {ReturnType<typeof peRegelweg>} r
- * @param {{proZeile?:number, klick?:string, klickbar?:Set<string>, dokKlick?:string, dokumente?:Record<string, number>}} [opt]
+ * @param {{proZeile?:number, klick?:string, klickbar?:Set<string>, dokKlick?:string, dokumente?:Record<string, number>, sprungKlick?:string, spruenge?:Record<string, string>}} [opt]
  *   `klick`: Name der Funktion für den Klick auf ein Zeichen, `klickbar`: auf welche (ohne Angabe alle),
- *   `dokumente`: Zahl der Dokumente je Schritt, `dokKlick`: Name der Funktion, die sie zeigt
+ *   `dokumente`: Zahl der Dokumente je Schritt, `dokKlick`: Name der Funktion, die sie zeigt,
+ *   `spruenge`: Name des Prozesses, in dem es nach dem Schritt weitergeht, `sprungKlick`: öffnet ihn
  * @returns {string} SVG mit width, height und viewBox
  */
 function peSvg(r, opt) {
@@ -237,6 +238,11 @@ function peSvg(r, opt) {
     if (dok && o.dokKlick) {
       const dx = x + (f.form === 'kasten' ? PE_B / 2 - 40 : 14), dy = my - (f.form === 'kasten' ? PE_H / 2 : PE_R) - 10;
       innen += `<g data-dok="${_peEsc(k.id)}" onclick="event.stopPropagation();${o.dokKlick}(this.getAttribute('data-dok'))" style="cursor:pointer"><title>${dok === 1 ? 'Dokument öffnen' : 'Dokumente zeigen'}</title><rect x="${dx}" y="${dy}" width="36" height="19" rx="9.5" fill="#F08300"/><text x="${dx + 18}" y="${dy + 13.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">📎 ${dok}</text></g>`;
+    }
+    const weiter = (o.spruenge || {})[k.id];
+    if (weiter && o.sprungKlick) {
+      const sx = x + (f.form === 'kasten' ? PE_B / 2 - 32 : 14), sy = my + (f.form === 'kasten' ? PE_H / 2 - 9 : -9);
+      innen += `<g data-sprung="${_peEsc(k.id)}" onclick="event.stopPropagation();${o.sprungKlick}(this.getAttribute('data-sprung'))" style="cursor:pointer"><title>Weiter zu ${_peEsc(weiter)}</title><rect x="${sx}" y="${sy}" width="26" height="19" rx="9.5" fill="#17509E"/><text x="${sx + 13}" y="${sy + 14}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">↦</text></g>`;
     }
     return `<g data-schritt="${_peEsc(k.id)}" class="pe-z${klickbar ? ' pe-klick' : ''}"${klickbar ? ` onclick="${o.klick}(this.getAttribute('data-schritt'))" style="cursor:pointer"` : ''}><title>${_peEsc(tip)}</title>${innen}</g>`;
   }).join('');

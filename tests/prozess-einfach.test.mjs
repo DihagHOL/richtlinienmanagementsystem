@@ -114,6 +114,8 @@ const mitDok = svg(S.prozessVorlageXml().xml, { klick: 'procEinfachKlick', klick
 ok((mitDok.match(/class="pe-z pe-klick"/g) || []).length === 1, 'Anklickbar ist nur, was etwas öffnet');
 ok(/data-dok="[^"]+" onclick="event\.stopPropagation\(\);procElementDocsZeigen\(this\.getAttribute\('data-dok'\)\)"/.test(mitDok) && />📎 2<\/text>/.test(mitDok), 'Dokumente am Schritt tragen eine Büroklammer mit der Anzahl');
 ok(!/📎/.test(bild), 'Ohne Dokumente keine Büroklammer');
+const mitSprung = svg(S.prozessVorlageXml().xml, { klick: 'procEinfachKlick', sprungKlick: 'procEinfachSprung', spruenge: { [v.weg[v.weg.length - 1].id]: 'Zahlung & Mahnung' } });
+ok(/<title>Weiter zu Zahlung &amp; Mahnung<\/title>/.test(mitSprung) && />↦<\/text>/.test(mitSprung), 'Geht es in einem anderen Prozess weiter, führt ↦ dorthin');
 ok(/aria-label="Ablauf: Bedarf gemeldet, /.test(bild), 'Der Ablauf steht auch als Text am Bild, für Vorleseprogramme');
 const pfeiltext = svg(modell([['s', 'startEvent', 'Start'], ['a', 'userTask', 'A'], ['b', 'userTask', 'B'], ['e', 'endEvent', 'Ende']], [['s', 'a'], ['a', 'b', 'nach Anhang'], ['b', 'e']]), {});
 ok(!/nach Anhang/.test(pfeiltext) && />ja<\/text>/.test(bild), 'Text am Pfeil nur hinter einer Entscheidung');
@@ -126,7 +128,18 @@ ok(/Andere Ergebnisse: Antrag abgelehnt\./.test(E.peHinweis(schlecht)), 'Nennt d
 /* ── 7) Eingebaut ── */
 const P = lies('js/prozesse.js'), MO = lies('js/module.js'), css = lies('css/style.css');
 ok((MO.match(/'prozesseinfach'/g) || []).length === 2, 'Das Modul lädt mit den Prozessen und mit dem Notfall');
-ok(/procEinfachSetzen\(_procGemerkt\(PROC_EINFACH_SPEICHER, false\)\)/.test(P), 'Voreinstellung ist das vollständige BPMN, die Wahl merkt sich der Browser');
+let speicher = null;
+const pctx = { console, window: {}, document: { getElementById: () => null, querySelectorAll: () => [] }, State: { policies: [] }, localStorage: { getItem: () => speicher, setItem: () => {} } };
+vm.createContext(pctx);
+vm.runInContext(['js/util.js', 'js/prozessschema.js', 'js/prozesseinfach.js', 'js/prozesse.js'].map(lies).join('\n'), pctx);
+const zuerst = (x) => { pctx.__x = x; return vm.runInContext('_procAblauf = prozessAblauf(__x); procEinfachZuerst()', pctx); };
+ok(zuerst(S.prozessVorlageXml().xml) === true, 'Die Ansicht beginnt einfach');
+speicher = '0'; ok(zuerst(S.prozessVorlageXml().xml) === false, 'Wer das vollständige BPMN gewählt hat, bekommt es wieder');
+speicher = null;
+const unfertig = modell([['s', 'startEvent', 'Start'], ['e', 'endEvent', 'Ende'], ...Array.from({ length: 12 }, (_, i) => ['x' + i, 'userTask', 'Lose ' + i])], [['s', 'e']]);
+ok(zuerst(unfertig) === false, 'Ein unfertiges Modell mit losen Elementen beginnt vollständig');
+ok(zuerst('<bpmn:process id="P"></bpmn:process>') === false, 'Ein leeres auch');
+ok(/if \(typeof procEinfachSetzen === 'function'\) procEinfachSetzen\(false\);\n  let el, canvas, reg;/.test(lies('js/verantwortung.js')), 'Der Sprung auf eine Bahn zeigt das vollständige BPMN');
 ok(/if \(_procAnsicht && _procEinfach && [^\n]*procEinfachSetzen\(false\);\n  let reg, canvas;/.test(P), 'Eine Stelle abseits des Regelwegs schaltet auf das vollständige BPMN');
 ok(/\.pa-ist-einfach #bpmn-canvas \{ visibility: hidden; \}/.test(css), 'Das Diagramm bleibt geladen, nur unsichtbar');
 ok(!/ [–—] /.test(lies('js/prozesseinfach.js')), 'Ohne Gedankenstrich');

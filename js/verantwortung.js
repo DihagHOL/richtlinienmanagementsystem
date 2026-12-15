@@ -394,6 +394,8 @@ function vwBahnAusschnitt(bahn, schritte, aussen) {
 /** Die Bahn ins Bild holen und markieren, bis das Modell wieder zu ist. */
 function _vwBahnZeigen(bahnId) {
   if (typeof _bpmnModeler === 'undefined' || !_bpmnModeler || !bahnId) return;
+  // Bahnen gibt es nur im vollständigen BPMN.
+  if (typeof procEinfachSetzen === 'function') procEinfachSetzen(false);
   let el, canvas, reg;
   try { reg = _bpmnModeler.get('elementRegistry'); el = reg.get(bahnId); canvas = _bpmnModeler.get('canvas'); } catch (e) { return; }
   if (!el) { toast('Die Bahn gibt es in diesem Modell nicht mehr.', 'error'); return; }
