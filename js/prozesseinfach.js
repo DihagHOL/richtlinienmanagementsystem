@@ -147,7 +147,9 @@ function peZeilen(text, breite, hoechstens) {
  * Der Regelweg als SVG.
  *
  * @param {ReturnType<typeof peRegelweg>} r
- * @param {{proZeile?:number, klick?:string}} [opt]  `klick`: Name der Funktion für den Klick auf ein Zeichen
+ * @param {{proZeile?:number, klick?:string, klickbar?:Set<string>, dokKlick?:string, dokumente?:Record<string, number>}} [opt]
+ *   `klick`: Name der Funktion für den Klick auf ein Zeichen, `klickbar`: auf welche (ohne Angabe alle),
+ *   `dokumente`: Zahl der Dokumente je Schritt, `dokKlick`: Name der Funktion, die sie zeigt
  * @returns {string} SVG mit width, height und viewBox
  */
 function peSvg(r, opt) {
@@ -231,11 +233,16 @@ function peSvg(r, opt) {
         + text(x, my + PE_H / 2 + 17, f.rolle, { g: 11, d: 13.5, w: 500, f: '#5B616B' });
     }
     const tip = [a.titel, k.name, k.bahn].filter(Boolean).join(' · ');
-    return `<g data-schritt="${_peEsc(k.id)}" class="pe-z"${o.klick ? ` onclick="${o.klick}(this.getAttribute('data-schritt'))" style="cursor:pointer"` : ''}><title>${_peEsc(tip)}</title>${innen}</g>`;
+    const dok = (o.dokumente || {})[k.id] || 0, klickbar = o.klick && (!o.klickbar || o.klickbar.has(k.id));
+    if (dok && o.dokKlick) {
+      const dx = x + (f.form === 'kasten' ? PE_B / 2 - 40 : 14), dy = my - (f.form === 'kasten' ? PE_H / 2 : PE_R) - 10;
+      innen += `<g data-dok="${_peEsc(k.id)}" onclick="event.stopPropagation();${o.dokKlick}(this.getAttribute('data-dok'))" style="cursor:pointer"><title>${dok === 1 ? 'Dokument öffnen' : 'Dokumente zeigen'}</title><rect x="${dx}" y="${dy}" width="36" height="19" rx="9.5" fill="#F08300"/><text x="${dx + 18}" y="${dy + 13.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">📎 ${dok}</text></g>`;
+    }
+    return `<g data-schritt="${_peEsc(k.id)}" class="pe-z${klickbar ? ' pe-klick' : ''}"${klickbar ? ` onclick="${o.klick}(this.getAttribute('data-schritt'))" style="cursor:pointer"` : ''}><title>${_peEsc(tip)}</title>${innen}</g>`;
   }).join('');
 
   const spitze = (id, f) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${f}"/></marker>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${hoehe}" viewBox="0 0 ${breite} ${hoehe}" font-family="Exo, Arial, sans-serif" role="img" aria-label="Einfacher Ablauf">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${hoehe}" viewBox="0 0 ${breite} ${hoehe}" font-family="Exo, Arial, sans-serif" role="img" aria-label="${_peEsc('Ablauf: ' + weg.map(k => k.name).filter(Boolean).join(', '))}">`
     + `<defs>${spitze('pe-spitze', '#1A2644')}${spitze('pe-spitze-grau', '#5B616B')}</defs>${linien}${zeichen}</svg>`;
 }
 

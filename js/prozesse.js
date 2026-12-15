@@ -2172,7 +2172,7 @@ async function openProcessEditor(itemId, seed) {
 
 let _procAnsicht = false;     // Ist das offene Modell die Ansicht (lesen) statt der Editor?
 let _procAnsichtXml = '';     // die Datei, wie sie geladen wurde (Pfeile gerichtet): der Download gibt genau sie heraus
-let _procAblauf = null;       // Schrittliste des offenen Modells (prozessAblauf)
+let _procAblauf = null;       // Schritte des offenen Modells in ihrer Reihenfolge (prozessAblauf)
 let _procBefunde = null;      // letzte Hausschema-Prüfung des offenen Modells
 let _procPruefTimer = null;   // Editor: nachprüfen, sobald eine Weile nichts geändert wurde
 let _procFarbTimer = null;
@@ -2244,17 +2244,15 @@ async function openProcessAnsicht(itemId) {
         <div class="pa-box" id="pa-box">
           <div id="bpmn-canvas"></div>
           <div id="pa-einfach"></div>
-          <div class="pa-hint">Ziehen verschiebt · Strg + Mausrad zoomt · ⊞ öffnet den Unterprozess · Klick auf Schritt oder Befund zeigt die Stelle</div>
+          <div class="pa-hint">Ziehen verschiebt · Strg + Mausrad zoomt · ⊞ öffnet den Unterprozess · Klick auf einen Befund zeigt die Stelle</div>
         </div>
         ${_procLegendeHtml()}
         <div class="pa-unten">
-          <div>
-            <h4 class="pa-titel">Schritt für Schritt</h4>
-            <div id="pa-schritte"><div class="field-hint">Wird gelesen …</div></div>
-          </div>
           <div class="pa-seite">
             <h4 class="pa-titel">Was auffällt</h4>
             <div id="pa-befunde"><div class="field-hint">Wird geprüft …</div></div>
+          </div>
+          <div class="pa-seite">
             <div id="pa-stellschrauben"></div>
             <div id="pa-notfall"></div>
           </div>
@@ -2296,7 +2294,6 @@ async function openProcessAnsicht(itemId) {
   const setze = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
   setze('pa-chips', _procChipsHtml(proc, ids, _procDocs));
   setze('pa-kennzahlen', _procKennzahlenHtml(_procAblauf));
-  setze('pa-schritte', _procSchritteHtml(_procAblauf, _procBefunde));
   setze('pa-befunde', _procBefundeHtml(_procBefunde, {}));
   setze('pa-stellschrauben', _procStellschraubenHtml(_procAblauf));
   procEinfachSetzen(_procGemerkt(PROC_EINFACH_SPEICHER, false));
@@ -2317,7 +2314,7 @@ async function openProcessAnsicht(itemId) {
   if (typeof lkDatenLaden === 'function') lkDatenLaden().then(notfall).catch(notfall);
   else notfall();
   // Die Namen der eingebundenen Modelle stehen in deren Dateien.
-  procEintraegeLaden().then(() => { if (nochDa()) { procUnterMarker(); _procAnsichtenLeiste(itemId, herkunft); } }).catch(() => {});
+  procEintraegeLaden().then(() => { if (nochDa()) { procUnterMarker(); _procAnsichtenLeiste(itemId, herkunft); if (_procEinfach) _procEinfachZeichnen(); } }).catch(() => {});
 }
 
 /* ── Einfache Darstellung ──
@@ -2359,8 +2356,18 @@ function _procEinfachZeichnen(r) {
   const host = document.getElementById('pa-einfach'), box = document.getElementById('pa-box');
   if (!host || !box) return;
   const weg = _procEinfach ? (r || _procRegelweg()) : null;
+  // Anklickbar ist, was etwas öffnet: ein Unterprozess, die Dokumente eines Schritts.
+  const oeffnet = new Set(), dokumente = {};
+  (weg ? weg.weg : []).forEach(k => {
+    const el = _procElementVon(k.id);
+    if (!el) return;
+    if (procModellVon(procElementModell(el))) oeffnet.add(k.id);
+    const n = procElementDocs(el).length;
+    if (n) { dokumente[k.id] = n; oeffnet.add(k.id); }
+  });
   host.innerHTML = !weg ? '' : `<div class="pe-bild">${peSvg(weg, {
-    proZeile: Math.max(2, Math.min(8, Math.floor((box.clientWidth - 70) / PE_FELD))), klick: 'procEinfachKlick' })}</div>
+    proZeile: Math.max(2, Math.min(8, Math.floor((box.clientWidth - 70) / PE_FELD))),
+    klick: 'procEinfachKlick', klickbar: oeffnet, dokKlick: 'procElementDocsZeigen', dokumente })}</div>
     <p class="pa-note">${esc(peHinweis(weg))}</p>`;
 }
 
@@ -2370,17 +2377,16 @@ function procEinfachUmschalten(an) {
   if (!_procEinfach) _procBuehneNeu(true);
 }
 
-/** Klick in die einfache Darstellung: ein Unterprozess öffnet sich, sonst zeigt die Liste den Schritt. */
+function _procElementVon(id) {
+  try { return _bpmnModeler.get('elementRegistry').get(id) || null; } catch (e) { return null; }
+}
+
+/** Klick in die einfache Darstellung: öffnet den Unterprozess, sonst die Dokumente am Schritt. */
 function procEinfachKlick(id) {
-  let el = null;
-  try { el = _bpmnModeler.get('elementRegistry').get(id); } catch (e) { /* ohne Diagramm */ }
+  const el = _procElementVon(id);
   const modell = el ? procElementModell(el) : '';
-  if (modell && procModellVon(modell)) { procUnterprozessOeffnen(modell); return; }
-  document.querySelectorAll('[data-schritt],[data-befund]').forEach(n => {
-    n.classList.toggle('pa-aktiv', (n.getAttribute('data-schritt') || n.getAttribute('data-befund')) === id);
-  });
-  const zeile = [...document.querySelectorAll('#pa-schritte [data-schritt]')].find(n => n.getAttribute('data-schritt') === id);
-  if (zeile && zeile.scrollIntoView && !document.fullscreenElement) zeile.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (modell && procModellVon(modell)) procUnterprozessOeffnen(modell);
+  else procElementDocsZeigen(id);
 }
 
 /** Aus dem Editor zurück in die Ansicht. */
@@ -2707,35 +2713,6 @@ function _procLegendeHtml() {
         <span class="pa-chip" style="background:#1A2644;border-color:#1A2644;color:#fff">⊞ Unterprozess öffnen</span>
         <span class="pa-chip" style="background:#17509E;border-color:#17509E;color:#fff">↦ weiter in anderen Prozess</span></div></div>
     </div></details>`;
-}
-
-/** Links: der Ablauf als nummerierte Liste. */
-function _procSchritteHtml(a, befunde) {
-  const schritte = (a && a.schritte) || [];
-  if (!schritte.length) return '<p class="pa-note">Das Modell ist leer.</p>';
-  const arten = (typeof PROZESS_ARTEN !== 'undefined') ? PROZESS_ARTEN : {};
-  const je = {};
-  const merke = (art) => (f) => { if (f.id) (je[f.id] = je[f.id] || { f: [], h: [] })[art].push(f.regel); };
-  ((befunde && befunde.fehler) || []).forEach(merke('f'));
-  ((befunde && befunde.hinweise) || []).forEach(merke('h'));
-  return `<ol class="pa-schritte">${schritte.map(s => {
-    const a2 = arten[s.art] || arten.ohne || { stroke: '#8A8F98' };
-    const b = je[s.id];
-    const weiter = (s.aus.length > 1 || (s.aus.length === 1 && s.aus[0].nachNr !== s.nr + 1))
-      ? `<div class="pa-weiter">${s.aus.map(o => `${o.label ? esc(o.label) + ': ' : ''}weiter mit ${o.nachNr}${
-          o.nachNr !== s.nr + 1 && o.nachName ? ' (' + esc(o.nachName) + ')' : ''}`).join(' · ')}</div>` : '';
-    return `<li data-schritt="${esc(s.id)}" onclick="procStelleZeigen(${jsArg(s.id)})"${s.unerreichbar ? ' class="pa-lose"' : ''}>
-      <span class="pa-nr" style="background:${a2.stroke}">${s.nr}</span>
-      <div>
-        <div class="pa-schritt-kopf">${_procArtChip(s.art)}${s.bahn ? `<span class="pa-chip pa-rolle">${esc(s.bahn)}</span>` : ''}${
-          b ? `<span class="pa-chip ${b.f.length ? 't-err' : 't-warn'}" title="Befund im Hausschema">⚠ ${esc([...new Set(b.f.concat(b.h))].join(' '))}</span>` : ''}</div>
-        <div class="pa-schritt-text">${esc(s.name || '(ohne Namen)')}</div>
-        ${_procSchrittDocsHtml(s.id)}
-        ${s.uebergabeVon ? `<div class="pa-uebergabe">↪ Übergabe von ${esc(s.uebergabeVon)}</div>` : ''}
-        ${s.unerreichbar ? '<div class="pa-uebergabe">Vom Auslöser aus nicht erreichbar</div>' : ''}
-        ${weiter}
-      </div></li>`;
-  }).join('')}</ol>`;
 }
 
 /** Rechts unter den Befunden: wo ein Prozess sich verbessern lässt. */
@@ -3464,18 +3441,6 @@ function procElementDocsZeigen(elId) {
       ? `<div style="padding:4px 0"><a href="${esc(sichereUrl(d.url))}" target="_blank" rel="noopener">${esc(d.name)}</a></div>`
       : `<div style="padding:4px 0">${esc(d.name)}</div>`).join('')}</div>
     <div class="modal-footer"><div style="flex:1"></div><button class="btn btn-primary" onclick="closeModal()">Schließen</button></div>`);
-}
-
-/** Die Dokumente eines Schritts in der Schrittliste der Ansicht. */
-function _procSchrittDocsHtml(id) {
-  if (!_bpmnModeler || !id) return '';
-  let el = null;
-  try { el = _bpmnModeler.get('elementRegistry').get(id); } catch (e) { return ''; }
-  const docs = el ? procElementDocs(el) : [];
-  if (!docs.length) return '';
-  return `<div class="pa-schritt-kopf">${docs.map(d => d.url
-    ? `<a class="pa-chip pa-regelwerk" href="${esc(sichereUrl(d.url))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📎 ${esc(d.name)}</a>`
-    : `<span class="pa-chip pa-regelwerk">📎 ${esc(d.name)}</span>`).join('')}</div>`;
 }
 
 function _procElementGewaehlt() {

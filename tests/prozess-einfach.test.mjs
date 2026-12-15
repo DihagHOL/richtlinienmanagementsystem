@@ -110,6 +110,11 @@ ok(Object.keys(je).length === Math.ceil(v.weg.length / 5), 'In so vielen Zeilen 
 const gefaehrlich = svg(modell([['s', 'startEvent', 'A &#60;img src=x onerror=1&#62;'], ['e', 'endEvent', 'Ende']], [['s', 'e']]), {});
 ok(!/<img/.test(gefaehrlich) && /&lt;img/.test(gefaehrlich), 'Namen aus dem Modell sind maskiert');
 ok(!/NaN|undefined/.test(bild + gefaehrlich), 'Keine Lücken in den Koordinaten');
+const mitDok = svg(S.prozessVorlageXml().xml, { klick: 'procEinfachKlick', klickbar: new Set([v.weg[1].id]), dokKlick: 'procElementDocsZeigen', dokumente: { [v.weg[1].id]: 2 } });
+ok((mitDok.match(/class="pe-z pe-klick"/g) || []).length === 1, 'Anklickbar ist nur, was etwas öffnet');
+ok(/data-dok="[^"]+" onclick="event\.stopPropagation\(\);procElementDocsZeigen\(this\.getAttribute\('data-dok'\)\)"/.test(mitDok) && />📎 2<\/text>/.test(mitDok), 'Dokumente am Schritt tragen eine Büroklammer mit der Anzahl');
+ok(!/📎/.test(bild), 'Ohne Dokumente keine Büroklammer');
+ok(/aria-label="Ablauf: Bedarf gemeldet, /.test(bild), 'Der Ablauf steht auch als Text am Bild, für Vorleseprogramme');
 const pfeiltext = svg(modell([['s', 'startEvent', 'Start'], ['a', 'userTask', 'A'], ['b', 'userTask', 'B'], ['e', 'endEvent', 'Ende']], [['s', 'a'], ['a', 'b', 'nach Anhang'], ['b', 'e']]), {});
 ok(!/nach Anhang/.test(pfeiltext) && />ja<\/text>/.test(bild), 'Text am Pfeil nur hinter einer Entscheidung');
 

@@ -153,15 +153,9 @@ const r9 = run('_procBefundeHtml(__r9, {})', { __r9: { fehler: [], hinweise: S.p
 ok((r9.match(/Gewohnheit, keine Vorgabe/g) || []).length === 1, 'Steht die Begründung schon im Befund, erscheint sie nicht ein zweites Mal');
 ok(/✓ Hausschema erfüllt/.test(run('_procBefundeHtml({ fehler: [], hinweise: [] }, {})')), 'Ohne Befund: ein grüner Chip');
 
-const schritte = run('_procSchritteHtml(__a, null)', { __a: a });
-ok((schritte.match(/<li data-schritt=/g) || []).length === a.schritte.length, 'Links jeder Schritt eine Zeile');
-ok(/weiter mit \d+ \(Direkt bei Rahmenvertrag bestellen\)/.test(schritte), 'Der Nein-Zweig nennt Nummer und Ziel');
-ok(/↪ Übergabe von Fachbereich/.test(schritte), 'Die Übergabe steht am Schritt, der übernimmt');
-ok(/<span class="pa-chip pa-rolle">Einkauf<\/span>/.test(schritte) && /background:#C2410C/.test(schritte),
-  'Rolle als Chip, Nummernkreis in der Farbe der Art');
-const mitBefund = run('_procSchritteHtml(__b, __r)', { __b: S.prozessAblauf(schlecht) });
-ok(/<span class="pa-chip t-err" title="Befund im Hausschema">⚠ R3/.test(mitBefund), 'Ein Schritt mit Befund trägt ihn als Chip');
+ok(!/pa-schritte|_procSchritteHtml/.test(lies('js/prozesse.js')) && !/>Schritt für Schritt</.test(lies('js/prozesse.js')), 'Keine Liste der Schritte mehr: Den Ablauf zeigt die einfache Darstellung');
 
+run('void 0', { __a: a });
 const schrauben = run('_procStellschraubenHtml(__a)');
 ok(/\d+ Übergaben/.test(schrauben) && /% automatisch/.test(schrauben) && /Entscheidung/.test(schrauben),
   'Stellschrauben: Übergaben, Automatikquote, Entscheidungen');
@@ -218,7 +212,7 @@ ok(!/\bdu\b|\bdein/i.test(pjs.slice(pjs.indexOf('/* ── Die Ansicht: lesen st
 
 const css = lies('css/style.css');
 ok(/#proc-ansicht \.djs-palette, #proc-ansicht \.djs-context-pad/.test(css), 'In der Ansicht keine Palette und kein Kontextmenü');
-ok(/\.pa-unten \{ display: grid; grid-template-columns: 1\.35fr 1fr;/.test(css), 'Unten zwei Spalten: Schritte links, was auffällt rechts');
+ok(/\.pa-unten \{ display: grid; grid-template-columns: 1fr 1fr;/.test(css), 'Unten zwei Spalten: was auffällt links, Stellschrauben und Notfall rechts');
 ok(/\.djs-element\.pa-fehler > \.djs-visual > :first-child \{ stroke: #B42318 !important/.test(css), 'Ein Verstoß bekommt im Diagramm einen roten Rahmen');
 
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
