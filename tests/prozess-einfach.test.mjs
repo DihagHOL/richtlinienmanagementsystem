@@ -139,6 +139,7 @@ speicher = null;
 const unfertig = modell([['s', 'startEvent', 'Start'], ['e', 'endEvent', 'Ende'], ...Array.from({ length: 12 }, (_, i) => ['x' + i, 'userTask', 'Lose ' + i])], [['s', 'e']]);
 ok(zuerst(unfertig) === false, 'Ein unfertiges Modell mit losen Elementen beginnt vollständig');
 ok(zuerst('<bpmn:process id="P"></bpmn:process>') === false, 'Ein leeres auch');
+ok(/new ResizeObserver\(\(\) => \{\n    if \(_procEinfach && [^\n]*!== box\.dataset\.peSpalten\) _procEinfachZeichnen\(\);/.test(P), 'Ändert sich die Breite, bricht der Ablauf neu um, aber nur dann');
 ok(/if \(typeof procEinfachSetzen === 'function'\) procEinfachSetzen\(false\);\n  let el, canvas, reg;/.test(lies('js/verantwortung.js')), 'Der Sprung auf eine Bahn zeigt das vollständige BPMN');
 ok(/if \(_procAnsicht && _procEinfach && [^\n]*procEinfachSetzen\(false\);\n  let reg, canvas;/.test(P), 'Eine Stelle abseits des Regelwegs schaltet auf das vollständige BPMN');
 ok(/\.pa-ist-einfach #bpmn-canvas \{ visibility: hidden; \}/.test(css), 'Das Diagramm bleibt geladen, nur unsichtbar');

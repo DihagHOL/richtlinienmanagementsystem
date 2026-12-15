@@ -2362,12 +2362,26 @@ function procEinfachSetzen(an) {
   try { _bpmnModeler.get('canvas').resized(); } catch (e) { /* Modeler gerade fort */ }
 }
 
+/** So viele Zeichen passen nebeneinander. */
+function _procEinfachSpalten(box) { return Math.max(2, Math.min(8, Math.floor((box.clientWidth - 70) / PE_FELD))); }
+
+/** Wird das Fenster breiter oder schmaler, bricht der Ablauf neu um. Beobachtet wird je Seite einmal. */
+function _procEinfachBeobachten(box) {
+  if (typeof ResizeObserver === 'undefined' || box.dataset.peBeobachtet) return;
+  box.dataset.peBeobachtet = '1';
+  new ResizeObserver(() => {
+    if (_procEinfach && box.isConnected && box.clientWidth && String(_procEinfachSpalten(box)) !== box.dataset.peSpalten) _procEinfachZeichnen();
+  }).observe(box);
+}
+
 function _procEinfachZeichnen(r) {
   const host = document.getElementById('pa-einfach'), box = document.getElementById('pa-box');
   if (!host || !box) return;
   const weg = _procEinfach ? (r || _procRegelweg()) : null;
   // Anklickbar ist, was etwas öffnet: ein Unterprozess, die Dokumente eines Schritts, der nächste Prozess.
-  const oeffnet = new Set(), dokumente = {}, spruenge = {};
+  const oeffnet = new Set(), dokumente = {}, spruenge = {}, spalten = _procEinfachSpalten(box);
+  box.dataset.peSpalten = String(spalten);
+  _procEinfachBeobachten(box);
   (weg ? weg.weg : []).forEach(k => {
     const el = _procElementVon(k.id);
     if (!el) return;
@@ -2382,7 +2396,7 @@ function _procEinfachZeichnen(r) {
     }
   });
   host.innerHTML = !weg ? '' : `<div class="pe-bild">${peSvg(weg, {
-    proZeile: Math.max(2, Math.min(8, Math.floor((box.clientWidth - 70) / PE_FELD))),
+    proZeile: spalten,
     klick: 'procEinfachKlick', klickbar: oeffnet, dokKlick: 'procElementDocsZeigen', dokumente, sprungKlick: 'procEinfachSprung', spruenge })}</div>
     <p class="pa-note">${esc(peHinweis(weg))}</p>`;
 }
