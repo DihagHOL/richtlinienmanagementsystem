@@ -264,6 +264,12 @@ async function initProzesse() {
 
 async function refreshProzesse() { _processes = null; _procLinkCache = {}; await initProzesse(); }
 
+/** Warten, bis die Modellliste geladen ist, höchstens wartenMs. Für Links, die gleich nach dem Start greifen. */
+async function procListeAbwarten(wartenMs = 10000) {
+  const ende = Date.now() + wartenMs;
+  while ((_processesLoading || !_processes) && Date.now() < ende) await new Promise(r => setTimeout(r, 150));
+}
+
 /**
  * Deep-Link ?modell=<Datei-Kennung>: das Modell in der Ansicht öffnen. Erst
  * wartet er, bis die Liste geladen ist – sonst zeichnet sie sich gleich über
@@ -273,8 +279,7 @@ async function refreshProzesse() { _processes = null; _procLinkCache = {}; await
 async function procDeepLink(itemId, wartenMs = 10000) {
   if (!itemId) return;
   _prozModus = 'liste';
-  const ende = Date.now() + wartenMs;
-  while ((_processesLoading || !_processes) && Date.now() < ende) await new Promise(r => setTimeout(r, 150));
+  await procListeAbwarten(wartenMs);
   await openProcessAnsicht(String(itemId));
 }
 
@@ -2218,7 +2223,7 @@ async function openProcessAnsicht(itemId) {
         <div class="pa-kopf">
           <div class="pa-kopf-text">
             <h2>🔀 ${esc(proc.title)}</h2>
-            <p class="pa-lead" id="pa-lead">Modell wird geladen …</p>
+            <div class="pa-lead" id="pa-lead">Modell wird geladen …</div>
             <div class="pa-chips" id="pa-chips"></div>
           </div>
           <div class="pa-aktionen">
@@ -2285,7 +2290,7 @@ async function openProcessAnsicht(itemId) {
   _procPm = procPmAusXml(xml);
   _procAblauf = prozessAblauf(xml);
   _procBefunde = prozessSchemaPruefen(xml, { policyIds: ids });
-  lead(esc(_procLead(xml, _procAblauf)));
+  lead(_procLeadAbsaetze(xml, _procAblauf).map(t => `<p>${esc(t)}</p>`).join(''));
   const setze = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
   setze('pa-chips', _procChipsHtml(proc, ids, _procDocs));
   setze('pa-kennzahlen', _procKennzahlenHtml(_procAblauf));
@@ -2517,24 +2522,26 @@ function _procArtChip(k) {
   return `<span class="pa-chip" style="background:${a.fill};border-color:${a.stroke};color:${a.stroke}">${a.symbol} ${esc(a.titel)}</span>`;
 }
 
-/** Der Satz unter dem Titel: die Beschreibung aus dem Modell, sonst ein erzeugter. */
-function _procLead(xml, a) {
+/** Der Text unter dem Titel, Absatz für Absatz: die Beschreibung aus dem Modell, sonst ein erzeugter Satz. */
+function _procLeadAbsaetze(xml, a) {
   const m = String(xml || '').match(/<bpmn:process\b[^>]*>\s*<bpmn:documentation>([\s\S]*?)<\/bpmn:documentation>/);
   const roh = (m ? m[1] : '').replace(/&#(\d+);/g, (x, n) => String.fromCharCode(Number(n)));
   const text = _xmlUnesc(roh).split('\n').map(z => z.trim())
-    .filter(z => z && !/^\[\[rms:/.test(z) && !/^(Im Einklang mit den Richtlinien|Hinterlegte Dokumente|Unterprozesse|Nebenprozesse|Prozessmanagement|Kennzahlen|POC|POC-Kriterien|Vergleich mit dem IST|Anmerkungen zum Vergleich|Dokument):/.test(z))
-    .join(' ').trim();
-  if (text) return text;
+    .filter(z => z && !/^\[\[rms:/.test(z) && !/^(Im Einklang mit den Richtlinien|Hinterlegte Dokumente|Unterprozesse|Nebenprozesse|Prozessmanagement|Kennzahlen|POC|POC-Kriterien|Vergleich mit dem IST|Anmerkungen zum Vergleich|Dokument):/.test(z));
+  if (text.length) return text;
   const schritte = (a && a.schritte) || [];
   const start = schritte.find(s => s.art === 'start');
   const enden = schritte.filter(s => s.art === 'ende' || s.art === 'abbruch').map(s => s.name).filter(Boolean);
   const rollen = [...new Set(schritte.map(s => s.bahn).filter(Boolean))];
-  if (!start) return 'Das Modell hat noch keinen Auslöser.';
+  if (!start) return ['Das Modell hat noch keinen Auslöser.'];
   const zitat = (s) => '„' + s + '"';
-  return `Beginnt mit ${zitat(start.name || 'Start')}${enden.length
+  return [`Beginnt mit ${zitat(start.name || 'Start')}${enden.length
       ? ` und endet ${enden.length === 1 ? 'mit ' + zitat(enden[0]) : 'in einem von ' + enden.length + ' Ergebnissen: ' + enden.map(zitat).join(', ')}` : ''}.${
-    rollen.length ? ' Beteiligt: ' + rollen.join(', ') + '.' : ''}`;
+    rollen.length ? ' Beteiligt: ' + rollen.join(', ') + '.' : ''}`];
 }
+
+/** Derselbe Text in einer Zeile. */
+function _procLead(xml, a) { return _procLeadAbsaetze(xml, a).join(' '); }
 
 function _procChipsHtml(proc, ids, docs) {
   const teile = [`<span class="pa-chip pa-rolle">${proc.ordner ? '🏭 ' + esc(_procWerkLabel(proc)) : '📄 ohne Werk'}</span>`];

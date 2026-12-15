@@ -1509,7 +1509,9 @@ a.gs-link:hover, button.gs-link:hover { text-decoration: underline; }
 .pa-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
 .pa-kopf-text { flex: 1 1 420px; min-width: 0; }
 .pa-kopf h2 { margin: 0 0 4px; font-size: 1.2rem; color: var(--c-navy); }
-.pa-lead { color: var(--c-muted); font-size: .9rem; line-height: 1.6; margin: 0 0 8px; }
+.pa-lead { color: var(--c-muted); font-size: .9rem; line-height: 1.6; margin: 0 0 12px; }
+.pa-lead p { margin: 0 0 8px; }
+.pa-lead p:last-child { margin-bottom: 0; }
 .pa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pa-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .74rem; font-weight: 600; line-height: 1.1;
            padding: 5px 9px; border-radius: 999px; border: 1.5px solid; white-space: nowrap; text-decoration: none; }

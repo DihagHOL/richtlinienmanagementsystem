@@ -136,7 +136,7 @@ function pfBeschreibungBloecke(o) {
     { art: 'klein', text: [o.werk ? 'Werk: ' + o.werk : '', o.datum ? 'Stand ' + o.datum : '', o.wer ? 'erzeugt von ' + o.wer : '']
       .filter(Boolean).join(' · ') },
   ];
-  if (haupt.lead) bloecke.push({ art: 'p', text: haupt.lead });
+  if (haupt.lead) haupt.lead.split('\n').forEach(text => bloecke.push({ art: 'p', text }));
   bloecke.push({ art: 'h2', text: 'Umfang dieser Freigabe' });
   bloecke.push({ art: 'p', text: m.length > 1
     ? `Freigegeben wird der Hauptprozess „${haupt.titel}". Seine ${m.length - 1} Unter- und Nebenprozesse gehören dazu und werden nicht einzeln freigegeben.`
@@ -153,7 +153,7 @@ function pfBeschreibungBloecke(o) {
     bloecke.push({ art: 'h1', text: x.titel, neueSeite: true });
     bloecke.push({ art: 'p', text: (i === 0 ? 'Hauptprozess' : `${PF_ARTEN[x.art] || 'Teil'} von „${x.oberTitel}"`)
       + (x.werk && x.werk !== o.werk ? ' · Werk ' + x.werk : '') });
-    if (i > 0 && x.lead) bloecke.push({ art: 'p', text: x.lead });
+    if (i > 0 && x.lead) x.lead.split('\n').forEach(text => bloecke.push({ art: 'p', text }));
     if (x.bild) bloecke.push({ art: 'bild', bild: x.bild, quer: !!x.quer, unterschrift: 'Ablauf: ' + x.titel });
     const schritte = (x.schritte || []).filter(s => s && (s.name || s.art !== 'parallel'));
     if (schritte.length) {
@@ -300,7 +300,7 @@ async function _pfBeschreibungErzeugen(titel, umfang) {
     const ablauf = (typeof prozessAblauf === 'function') ? prozessAblauf(xml) : { schritte: [] };
     const modell = procModellVon(u.id);
     const eintrag = { ...u, oberTitel: titelVon(u.unter), werk: modell ? _procWerkLabel(modell) : '',
-      lead: (typeof _procLead === 'function') ? _procLead(xml, ablauf) : '',
+      lead: (typeof _procLeadAbsaetze === 'function') ? _procLeadAbsaetze(xml, ablauf).join('\n') : '',
       schritte: ablauf.schritte, anlagen: (typeof _parseProcessDocs === 'function') ? _parseProcessDocs(xml).map(d => d.name) : [] };
     if (zeichnen && /<(\w+:)?definitions[\s>]/.test(xml)) {
       try {

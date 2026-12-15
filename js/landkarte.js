@@ -1777,6 +1777,8 @@ function _lkTrefferHtml() {
 /** Zum Treffer springen: richtige Karte öffnen, Kachel zeigen. */
 /** Aus einem Deep-Link: Werk setzen und die Kachel öffnen (sobald geladen). */
 async function lkDeepLink(werk, id) {
+  // Der Dialog nennt die Modelle der Kachel. Ohne geladene Liste stand dort „noch kein Modell hinterlegt“.
+  if (typeof procListeAbwarten === 'function') await procListeAbwarten();
   if (typeof lkDatenLaden === 'function') { try { await lkDatenLaden(); } catch (e) { /* Startbestand */ } }
   if (lkWerkeSichtbar().includes(werk)) _lkWerk = werk;
   if (typeof setProzessModus === 'function') setProzessModus('karte');

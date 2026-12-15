@@ -94,13 +94,15 @@ const bloecke = F.pfBeschreibungBloecke({
   titel: 'Auftragsabwicklung HOL', werk: 'Holding', datum: '08.10.2026', wer: 'Max Muster',
   artTitel: (a) => ({ start: 'Auslöser', frage: 'Entscheidung', mensch: 'Mensch' }[a] || ''),
   modelle: [
-    { id: 'A', titel: 'Auftragsabwicklung', art: 'haupt', ebene: 0, lead: 'Vom Auftrag bis zur Rechnung.', schritte, bild: 'm0', quer: true, anlagen: ['Checkliste.pdf'] },
+    { id: 'A', titel: 'Auftragsabwicklung', art: 'haupt', ebene: 0, lead: 'Vom Auftrag bis zur Rechnung.\nDas Werkzeug heißt SAP.', schritte, bild: 'm0', quer: true, anlagen: ['Checkliste.pdf'] },
     { id: 'B', titel: 'Angebot', art: 'unter', ebene: 1, oberTitel: 'Auftragsabwicklung', schritte: schritte.slice(0, 1) },
     { id: 'C', titel: 'Reklamation', art: 'neben', ebene: 1, oberTitel: 'Auftragsabwicklung', werk: 'SHB' },
   ],
 });
 ok(bloecke[0].art === 'titel' && bloecke[0].text === 'Auftragsabwicklung HOL' && /Arbeits-\/Prozessanweisung/.test(bloecke[1].text)
   && /Werk: Holding · Stand 08\.10\.2026 · erzeugt von Max Muster/.test(bloecke[2].text), 'Titel, Art, Werk, Stand, wer');
+ok(bloecke.some(b => b.art === 'p' && b.text === 'Vom Auftrag bis zur Rechnung.') && bloecke.some(b => b.art === 'p' && b.text === 'Das Werkzeug heißt SAP.'),
+  'Die Beschreibung behält im Word ihre Absätze');
 const umf = bloecke.find(b => b.art === 'tabelle');
 ok(umf.zeilen.length === 3 && umf.zeilen[1][1] === 'Unterprozess' && umf.zeilen[2][1] === 'Nebenprozess' && umf.zeilen[1][0].startsWith('   '),
   'Der Umfang als Tabelle, eingerückt nach Ebene');

@@ -51,5 +51,17 @@ ok(ctx.__geoeffnet.length === 1, 'Lädt die Liste nie, versucht er es nach der W
 await run(`procDeepLink('')`);
 ok(ctx.__geoeffnet.length === 1, 'Ohne Kennung passiert nichts');
 
+/* ── 3) lkDeepLink (?prozess=WERK:KACHEL) wartet auch, sonst fehlen im Dialog die Modelle ── */
+vm.runInContext(lies('js/landkarte.js'), ctx);
+run(`lkDatenLaden = async () => {}; lkWerkeSichtbar = () => ['KONZERN']; lkKachelVonId = (id) => ({ id }); setProzessModus = () => {};`);
+run(`globalThis.__kacheln = []; lkKachelOeffnen = (id) => { __kacheln.push({ id, liste: !!_processes }); };`);
+run(`_processes = null; _processesLoading = true;`);
+const kachelWarten = run(`lkDeepLink('KONZERN', 'it-infrastruktur')`);
+await new Promise(r => setTimeout(r, 200));
+ok(ctx.__kacheln.length === 0, 'Solange die Modelle laden, öffnet sich keine Kachel');
+run(`_processes = []; _processesLoading = false;`);
+await kachelWarten;
+ok(ctx.__kacheln.length === 1 && ctx.__kacheln[0].id === 'it-infrastruktur' && ctx.__kacheln[0].liste, 'Danach öffnet sie sich mit geladener Modellliste');
+
 console.log(`\n${fail ? '✗' : '✓'} ${pass} grün, ${fail} rot`);
 process.exit(fail ? 1 : 0);

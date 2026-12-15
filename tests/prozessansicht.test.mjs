@@ -172,6 +172,14 @@ ok(/^Beginnt mit „Bedarf gemeldet"/.test(run('_procLead(__x, __a)', { __x: xml
   'Ohne Beschreibung im Modell schreibt die Ansicht den Satz selbst');
 const mitDoku = xml.replace(/(<bpmn:process\b[^>]*>)/, '$1\n    <bpmn:documentation>Beschafft Material.\nIm Einklang mit den Richtlinien: X\n[[rms:policies=7]]</bpmn:documentation>');
 ok(run('_procLead(__x, __a)', { __x: mitDoku }) === 'Beschafft Material.', 'Steht eine Beschreibung drin, gilt sie; Marker und Verweiszeilen fallen weg');
+const mehrere = xml.replace(/(<bpmn:process\b[^>]*>)/, '$1\n    <bpmn:documentation>Beschafft Material.\n\nDas Werkzeug heißt SAP.\nNormbezug: ISO 9001\n[[rms:policies=7]]</bpmn:documentation>');
+ok(JSON.stringify(run('_procLeadAbsaetze(__x, __a)', { __x: mehrere })) === JSON.stringify(['Beschafft Material.', 'Das Werkzeug heißt SAP.', 'Normbezug: ISO 9001']),
+  'Jede Zeile der Beschreibung bleibt ein eigener Absatz, Leerzeilen zählen nicht');
+ok(run('_procLead(__x, __a)', { __x: mehrere }) === 'Beschafft Material. Das Werkzeug heißt SAP. Normbezug: ISO 9001', 'In einer Zeile steht derselbe Text');
+ok(run('_procLeadAbsaetze(__x, __a)', { __x: xml }).length === 1, 'Der erzeugte Satz ist ein Absatz');
+const ansichtCode = fs.readFileSync(path.join(ROOT, 'js/prozesse.js'), 'utf8');
+ok(/<div class="pa-lead" id="pa-lead">/.test(ansichtCode) && /_procLeadAbsaetze\(xml, _procAblauf\)\.map\(t => `<p>\$\{esc\(t\)\}<\/p>`\)/.test(ansichtCode),
+  'Die Ansicht zeigt die Absätze einzeln und maskiert');
 
 const chips = run("_procChipsHtml({ ordner: '' }, ['7'], [{ name: 'Merkblatt.pdf', url: 'https://sp/m' }])");
 ok(/📘 Beschaffungsrichtlinie/.test(chips) && /openDetail\(&quot;7&quot;\)/.test(chips) && /href="https:\/\/sp\/m"/.test(chips),
