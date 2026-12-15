@@ -49,6 +49,9 @@ ok(namen(weg(modell(K('Angaben vollständig?'), F))) === 'Start > Angaben vollst
 ok(/Nacharbeiten/.test(namen(weg(modell(K('Materielle Abweichung?'), F)))), 'Negativ gefragt: nein ist der Regelfall');
 ok(/Nacharbeiten/.test(namen(weg(modell(K('Anfrage zurückziehen?'), F)))), 'Auch „zurückziehen" ist nicht der Regelfall');
 ok(/Weitermachen/.test(namen(weg(modell(K('Produkt vorrätig?'), F)))), '„vorrätig" ist kein „rot"');
+ok(['Warnungen (gelb)?', 'Rückfrage nötig?', 'Frist überschritten?'].every(t => /Nacharbeiten/.test(namen(weg(modell(K(t), F))))), 'Warnung, Rückfrage und überschrittene Frist sind nicht der Regelfall');
+ok(/Weitermachen/.test(namen(weg(modell(K('Prüfung ohne Fehler?'), F)))), '„ohne Fehler" ist der gute Fall');
+ok(/Weitermachen/.test(namen(weg(modell(K('Textebene vorhanden?'), F.map(f => f[2] === 'nein' ? [f[0], f[1], 'nein, Scan'] : f))))), 'Ein Nein mit Zusatz ist auch ein Nein');
 
 const zurueck = weg(modell([['s', 'startEvent', 'Start'], ['t', 'userTask', 'Prüfen'], ['g', 'exclusiveGateway', 'Nochmal?'], ['e', 'endEvent', 'Fertig']],
   [['s', 't'], ['t', 'g'], ['g', 't', 'ja'], ['g', 'e', 'nein']]));

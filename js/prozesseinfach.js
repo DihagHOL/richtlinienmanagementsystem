@@ -22,8 +22,8 @@
  *   4. Sonst der Ausgang, nach dem noch am meisten kommt.
  */
 
-/* Fragen, bei denen „nein" der gute Fall ist. */
-const PE_NEGATIV = /fehl(t|en|er)|abweich|\brot\b|m(a|ä)ngel|unklar|überfällig|verspätet|zurückziehen|stornier|ablehn|abbrech|gesperrt|\bkeine?\b|\bnicht\b/i;
+/* Fragen, bei denen „nein" der gute Fall ist. „Ohne Fehler?" zählt nicht dazu. */
+const PE_NEGATIV = /fehl(t|en|er)|abweich|\b(rot|gelb)\b|warnung|verstoß|beanstand|störung|rückfrage|überschritten|m(a|ä)ngel|unklar|überfällig|verspätet|zurückziehen|stornier|ablehn|abbrech|gesperrt|\bkeine?\b|\bnicht\b/i;
 
 /** Alles, was von hier aus erreichbar ist, ohne durch `tabu` zu gehen. */
 function _peReichweite(id, beiId, tabu) {
@@ -48,9 +48,10 @@ function _peRegelfall(k, beiId, gegangen) {
   if (standard) return standard.a;
   if (kand.some(x => x.gut)) kand = kand.filter(x => x.gut);
   if (kand.length === 1) return kand[0].a;
-  const wort = (x) => String(x.a.label || '').trim().toLowerCase();
-  const ja = kand.find(x => wort(x) === 'ja'), nein = kand.find(x => wort(x) === 'nein');
-  if (ja && nein) return (PE_NEGATIV.test(k.name) ? nein : ja).a;
+  // „nein, Scan" ist auch ein Nein.
+  const mit = (re) => kand.find(x => re.test(String(x.a.label || '').trim()));
+  const ja = mit(/^ja\b/i), nein = mit(/^nein\b/i);
+  if (ja && nein) return (PE_NEGATIV.test(String(k.name).replace(/\bohne\s+\S+/gi, '')) ? nein : ja).a;
   return kand.slice().sort((x, y) => y.n - x.n || x.i - y.i)[0].a;
 }
 
