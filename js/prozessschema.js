@@ -949,6 +949,19 @@ function prozessAblauf(xml) {
     raus(id).forEach(f => besuche(f.nach));
   };
   knoten.filter(k => k.typ === 'startEvent').forEach(k => besuche(k.id));
+  // Der Fehler- oder Zeitausgang einer Aufgabe hängt am Rand, nicht in der Reihe. Was
+  // danach kommt, ist mit dem Auslöser verbunden, sobald die Aufgabe es ist.
+  const rand = [...s.matchAll(/<bpmn:boundaryEvent\b([^>]*)>/g)].map(x => ({ id: PS_ATTR(x[1], 'id'), an: PS_ATTR(x[1], 'attachedToRef') }));
+  const ueberRand = new Set();
+  for (let neu = true; neu;) {
+    neu = false;
+    rand.filter(r => gesehen.has(r.an)).forEach(r => fluesse.filter(f => f.von === r.id && beiId[f.nach] && !gesehen.has(f.nach)).forEach(f => {
+      const vorher = new Set(gesehen);
+      besuche(f.nach);
+      gesehen.forEach(id => { if (!vorher.has(id)) ueberRand.add(id); });
+      neu = true;
+    }));
+  }
   const erreichbar = new Set(gesehen);
   knoten.filter(k => !gesehen.has(k.id)).forEach(k => { gesehen.add(k.id); reihe.push(k); });
 
@@ -957,7 +970,7 @@ function prozessAblauf(xml) {
   const schritte = reihe.map(k => ({
     nr: nr[k.id], id: k.id, typ: k.typ, art: prozessArt(k.typ, k.name),
     name: k.name, bahn: bahnVon[k.id] || '',
-    unerreichbar: !erreichbar.has(k.id),
+    unerreichbar: !erreichbar.has(k.id), ueberRand: ueberRand.has(k.id),
     aus: raus(k.id).map(f => ({ label: f.name, nach: f.nach, nachNr: nr[f.nach], nachName: beiId[f.nach].name })),
     uebergabeVon: '',
   }));

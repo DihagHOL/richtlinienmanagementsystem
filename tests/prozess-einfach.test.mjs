@@ -86,6 +86,11 @@ const kreis = weg(modell([['s', 'startEvent', 'Start'], ['a', 'userTask', 'A'], 
 ok(namen(kreis) === 'Start > A > B', 'Ein Kreis ohne Ergebnis endet, statt endlos zu laufen');
 ok(E.peRegelweg({ schritte: [] }).weg.length === 0 && E.peRegelweg(null).weg.length === 0, 'Ein leeres Modell hat keinen Regelweg');
 
+const fehlerweg = weg(modell([['s', 'startEvent', 'Start'], ['a', 'serviceTask', 'Senden'], ['k', 'userTask', 'Korrigieren'], ['e', 'endEvent', 'Fertig']],
+  [['s', 'a'], ['a', 'e'], ['r', 'k'], ['k', 'a']]).replace('</bpmn:process>', '<bpmn:boundaryEvent id="r" attachedToRef="a"></bpmn:boundaryEvent></bpmn:process>'));
+ok(fehlerweg.lose === 0 && fehlerweg.rand === 1, 'Was am Fehlerausgang einer Aufgabe hängt, ist nicht lose');
+ok(namen(fehlerweg) === 'Start > Senden > Fertig' && /zeigt nur das vollständige BPMN/.test(E.peHinweis(fehlerweg)) && !/nicht mit dem Auslöser/.test(E.peHinweis(fehlerweg)), 'Es gehört nicht zum Regelweg, der Hinweis sagt, wo es steht');
+
 /* ── 4) Text in Zeilen ── */
 ok(E.peZeilen('Angebote einholen und vergleichen', 22, 4).join('|') === 'Angebote einholen und|vergleichen', 'Umbruch an Wortgrenzen');
 ok(E.peZeilen('Donaudampfschifffahrtsgesellschaft', 12).every(z => z.length <= 12), 'Zu lange Wörter werden getrennt');

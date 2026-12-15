@@ -66,7 +66,7 @@ function _peNurKnoten(k) { return (k.art === 'frage' || k.art === 'parallel') &&
  * Der Regelweg eines Ablaufs.
  *
  * @param {{schritte:Array}} a  Ergebnis von prozessAblauf
- * @returns {{weg:Array, ergebnisse:Array, gesamt:number, lose:number, rollen:number}}
+ * @returns {{weg:Array, ergebnisse:Array, gesamt:number, lose:number, rand:number, rollen:number}}
  *   weg: { id, art, name, bahn, weiter, neben: [{ label, text, art }] }
  *   ergebnisse: die übrigen Enden, { name, art }
  */
@@ -103,7 +103,7 @@ function peRegelweg(a) {
   }));
   const ergebnisse = alle.filter(s => (s.art === 'ende' || s.art === 'abbruch') && platz[s.id] === undefined && !s.unerreichbar)
     .map(s => ({ name: s.name || 'Ende', art: s.art }));
-  return { weg, ergebnisse, gesamt: alle.length, lose: alle.filter(s => s.unerreichbar).length,
+  return { weg, ergebnisse, gesamt: alle.length, lose: alle.filter(s => s.unerreichbar).length, rand: alle.filter(s => s.ueberRand).length,
     rollen: new Set(alle.map(s => s.bahn).filter(Boolean)).size };
 }
 
@@ -256,6 +256,7 @@ function peSvg(r, opt) {
 function peHinweis(r) {
   const gezeigt = r.weg.length, rest = r.gesamt - gezeigt;
   return (rest > 0 ? `Gezeigt ist der Regelweg: ${gezeigt} von ${r.gesamt} Elementen. Ausnahmen stehen als Stichwort unter der Entscheidung.` : 'Der Ablauf hat keine Abzweigungen, gezeigt ist alles.')
+    + (r.rand ? ' Was bei einem Fehler oder nach Ablauf einer Frist geschieht, zeigt nur das vollständige BPMN.' : '')
     + (r.lose ? ` ${r.lose} ${r.lose === 1 ? 'Element ist' : 'Elemente sind'} im Modell nicht mit dem Auslöser verbunden und ${r.lose === 1 ? 'fehlt' : 'fehlen'} hier.` : '')
     + (r.ergebnisse.length ? ` Andere Ergebnisse: ${[...new Set(r.ergebnisse.map(e => e.name))].join(', ')}.` : '');
 }
