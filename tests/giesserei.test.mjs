@@ -93,11 +93,11 @@ console.log('Die Beispiele');
 console.log('Die Route');
 const halte = w(`gzRoute({})`);
 const keys = halte.map(h => h.key).join();
-ok(keys === 'start,hallenplan,karte,meister,kette,modell,ablauf,vorschrift,schrittA,erstmuster,serie,mischform,schrittB,pruefen,prozessB,ruecklauf,anlagen,stoerfall,leitstand',
+ok(keys === 'start,hallenplan,karte,lager,programm,meister,kette,modell,ablauf,vorschrift,schrittA,erstmuster,serie,mischform,schrittB,pruefen,prozessB,ruecklauf,anlagen,stoerfall,leitstand',
   `Halle und RMS im Wechsel, jede Station mit Halt (${keys})`);
 const t = (k) => (halte.find(h => h.key === k) || {}).text || '';
 const gz = halte.filter(h => h.gz).map(h => h.gz).join();
-ok(gz === 'gesamt,hallenplan,meister,s1,s2,s3,s4,mischung,s5,s6,anlagen,stoerfall,leitstand', `In der Halle: jede Station einmal (${gz})`);
+ok(gz === 'gesamt,hallenplan,lager,programm,meister,s1,s2,s3,s4,mischung,s5,s6,anlagen,stoerfall,leitstand', `In der Halle: jede Station einmal (${gz})`);
 ok(halte.every(h => typeof h.aufbau === 'function' && typeof h.ziel === 'function'), 'Jeder Halt weiß, was er öffnet und was er zeigt');
 ok(halte.filter(h => !h.gz).every(h => typeof h.vorKlick === 'function'), 'Jeder Halt im RMS räumt vorher die Halle weg');
 ok(['kette', 'ablauf', 'schrittA', 'schrittB', 'prozessB'].every(k => typeof halte.find(h => h.key === k).klick === 'function'), 'Vorwärts klickt das RMS sichtbar');
@@ -131,6 +131,29 @@ ok(/Vorher: Bestellen\. Letzter Schritt der Kette\./.test(t('schrittB')), `Zweit
   ok(z === '#1A2644,#F08300,#F08300,#F08300,#F08300,#17509E', `Sechs Bereiche: alle auf der Tafel, Kernprozesse orange (${z})`);
 }
 ok(!/\[\['#1A2644', \d+\]/.test(lies('js/giesserei.js')), 'Keine feste Zahl je Bereich auf der Tafel');
+
+console.log('Erkennen und Reihenfolge');
+{
+  const e = w(`gzErkannt()`);
+  ok(e.prozesse === 4 && e.beschrieben === 2, `Modelllager: jeder Prozess einmal, mit und ohne Ablauf (${e.prozesse}/${e.beschrieben})`);
+  ok(e.faecher.map(f => f.name + ':' + f.kaesten.length).join() === 'Planung bis Lieferung:1,Guss:0,Bedarf bis Zahlung:3', 'Je Kette ein Fach in der Reihenfolge der Karte, auch das leere');
+  ok(/Erkannt: 4 Prozesse, 2 davon mit Ablauf\./.test(t('lager')), 'Der Halt nennt beide Zahlen aus der Karte');
+  const rest = w(`(() => { const l = lkKacheln(); l.push({ id: 'p-lose', nr: 20, band: 'kern', name: 'Ohne Kette', geltung: ['AAA'] }); const r = gzErkannt(); l.pop(); return r; })()`);
+  ok(rest.prozesse === 5 && rest.faecher[3].name === '' && rest.faecher[3].kaesten.length === 1, 'Ein Prozess ohne Kette fehlt nicht, er liegt im letzten Fach');
+}
+{
+  const leer = w(`gzProgramm({})`);
+  ok(leer.fokus.length === 0 && leer.betrieb.join() === 'Rechnung prüfen' && leer.empfohlen === null, 'Gießprogramm ohne Fokus: nur was schon läuft');
+  ok(/Im Fokus: noch keiner\. Im Betrieb: 1\./.test(t('programm')), `Ohne Fokus steht „noch keiner“ (${t('programm').slice(-45)})`);
+  ok(leer.kette.name === 'Bedarf bis Zahlung' && leer.kette.schritte.map(s => s.stand).join() === 'beschrieben,offen,betrieb', 'Die Beispielkette als Ganzes, Schritt für Schritt mit Stand');
+  w(`const PBM_FOKUS_EMPFOHLEN = [6, 8]; lkKachelVonId('p-bestellen').prioritaet = 'hoch'; lkKachelVonId('p-pruefen').prioritaet = 'hoch';`);
+  const voll = w(`gzProgramm({})`);
+  ok(voll.fokus.join() === 'Bestellen,Rechnung prüfen' && !voll.betrieb.length && voll.kette.schritte[2].stand === 'fokus', 'Fokus heißt Priorität hoch und steht nicht noch einmal unter Betrieb');
+  ok(/Im Fokus: 2, empfohlen 6 bis 8\. Im Betrieb: 0\./.test(w(`gzRoute({})`).find(h => h.key === 'programm').text), 'Die Empfehlung kommt aus der Board-Mappe');
+  ok(w(`(() => { const k = lkKachelVonId('k-einkauf'); k.prioritaet = 'hoch'; const n = gzProgramm({}).fokus.length; delete k.prioritaet; return n; })()`) === 2, 'Eine Kette zählt nicht als Hebel');
+  w(`delete lkKachelVonId('p-bestellen').prioritaet; delete lkKachelVonId('p-pruefen').prioritaet;`);
+  ok(/^const PBM_FOKUS_EMPFOHLEN = \[\d+, \d+\];/m.test(lies('js/prozessboard.js')), 'Die Empfehlung steht an einer Stelle, in js/prozessboard.js');
+}
 
 console.log('Mischform');
 ok(/Rechnung prüfen: noch nicht entschieden\./.test(t('mischform')) && /Rechnung prüfen: noch nicht entschieden\./.test(t('prozessB')),
@@ -168,7 +191,7 @@ console.log('Andere Wahl');
 w(`_lkDaten.karten.KONZERN.kacheln = _lkDaten.karten.KONZERN.kacheln.filter(k => k.art !== 'kette')`);
 {
   const r = w(`gzRoute({})`);
-  ok(r.map(h => h.key).join() === 'start,hallenplan,karte,meister,modell,vorschrift,erstmuster,serie,mischform,pruefen,ruecklauf,anlagen,stoerfall,leitstand',
+  ok(r.map(h => h.key).join() === 'start,hallenplan,karte,lager,programm,meister,modell,vorschrift,erstmuster,serie,mischform,pruefen,ruecklauf,anlagen,stoerfall,leitstand',
     'Ohne Ketten bleibt die Halle mit der Landkarte');
   ok(/Abläufen und Regeln\.$/.test(r[0].text) && !/Beispiel/.test(r[0].text), 'Ohne Beispiele kein Beispiel im Text');
 }

@@ -2,7 +2,9 @@
    Vorführung „Das RMS als Gießerei“: eine Halle in 3D als Bild für Prozesse
    und Regelwerke. Modellbau ist der Ablauf, die Gießvorschrift das Regelwerk,
    das Erstmuster der POC, der Serienguss Rollout und Betrieb, Prüfen die
-   Kennzahlen, der Rücklauf die Verbesserung. Zwischen den Stationen zeigt das
+   Kennzahlen, der Rücklauf die Verbesserung. Davor stehen zwei Fragen: Im
+   Modelllager steht, welche Prozesse erkannt sind, das Gießprogramm zeigt,
+   welche zuerst drankommen. Zwischen den Stationen zeigt das
    RMS dieselbe Stelle an zwei echten Schritten einer Kette.
 
    Nur für Admins, gestartet aus der Vorführung im Reiter Prozesse. three.js
@@ -19,6 +21,8 @@ const GZ_THREE = 'vendor/three/0.160.0/';
 /** Was die Halle zeigt: Station, Begriff im RMS, Phase (für die Farbe). */
 const GZ_TEILE = {
   hallenplan: { titel: 'Hallenplan', rms: 'Prozesslandkarte', phase: 'rahmen' },
+  lager:      { titel: 'Modelllager', rms: 'erkannte Prozesse', phase: 'planen' },
+  programm:   { titel: 'Gießprogramm', rms: 'Priorität', phase: 'planen' },
   leitstand:  { titel: 'Leitstand', rms: 'das RMS', phase: 'rahmen' },
   s1: { nr: 1, titel: 'Modellbau', rms: 'Ablauf (BPMN)', phase: 'planen' },
   s2: { nr: 2, titel: 'Gießvorschrift', rms: 'Regelwerk', phase: 'planen' },
@@ -151,6 +155,55 @@ function _gzPruefung(o) {
   return teile.length ? `${_gzName(o)}: ${teile.join(', ')}.` : '';
 }
 
+/* ── Welche Prozesse gibt es, welche kommen zuerst? ────────────────────── */
+
+const _gzBandFarbe = (key) => (/^fuehrung/.test(key) ? '#1A2644' : /^kern/.test(key) ? '#F08300' : /^unterstuetzung/.test(key) ? '#17509E' : '#8A8F98');
+/** Ein Name ohne Klammerzusatz, für Tafeln. */
+const _gzKurz = (name) => String(name || '').replace(/\s*\([^)]*\)\s*$/, '');
+
+/**
+ * Das Modelllager: je Kette ein Fach, je Prozess ein Kasten, mit oder ohne
+ * Ablauf. Ein Prozess zählt einmal; was direkt unter keiner Kette steht, liegt
+ * im letzten Fach. → { faecher: [{ name, farbe, kaesten: [bool] }], prozesse, beschrieben }
+ */
+function gzErkannt() {
+  const gesehen = new Set();
+  const faecher = [];
+  const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k));
+  lkBaender().forEach(b => ketten.filter(k => k.band === b.key).forEach(k => {
+    const kaesten = [];
+    lkKettenSchritte(k).forEach(s => {
+      const key = s.werk + ':' + s.kachel.id;
+      if (gesehen.has(key)) return;
+      gesehen.add(key); kaesten.push(s.modelle > 0);
+    });
+    faecher.push({ name: _gzKurz(k.name), farbe: _gzBandFarbe(String(b.key || '')), kaesten });
+  }));
+  const rest = lkKacheln().filter(k => lkIstProzess(k) && !gesehen.has(_lkWerk + ':' + k.id)).map(k => lkProzesseVon(k, _lkWerk).length > 0);
+  if (rest.length) faecher.push({ name: '', farbe: '#8A8F98', kaesten: rest });
+  const alle = faecher.flatMap(f => f.kaesten);
+  return { faecher, prozesse: alle.length, beschrieben: alle.filter(Boolean).length };
+}
+
+/**
+ * Das Gießprogramm: was im Fokus steht (Priorität hoch), was schon in Betrieb
+ * ist, und die Beispielkette als Ganzes. Die empfohlene Zahl kommt aus der
+ * Board-Mappe. → { fokus, betrieb, empfohlen: [von, bis] | null, kette: { name, schritte: [{ name, stand }] } | null }
+ */
+function gzProgramm(wahl) {
+  const prozesse = lkKacheln().filter(lkIstProzess);
+  const imFokus = (k) => typeof pzIstFokus === 'function' && pzIstFokus(k);
+  const laeuft = (k) => typeof pzStatus === 'function' && pzStatus(k) === 'ausgerollt';
+  const b = gzBeispiele(wahl);
+  return {
+    fokus: prozesse.filter(imFokus).map(k => _gzKurz(k.name)),
+    betrieb: prozesse.filter(k => laeuft(k) && !imFokus(k)).map(k => _gzKurz(k.name)),
+    empfohlen: typeof PBM_FOKUS_EMPFOHLEN !== 'undefined' ? PBM_FOKUS_EMPFOHLEN : null,
+    kette: b ? { name: _gzKurz(b.x.k.name), schritte: b.x.s.map(o => ({ name: _gzKurz(o.kachel.name),
+      stand: imFokus(o.kachel) ? 'fokus' : laeuft(o.kachel) ? 'betrieb' : o.modelle ? 'beschrieben' : 'offen' })) } : null,
+  };
+}
+
 /* ── Die Route ─────────────────────────────────────────────────────────── */
 
 /** Ein Halt in der Halle: Bühne zeigen, Kamera zur Station. */
@@ -199,6 +252,15 @@ function gzRoute(wahl) {
   halte.push(_gzRms({ key: 'karte', titel: 'Im RMS: die Landkarte',
     text: 'Jede Kette läuft vom Auslöser bis zum Ergebnis, über Abteilungen und Standorte hinweg.',
     aufbau: () => _vfKarte(true), ziel: () => _vfEl('#prozesse-mount .lk-karte') }));
+
+  const er = gzErkannt(), pr = gzProgramm(wahl);
+  halte.push(_gz3d('lager', { key: 'lager', titel: 'Modelllager = erkannte Prozesse',
+    text: 'Gesucht wird von oben: Bereich, Kette vom Auslöser bis zum Ergebnis, Prozess. Jeder hat Nummer und Platz.'
+      + ` Erkannt: ${_vfMehrzahl(er.prozesse, 'Prozess', 'Prozesse')}, ${er.beschrieben} davon mit Ablauf.` }));
+
+  halte.push(_gz3d('programm', { key: 'programm', titel: 'Gießprogramm = Priorität',
+    text: 'Nicht alles auf einmal. Kurzfristig die Hebel: was täglich mehrfach läuft. Danach die ganze Kette.'
+      + ` Im Fokus: ${pr.fokus.length || 'noch keiner'}${pr.empfohlen ? `, empfohlen ${pr.empfohlen[0]} bis ${pr.empfohlen[1]}` : ''}. Im Betrieb: ${pr.betrieb.length}.` }));
 
   halte.push(_gz3d('meister', { key: 'meister', titel: 'Meister = Verantwortliche',
     text: 'Jede Kette hat eine verantwortliche Person.' + (ketten.length ? ` Benannt: ${mitV} von ${ketten.length}.` : '') }));
@@ -369,12 +431,11 @@ function _gzSpringe(key) {
  * hervor: Kennung der Beispielkette, sie steht weiß auf der Tafel.
  */
 function _gzPlanZeilen(hervor) {
-  const farbe = (key) => (/^fuehrung/.test(key) ? '#1A2644' : /^kern/.test(key) ? '#F08300' : /^unterstuetzung/.test(key) ? '#17509E' : '#8A8F98');
   const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k));
   return lkBaender().slice(0, 8).map(b => {
     const im = ketten.filter(k => k.band === b.key);
-    return { titel: String(b.titel || ''), farbe: farbe(String(b.key || '')), n: im.length,
-      ketten: im.map(k => ({ name: String(k.name || '').replace(/\s*\([^)]*\)\s*$/, ''), hervor: !!hervor && k.id === hervor })) };
+    return { titel: String(b.titel || ''), farbe: _gzBandFarbe(String(b.key || '')), n: im.length,
+      ketten: im.map(k => ({ name: _gzKurz(k.name), hervor: !!hervor && k.id === hervor })) };
   });
 }
 
@@ -486,6 +547,28 @@ function _gzAufbauen(lib) {
     const c = document.createElement('canvas'); c.width = b; c.height = h;
     malen(c.getContext('2d'), b, h);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  };
+  /* Text auf Tafeln: umbrechen, mittig setzen, klein genug für das längste Wort (nicht unter min) */
+  const tafelText = (c) => {
+    const umbruch = (text, breite, max) => {
+      const zl = []; let z = '';
+      String(text).split(/\s+/).filter(Boolean).forEach(wort => {
+        const t = z ? z + ' ' + wort : wort;
+        if (!z || c.measureText(t).width <= breite) z = t; else { zl.push(z); z = wort; }
+      });
+      if (z) zl.push(z);
+      if (zl.length > max) { zl.length = max; zl[max - 1] += ' …'; }
+      return zl;
+    };
+    const schreibe = (zl, x, mitte, abstand) => zl.forEach((t, m) => c.fillText(t, x, mitte - (zl.length - 1) * abstand / 2 + m * abstand));
+    const passend = (text, breite, gewicht, groesse, min) => {
+      c.font = `${gewicht} ${groesse}px Exo, sans-serif`;
+      const laengstes = Math.max(1, ...String(text).split(/\s+/).map(x => c.measureText(x).width));
+      const g = Math.max(min, Math.min(groesse, Math.floor(groesse * breite / laengstes)));
+      c.font = `${gewicht} ${g}px Exo, sans-serif`;
+      return g;
+    };
+    return { umbruch, schreibe, passend };
   };
   const klickbar = [], marken = {};
   const markiere = (obj, key) => { obj.traverse(o => { if (o.isMesh) { o.userData.key = key; klickbar.push(o); } }); return obj; };
@@ -760,25 +843,7 @@ function _gzAufbauen(lib) {
   const bsp = gzBeispiele(_gzWahl);
   const zeilen = _gzPlanZeilen(bsp ? bsp.x.k.id : '');
   const planTex = leinwand(2048, 1024, (c, w, h) => {
-    const umbruch = (text, breite, max) => {
-      const zl = []; let z = '';
-      String(text).split(/\s+/).filter(Boolean).forEach(wort => {
-        const t = z ? z + ' ' + wort : wort;
-        if (!z || c.measureText(t).width <= breite) z = t; else { zl.push(z); z = wort; }
-      });
-      if (z) zl.push(z);
-      if (zl.length > max) { zl.length = max; zl[max - 1] += ' …'; }
-      return zl;
-    };
-    const schreibe = (zl, x, mitte, abstand) => zl.forEach((t, m) => c.fillText(t, x, mitte - (zl.length - 1) * abstand / 2 + m * abstand));
-    // Schrift so klein, dass das längste Wort in die Breite passt (nicht unter min)
-    const passend = (text, breite, gewicht, groesse, min) => {
-      c.font = `${gewicht} ${groesse}px Exo, sans-serif`;
-      const laengstes = Math.max(1, ...String(text).split(/\s+/).map(x => c.measureText(x).width));
-      const g = Math.max(min, Math.min(groesse, Math.floor(groesse * breite / laengstes)));
-      c.font = `${gewicht} ${g}px Exo, sans-serif`;
-      return g;
-    };
+    const { umbruch, schreibe, passend } = tafelText(c);
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
     c.textBaseline = 'middle';
     c.fillStyle = '#1A2644'; c.font = '800 64px Exo, sans-serif'; c.fillText('Hallenplan', 40, 62);
@@ -816,6 +881,109 @@ function _gzAufbauen(lib) {
   schatten(plan); planTafel.receiveShadow = false;   // lesbar ohne Schatten der Stützen
   markiere(plan, 'hallenplan'); marke('hallenplan', plan, 7.0);
 
+  /* Modelllager an der Rückwand: je Kette ein Fach, je Prozess ein Kasten. Holz mit Ablauf, grau nur erkannt */
+  const lager = new THREE.Group(); lager.position.set(-17, 0, -21.4); scene.add(lager);
+  const erkannt = gzErkannt();
+  const fachN = Math.max(1, erkannt.faecher.length), fachB = Math.min(0.46, 12 / fachN), lagerB = Math.max(4, fachN * fachB);
+  const reihen = Math.min(12, Math.max(4, ...erkannt.faecher.map(f => f.kaesten.length))), reiheH = 4.2 / reihen, lagerY = 0.75;
+  for (const x of [-lagerB / 2 - 0.12, lagerB / 2 + 0.12]) for (const z of [-0.4, 0.4]) lager.add(box(0.14, 6.6, 0.14, stahl, x, 3.3, z));
+  for (let r = 0; r <= reihen; r++) lager.add(box(lagerB + 0.24, 0.035, 0.85, stahl, 0, lagerY + r * reiheH, 0));
+  const kasten = { ja: [], nein: [] };
+  erkannt.faecher.forEach((f, i) => {
+    const x = (i - (fachN - 1) / 2) * fachB;
+    lager.add(box(fachB * 0.86, 0.34, 0.08, mat(f.farbe, { roughness: 0.6 }), x, lagerY - 0.25, 0.42));
+    f.kaesten.slice(0, reihen).sort((p, q) => Number(q) - Number(p)).forEach((ja, r) => (ja ? kasten.ja : kasten.nein).push([x, lagerY + r * reiheH + reiheH * 0.4]));
+  });
+  const kastenGeo = new THREE.BoxGeometry(fachB * 0.76, reiheH * 0.7, 0.72), platz = new THREE.Matrix4();
+  [[kasten.ja, mat(0xd08a35, { roughness: 0.7 })], [kasten.nein, mat(0xb9c2cd, { roughness: 0.9 })]].forEach(([liste, m]) => {
+    if (!liste.length) return;
+    const im = new THREE.InstancedMesh(kastenGeo, m, liste.length);
+    liste.forEach(([x, y], i) => im.setMatrixAt(i, platz.makeTranslation(x, y, 0.02)));
+    im.computeBoundingSphere(); lager.add(im);
+  });
+  const lagerTex = leinwand(1536, 220, (c, w, h) => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+    c.textBaseline = 'middle';
+    c.fillStyle = '#1A2644'; c.font = '800 62px Exo, sans-serif'; c.fillText('Modelllager', 36, 62);
+    c.font = '600 40px Exo, sans-serif'; c.fillText('je Kette ein Fach, je Prozess ein Kasten', 470, 64);
+    [{ farbe: '#d08a35', text: `mit Ablauf: ${erkannt.beschrieben}`, x: 36 },
+      { farbe: '#b9c2cd', text: `nur erkannt: ${erkannt.prozesse - erkannt.beschrieben}`, x: 560 }].forEach(({ farbe, text, x }) => {
+      c.fillStyle = farbe; c.beginPath(); c.roundRect(x, 130, 56, 56, 8); c.fill();
+      c.fillStyle = '#1A2644'; c.font = '700 46px Exo, sans-serif'; c.fillText(text, x + 78, 160);
+    });
+  });
+  const lagerBr = Math.min(lagerB, 9), lagerTafel = new THREE.Mesh(new THREE.PlaneGeometry(lagerBr, lagerBr * 220 / 1536),
+    new THREE.MeshStandardMaterial({ map: lagerTex, roughness: 0.6, emissive: 0xffffff, emissiveMap: lagerTex, emissiveIntensity: 0.25 }));
+  lagerTafel.position.set(0, 5.85, 0.5); lager.add(lagerTafel);
+  lager.add(box(lagerB + 0.24, lagerBr * 220 / 1536 + 0.14, 0.06, stahl, 0, 5.85, 0.45));
+  schatten(lager); lagerTafel.receiveShadow = false;
+  markiere(lager, 'lager'); marke('lager', lager, 7.5);
+
+  /* Gießprogramm hinten rechts: kurzfristig die Hebel, was schon läuft, danach die ganze Kette */
+  const programm = new THREE.Group(); programm.position.set(29, 0, -15); programm.rotation.y = -0.6; scene.add(programm);
+  for (const x of [-4.9, 4.9]) programm.add(box(0.2, 6.9, 0.2, stahl, x, 3.45, -0.14));
+  const prog = gzProgramm(_gzWahl);
+  const progTex = leinwand(2048, 1024, (c, w, h) => {
+    const { umbruch, schreibe, passend } = tafelText(c);
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
+    c.textBaseline = 'middle';
+    c.fillStyle = '#1A2644'; c.font = '800 64px Exo, sans-serif'; c.fillText('Gießprogramm', 40, 62);
+    const oben = 118, luecke = 18, zh = (h - 30 - oben - 2 * luecke) / 3, x0 = 452, x1 = w - 46;
+    const zeile = (i, farbe, titel, unter) => {
+      const y = oben + i * (zh + luecke);
+      c.fillStyle = farbe;
+      c.globalAlpha = 0.12; c.beginPath(); c.roundRect(30, y, w - 60, zh, 16); c.fill(); c.globalAlpha = 1;
+      c.beginPath(); c.roundRect(30, y, 400, zh, 16); c.fill();
+      c.fillStyle = '#ffffff';
+      const g = passend(titel, 350, 800, 46, 26), zl = umbruch(titel, 350, 2);
+      schreibe(zl, 54, y + zh / 2 - (unter ? 34 : 0), g * 1.15);
+      if (unter) { const u = passend(unter, 350, 600, 32, 20); schreibe(umbruch(unter, 350, 2), 54, y + zh / 2 + 62, u * 1.15); }
+      return y;
+    };
+    // Karten nebeneinander; leer = freier Platz im Fokus
+    const karten = (y, liste, frei, farbe) => {
+      const gezeigt = liste.slice(0, 8), n = Math.max(gezeigt.length + frei, 4), feld = (x1 - x0) / n, b = feld - 16, ph = zh - 56;
+      const karte = (j) => { c.beginPath(); c.roundRect(x0 + j * feld, y + 28, b, ph, 14); };
+      gezeigt.forEach((name, j) => {
+        c.fillStyle = farbe; karte(j); c.fill();
+        const text = j === 7 && liste.length > 8 ? `und ${liste.length - 7} weitere` : name;
+        c.fillStyle = '#ffffff';
+        const g = passend(text, b - 28, 700, 36, 17);
+        schreibe(umbruch(text, b - 28, 4), x0 + j * feld + 14, y + 28 + ph / 2, g * 1.15);
+      });
+      c.setLineDash([14, 10]); c.lineWidth = 4; c.strokeStyle = farbe;
+      for (let j = gezeigt.length; j < gezeigt.length + frei; j++) {
+        karte(j); c.stroke();
+        c.fillStyle = farbe; c.font = '700 34px Exo, sans-serif'; c.textAlign = 'center'; c.fillText('frei', x0 + j * feld + b / 2, y + 28 + ph / 2); c.textAlign = 'left';
+      }
+      c.setLineDash([]);
+      if (!gezeigt.length && !frei) { c.fillStyle = farbe; c.font = '700 40px Exo, sans-serif'; c.fillText('noch keiner', x0 + 14, y + zh / 2); }
+    };
+    const frei = prog.empfohlen ? Math.max(0, prog.empfohlen[0] - prog.fokus.length) : 0;
+    karten(zeile(0, '#F08300', 'Kurzfristig: die Hebel', 'täglich mehrfach'), prog.fokus, frei, '#F08300');
+    karten(zeile(1, '#17509E', 'Schon im Betrieb', ''), prog.betrieb, 0, '#17509E');
+    const s = prog.kette ? prog.kette.schritte : [], y = zeile(2, '#1A2644', 'Danach: die ganze Kette', prog.kette ? prog.kette.name : '');
+    const feld = Math.min(300, (x1 - x0) / Math.max(1, s.length)), spitze = Math.min(30, feld * 0.14), py = y + 40, ph = zh - 80;
+    const farben = { fokus: '#F08300', betrieb: '#17509E', beschrieben: '#1A2644' };
+    s.forEach((o, j) => {
+      const x = x0 + j * feld, pw = feld - 8, farbe = farben[o.stand];
+      c.beginPath();
+      c.moveTo(x, py); c.lineTo(x + pw - spitze, py); c.lineTo(x + pw, py + ph / 2);
+      c.lineTo(x + pw - spitze, py + ph); c.lineTo(x, py + ph); c.lineTo(x + spitze, py + ph / 2); c.closePath();
+      c.fillStyle = farbe || '#ffffff'; c.fill();
+      if (!farbe) { c.lineWidth = 4; c.strokeStyle = '#8A8F98'; c.setLineDash([12, 9]); c.stroke(); c.setLineDash([]); }
+      c.fillStyle = farbe ? '#ffffff' : '#1A2644';
+      const tb = pw - spitze * 2 - 14, g = passend(o.name, tb, farbe ? 700 : 600, 30, 15);
+      schreibe(umbruch(o.name, tb, 4), x + spitze + 10, py + ph / 2, g * 1.15);
+    });
+  });
+  const progTafel = new THREE.Mesh(new THREE.PlaneGeometry(10, 5),
+    new THREE.MeshStandardMaterial({ map: progTex, roughness: 0.6, emissive: 0xffffff, emissiveMap: progTex, emissiveIntensity: 0.5 }));
+  progTafel.position.set(0, 4, 0.06); programm.add(progTafel);
+  programm.add(box(10.18, 5.18, 0.08, stahl, 0, 4, 0));
+  schatten(programm); progTafel.receiveShadow = false;
+  markiere(programm, 'programm'); marke('programm', programm, 7.0);
+
   /* Brückenkran in der hinteren Hälfte */
   const kran = new THREE.Group(); scene.add(kran);
   const kranMat = mat(F.orange, { roughness: 0.5, metalness: 0.3 });
@@ -838,7 +1006,9 @@ function _gzAufbauen(lib) {
   const blick = (key) => {
     if (stationen[key]) { const p = stationen[key].g.position; return { ziel: p.clone().add(V(0, 1.7, 0)), pos: p.clone().add(V(p.x * 0.08, 5.5, 14)) }; }
     if (key === 'leitstand') return { ziel: V(0, 8, 0), pos: V(0, 12, 17.5) };
-    if (key === 'hallenplan') { const n = V(Math.sin(plan.rotation.y), 0, Math.cos(plan.rotation.y)); return { ziel: plan.position.clone().add(V(0, 3.1, 0)), pos: plan.position.clone().addScaledVector(n, 11.5).add(V(0, 4.1, 0)) }; }
+    if (key === 'lager') return { ziel: lager.position.clone().add(V(0, 2.2, 0)), pos: lager.position.clone().add(V(0, 4.6, 15)) };
+    const tafel = { hallenplan: plan, programm }[key];
+    if (tafel) { const n = V(Math.sin(tafel.rotation.y), 0, Math.cos(tafel.rotation.y)); return { ziel: tafel.position.clone().add(V(0, 3.1, 0)), pos: tafel.position.clone().addScaledVector(n, 11.5).add(V(0, 4.1, 0)) }; }
     if (key === 'meister') { const w = weltPos(stationen.s5.meister); return { ziel: w.clone().add(V(0, 1.0, 0)), pos: w.clone().add(V(2, 3.2, 8.8)) }; }
     if (key === 'anlagen') { const w = weltPos(katze); return { ziel: V(w.x, 10.5, w.z), pos: V(w.x + 7, 14.5, w.z + 19) }; }
     if (key === 'mischung') { const w = weltPos(teil); return { ziel: w.clone().add(V(1.6, 1.6, 0)), pos: w.clone().add(V(3.4, 4.6, 11.5)) }; }
