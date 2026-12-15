@@ -49,7 +49,7 @@ ok(namen(weg(modell(K('Angaben vollständig?'), F))) === 'Start > Angaben vollst
 ok(/Nacharbeiten/.test(namen(weg(modell(K('Materielle Abweichung?'), F)))), 'Negativ gefragt: nein ist der Regelfall');
 ok(/Nacharbeiten/.test(namen(weg(modell(K('Anfrage zurückziehen?'), F)))), 'Auch „zurückziehen" ist nicht der Regelfall');
 ok(/Weitermachen/.test(namen(weg(modell(K('Produkt vorrätig?'), F)))), '„vorrätig" ist kein „rot"');
-ok(['Warnungen (gelb)?', 'Rückfrage nötig?', 'Frist überschritten?'].every(t => /Nacharbeiten/.test(namen(weg(modell(K(t), F))))), 'Warnung, Rückfrage und überschrittene Frist sind nicht der Regelfall');
+ok(['Warnungen (gelb)?', 'Rückfrage nötig?', 'Frist überschritten?', 'Andere Bankverbindung als im Register?'].every(t => /Nacharbeiten/.test(namen(weg(modell(K(t), F))))), 'Warnung, Rückfrage und überschrittene Frist sind nicht der Regelfall');
 ok(/Weitermachen/.test(namen(weg(modell(K('Prüfung ohne Fehler?'), F)))), '„ohne Fehler" ist der gute Fall');
 ok(/Weitermachen/.test(namen(weg(modell(K('Textebene vorhanden?'), F.map(f => f[2] === 'nein' ? [f[0], f[1], 'nein, Scan'] : f))))), 'Ein Nein mit Zusatz ist auch ein Nein');
 
@@ -110,6 +110,8 @@ ok(Object.keys(je).length === Math.ceil(v.weg.length / 5), 'In so vielen Zeilen 
 const gefaehrlich = svg(modell([['s', 'startEvent', 'A &#60;img src=x onerror=1&#62;'], ['e', 'endEvent', 'Ende']], [['s', 'e']]), {});
 ok(!/<img/.test(gefaehrlich) && /&lt;img/.test(gefaehrlich), 'Namen aus dem Modell sind maskiert');
 ok(!/NaN|undefined/.test(bild + gefaehrlich), 'Keine Lücken in den Koordinaten');
+const pfeiltext = svg(modell([['s', 'startEvent', 'Start'], ['a', 'userTask', 'A'], ['b', 'userTask', 'B'], ['e', 'endEvent', 'Ende']], [['s', 'a'], ['a', 'b', 'nach Anhang'], ['b', 'e']]), {});
+ok(!/nach Anhang/.test(pfeiltext) && />ja<\/text>/.test(bild), 'Text am Pfeil nur hinter einer Entscheidung');
 
 /* ── 6) Der Satz darunter ── */
 ok(new RegExp(`${v.weg.length} von ${v.gesamt} Elementen`).test(E.peHinweis(v)), 'Sagt, wie viel gezeigt wird');

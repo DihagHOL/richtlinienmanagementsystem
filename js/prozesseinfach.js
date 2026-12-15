@@ -25,7 +25,7 @@
  */
 
 /* Fragen, bei denen „nein" der gute Fall ist. „Ohne Fehler?" zählt nicht dazu. */
-const PE_NEGATIV = /fehl(t|en|er)|abweich|\b(rot|gelb)\b|warnung|verstoß|beanstand|störung|rückfrage|überschritten|m(a|ä)ngel|unklar|überfällig|verspätet|zurückziehen|stornier|ablehn|abbrech|gesperrt|\bkeine?\b|\bnicht\b/i;
+const PE_NEGATIV = /fehl(t|en|er)|abweich|\b(rot|gelb)\b|warnung|verstoß|beanstand|störung|rückfrage|überschritten|m(a|ä)ngel|unklar|überfällig|verspätet|zurückziehen|stornier|ablehn|abbrech|gesperrt|\bkeine?\b|\bnicht\b|\bandere\S*\s.*\bals\b/i;
 
 /** Alles, was von hier aus erreichbar ist, ohne durch `tabu` zu gehen. */
 function _peReichweite(id, beiId, tabu) {
@@ -194,7 +194,8 @@ function peSvg(r, opt) {
   const pfeil = (d) => `<path d="${d}" fill="none" stroke="#1A2644" stroke-width="1.6" marker-end="url(#pe-spitze)"/>`;
   const linien = felder.slice(0, -1).map((f, i) => {
     const z = felder[i + 1], von = f.x + f.halb, nach = z.x - z.halb - 2;
-    const label = f.k.weiter ? peZeilen(f.k.weiter, 14, 2) : [];
+    // Nur an der Entscheidung: Zwischen zwei Aufgaben ist kein Platz für Text, und dort gibt es nichts zu wählen.
+    const label = f.form === 'raute' && f.k.weiter ? peZeilen(f.k.weiter, 14, 2) : [];
     const beschriftung = label.length ? text(von + 6, f.y - 6 - (label.length - 1) * 13, label, { a: 'start', g: 11, d: 13, f: '#8A6100', w: 700 }) : '';
     if (z.y === f.y) return pfeil(`M${von} ${f.y}H${nach}`) + beschriftung;
     // Zeilenwechsel: rechts hinaus, zwischen den Zeilen zurück, links hinein
