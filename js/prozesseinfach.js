@@ -15,11 +15,13 @@
  * Seite an, damit es im Test und für den Bild-Export gleich läuft.
  *
  * Welcher Ausgang ist der Regelfall?
- *   1. Der Standardfluss, wenn er im Modell gesetzt ist (Schrägstrich am Pfeil, im
- *      Modeler „Pfeil für alle anderen Fälle“). So legt der Verfasser den Regelweg fest.
- *   2. Sonst nur Ausgänge, die ohne Rückweg zu einem guten Ergebnis führen.
- *   3. Bei ja/nein „ja“, bei einer negativ gestellten Frage („Abweichung?“) „nein“.
- *   4. Sonst der Ausgang, nach dem noch am meisten kommt.
+ *   1. Nur Ausgänge, die ohne Rückweg zu einem guten Ergebnis führen.
+ *   2. Bei ja/nein „ja“, bei einer negativ gestellten Frage („Abweichung?“) „nein“.
+ *   3. Endet „ja“ gleich und beginnt nach „nein“ der eigentliche Ablauf, gilt „nein“
+ *      („Kleinbetrag?“, „Archiv-Mail?“): Das „ja“ ist dann die Ausnahme.
+ *   4. Ohne ja und nein der Ausgang, nach dem noch am meisten kommt.
+ * Der Standardfluss des Modells zählt nicht: Er heißt in BPMN „in allen anderen
+ * Fällen“ und liegt im Bestand meist auf „nein“.
  */
 
 /* Fragen, bei denen „nein" der gute Fall ist. „Ohne Fehler?" zählt nicht dazu. */
@@ -41,17 +43,19 @@ function _peReichweite(id, beiId, tabu) {
 function _peRegelfall(k, beiId, gegangen) {
   let kand = k.aus.map((a, i) => {
     const r = _peReichweite(a.nach, beiId, gegangen);
-    return { a, i, n: r.size, gut: [...r].some(x => beiId[x].art === 'ende') };
+    return { a, i, r, n: r.size, gut: [...r].some(x => beiId[x].art === 'ende') };
   }).filter(x => x.n);
   if (!kand.length) return null;
-  const standard = kand.find(x => x.a.standard);
-  if (standard) return standard.a;
   if (kand.some(x => x.gut)) kand = kand.filter(x => x.gut);
   if (kand.length === 1) return kand[0].a;
   // „nein, Scan" ist auch ein Nein.
   const mit = (re) => kand.find(x => re.test(String(x.a.label || '').trim()));
   const ja = mit(/^ja\b/i), nein = mit(/^nein\b/i);
-  if (ja && nein) return (PE_NEGATIV.test(String(k.name).replace(/\bohne\s+\S+/gi, '')) ? nein : ja).a;
+  if (ja && nein) {
+    if (PE_NEGATIV.test(String(k.name).replace(/\bohne\s+\S+/gi, ''))) return nein.a;
+    const abkuerzung = nein.n >= 6 && nein.n >= 2 * ja.n && !nein.r.has(ja.a.nach);
+    return (abkuerzung ? nein : ja).a;
+  }
   return kand.slice().sort((x, y) => y.n - x.n || x.i - y.i)[0].a;
 }
 
@@ -62,7 +66,7 @@ function _peNurKnoten(k) { return (k.art === 'frage' || k.art === 'parallel') &&
  * Der Regelweg eines Ablaufs.
  *
  * @param {{schritte:Array}} a  Ergebnis von prozessAblauf
- * @returns {{weg:Array, ergebnisse:Array, gesamt:number, rollen:number}}
+ * @returns {{weg:Array, ergebnisse:Array, gesamt:number, lose:number, rollen:number}}
  *   weg: { id, art, name, bahn, weiter, neben: [{ label, text, art }] }
  *   ergebnisse: die übrigen Enden, { name, art }
  */
@@ -70,7 +74,10 @@ function peRegelweg(a) {
   const alle = ((a && a.schritte) || []);
   const beiId = {};
   alle.forEach(s => { beiId[s.id] = s; });
-  const start = alle.find(s => s.art === 'start') || alle[0];
+  // Mehrere Auslöser: der, von dem aus am meisten folgt.
+  const keine = new Set();
+  const start = alle.filter(s => s.art === 'start').map(s => ({ s, n: _peReichweite(s.id, beiId, keine).size }))
+    .reduce((b, x) => (!b || x.n > b.n ? x : b), null)?.s || alle[0];
   const roh = [], gegangen = new Set();
   for (let k = start; k;) {
     gegangen.add(k.id);
@@ -96,7 +103,8 @@ function peRegelweg(a) {
   }));
   const ergebnisse = alle.filter(s => (s.art === 'ende' || s.art === 'abbruch') && platz[s.id] === undefined && !s.unerreichbar)
     .map(s => ({ name: s.name || 'Ende', art: s.art }));
-  return { weg, ergebnisse, gesamt: alle.length, rollen: new Set(alle.map(s => s.bahn).filter(Boolean)).size };
+  return { weg, ergebnisse, gesamt: alle.length, lose: alle.filter(s => s.unerreichbar).length,
+    rollen: new Set(alle.map(s => s.bahn).filter(Boolean)).size };
 }
 
 /* ── Zeichnen ── */
@@ -234,6 +242,7 @@ function peSvg(r, opt) {
 function peHinweis(r) {
   const gezeigt = r.weg.length, rest = r.gesamt - gezeigt;
   return (rest > 0 ? `Gezeigt ist der Regelweg: ${gezeigt} von ${r.gesamt} Elementen. Ausnahmen stehen als Stichwort unter der Entscheidung.` : 'Der Ablauf hat keine Abzweigungen, gezeigt ist alles.')
+    + (r.lose ? ` ${r.lose} ${r.lose === 1 ? 'Element ist' : 'Elemente sind'} im Modell nicht mit dem Auslöser verbunden und ${r.lose === 1 ? 'fehlt' : 'fehlen'} hier.` : '')
     + (r.ergebnisse.length ? ` Andere Ergebnisse: ${[...new Set(r.ergebnisse.map(e => e.name))].join(', ')}.` : '');
 }
 

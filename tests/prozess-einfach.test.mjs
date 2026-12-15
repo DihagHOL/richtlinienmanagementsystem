@@ -66,7 +66,16 @@ const arten = weg(modell([['s', 'startEvent', 'Start'], ['g', 'exclusiveGateway'
   [['s', 'g'], ['g', 'k', 'klein'], ['g', 'a', 'groß'], ['a', 'b'], ['b', 'e']]));
 ok(/Erfassen > Buchen > Gebucht$/.test(namen(arten)), 'Ohne ja und nein: der Ausgang, nach dem am meisten kommt');
 const gesetzt = weg(modell(K('Angaben vollständig?'), F.map(f => f[1] === 'b' ? [...f, true] : f)));
-ok(/Nacharbeiten/.test(namen(gesetzt)), 'Ein gesetzter Standardfluss geht vor');
+ok(/Weitermachen/.test(namen(gesetzt)), 'Der Standardfluss heißt „in allen anderen Fällen" und legt den Regelweg nicht fest');
+const kette = ['a', 'b', 'c', 'd', 'f'];
+const ausnahme = (frageText) => weg(modell([['s', 'startEvent', 'Start'], ['g', 'exclusiveGateway', frageText], ['k', 'endEvent', 'Ausgenommen'], ...kette.map(x => [x, 'userTask', 'Schritt ' + x]), ['e', 'endEvent', 'Erledigt']],
+  [['s', 'g'], ['g', 'k', 'ja'], ['g', 'a', 'nein'], ['a', 'b'], ['b', 'c'], ['c', 'd'], ['d', 'f'], ['f', 'e']]));
+ok(/Erledigt$/.test(namen(ausnahme('Kleinbetrag?'))), 'Endet „ja" gleich und folgt nach „nein" der Ablauf, gilt „nein"');
+const starts = weg(modell([['s1', 'startEvent', 'Nebenher'], ['s2', 'startEvent', 'Antrag geht ein'], ['a', 'userTask', 'Prüfen'], ['b', 'userTask', 'Buchen'], ['e', 'endEvent', 'Fertig']],
+  [['s1', 'b'], ['s2', 'a'], ['a', 'b'], ['b', 'e']]));
+ok(starts.weg[0].name === 'Antrag geht ein', 'Bei mehreren Auslösern der, von dem aus am meisten folgt');
+const lose = weg(modell([['s', 'startEvent', 'Start'], ['e', 'endEvent', 'Fertig'], ['x', 'userTask', 'Lose']], [['s', 'e']]));
+ok(/1 Element ist im Modell nicht mit dem Auslöser verbunden und fehlt hier\./.test(E.peHinweis(lose)), 'Lose Elemente werden genannt, nicht verschwiegen');
 
 /* ── 3) Zusammenführen, Parallelität, Endlosschleife, leeres Modell ── */
 const par = weg(modell([['s', 'startEvent', 'Start'], ['p', 'parallelGateway', ''], ['a', 'userTask', 'A tun'], ['b', 'userTask', 'B tun'], ['q', 'parallelGateway', ''], ['e', 'endEvent', 'Fertig']],
