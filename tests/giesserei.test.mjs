@@ -200,6 +200,7 @@ console.log('Rahmen');
 const q = lies('js/giesserei.js');
 const vf = lies('js/vorfuehrung.js');
 ok(/async function gzVorfuehren\(\) \{\n  if \(!vfDarf\(\)\)/.test(q), 'Nur Admins starten die Halle');
+ok(/await _vfDatenLaden\(\);[^\n]*\n  const gesp = /.test(q), 'Die gespeicherte Wahl wird erst gelesen, wenn die Landkarte da ist');
 ok(/typeof gzStartZeile === 'function' \? gzStartZeile\(\) : ''/.test(vf), 'Der Einstieg steht in der Startblase der Vorführung');
 ok(/if \(typeof gzBuehneWeg === 'function'\) gzBuehneWeg\(\);/.test(vf.slice(vf.indexOf('function vfEnde'))), 'Mit der Vorführung verschwindet die Halle');
 ok(/kk\.vorfuehrung = Object\.assign\(\{\}, alt, \{ kette, luecke \}\)/.test(vf), 'Die Wahl der Karte überschreibt die der Halle nicht');

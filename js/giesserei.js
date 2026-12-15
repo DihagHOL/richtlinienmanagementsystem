@@ -378,10 +378,10 @@ function gzWahlAendern(feld, wert) {
 /** Der Knopf in der Startblase: Auswahl für die Halle zeigen. */
 async function gzVorfuehren() {
   if (!vfDarf()) { if (typeof toast === 'function') toast('Die Vorführung ist nur für Admins.', 'error'); return; }
-  const gesp = ((_vfKonzern() || {}).vorfuehrung || {}).giesserei || {};
   const sel = (document.getElementById('vf-kette') || {}).value || '';
-  _gzWahl = { kette: gesp.kette || sel, a: gesp.a || '', b: gesp.b || '', geaendert: false };
   if (!_vfLauf) { await _vfDatenLaden(); await _vfKarte(true); _vfBuehneAuf(''); }
+  const gesp = ((_vfKonzern() || {}).vorfuehrung || {}).giesserei || {};   // erst nach dem Laden, sonst fehlt die gespeicherte Wahl
+  _gzWahl = { kette: gesp.kette || sel, a: gesp.a || '', b: gesp.b || '', geaendert: false };
   _gzBlase(_gzStartHtml());
 }
 
@@ -940,21 +940,24 @@ function _gzAufbauen(lib) {
       if (unter) { const u = passend(unter, 350, 600, 32, 20); schreibe(umbruch(unter, 350, 2), 54, y + zh / 2 + 62, u * 1.15); }
       return y;
     };
-    // Karten nebeneinander; leer = freier Platz im Fokus
+    // Karten zu viert nebeneinander, bis zu zwei Reihen: so bleiben lange Namen lesbar. Leer = freier Platz im Fokus
     const karten = (y, liste, frei, farbe) => {
-      const gezeigt = liste.slice(0, 8), n = Math.max(gezeigt.length + frei, 4), feld = (x1 - x0) / n, b = feld - 16, ph = zh - 56;
-      const karte = (j) => { c.beginPath(); c.roundRect(x0 + j * feld, y + 28, b, ph, 14); };
+      const gezeigt = liste.slice(0, 8), alle = Math.min(8, gezeigt.length + frei), rn = alle > 4 ? 2 : 1;
+      const feld = (x1 - x0) / 4, b = feld - 16, ph = (zh - 40 - (rn - 1) * 14) / rn;
+      const ort = (j) => ({ x: x0 + (j % 4) * feld, y: y + 20 + Math.floor(j / 4) * (ph + 14) });
+      const karte = (j) => { const p = ort(j); c.beginPath(); c.roundRect(p.x, p.y, b, ph, 14); };
       gezeigt.forEach((name, j) => {
         c.fillStyle = farbe; karte(j); c.fill();
         const text = j === 7 && liste.length > 8 ? `und ${liste.length - 7} weitere` : name;
         c.fillStyle = '#ffffff';
-        const g = passend(text, b - 28, 700, 36, 17);
-        schreibe(umbruch(text, b - 28, 4), x0 + j * feld + 14, y + 28 + ph / 2, g * 1.15);
+        const p = ort(j), g = passend(text, b - 32, 700, 40, 17);
+        schreibe(umbruch(text, b - 32, rn > 1 ? 2 : 4), p.x + 16, p.y + ph / 2, g * 1.12);
       });
       c.setLineDash([14, 10]); c.lineWidth = 4; c.strokeStyle = farbe;
-      for (let j = gezeigt.length; j < gezeigt.length + frei; j++) {
+      for (let j = gezeigt.length; j < alle; j++) {
         karte(j); c.stroke();
-        c.fillStyle = farbe; c.font = '700 34px Exo, sans-serif'; c.textAlign = 'center'; c.fillText('frei', x0 + j * feld + b / 2, y + 28 + ph / 2); c.textAlign = 'left';
+        const p = ort(j);
+        c.fillStyle = farbe; c.font = '700 38px Exo, sans-serif'; c.textAlign = 'center'; c.fillText('frei', p.x + b / 2, p.y + ph / 2); c.textAlign = 'left';
       }
       c.setLineDash([]);
       if (!gezeigt.length && !frei) { c.fillStyle = farbe; c.font = '700 40px Exo, sans-serif'; c.fillText('noch keiner', x0 + 14, y + zh / 2); }
@@ -963,7 +966,8 @@ function _gzAufbauen(lib) {
     karten(zeile(0, '#F08300', 'Kurzfristig: die Hebel', 'täglich mehrfach'), prog.fokus, frei, '#F08300');
     karten(zeile(1, '#17509E', 'Schon im Betrieb', ''), prog.betrieb, 0, '#17509E');
     const s = prog.kette ? prog.kette.schritte : [], y = zeile(2, '#1A2644', 'Danach: die ganze Kette', prog.kette ? prog.kette.name : '');
-    const feld = Math.min(300, (x1 - x0) / Math.max(1, s.length)), spitze = Math.min(30, feld * 0.14), py = y + 40, ph = zh - 80;
+    // Die Namen stehen abwechselnd über und unter den Pfeilen, jeder hat so zwei Felder Breite
+    const feld = Math.min(340, (x1 - x0) / Math.max(1, s.length)), spitze = Math.min(30, feld * 0.14), ph = 66, py = y + (zh - ph) / 2;
     const farben = { fokus: '#F08300', betrieb: '#17509E', beschrieben: '#1A2644' };
     s.forEach((o, j) => {
       const x = x0 + j * feld, pw = feld - 8, farbe = farben[o.stand];
@@ -972,9 +976,13 @@ function _gzAufbauen(lib) {
       c.lineTo(x + pw - spitze, py + ph); c.lineTo(x, py + ph); c.lineTo(x + spitze, py + ph / 2); c.closePath();
       c.fillStyle = farbe || '#ffffff'; c.fill();
       if (!farbe) { c.lineWidth = 4; c.strokeStyle = '#8A8F98'; c.setLineDash([12, 9]); c.stroke(); c.setLineDash([]); }
-      c.fillStyle = farbe ? '#ffffff' : '#1A2644';
-      const tb = pw - spitze * 2 - 14, g = passend(o.name, tb, farbe ? 700 : 600, 30, 15);
-      schreibe(umbruch(o.name, tb, 4), x + spitze + 10, py + ph / 2, g * 1.15);
+      c.fillStyle = farbe || '#5b6470';
+      // Der letzte Name endet rechts am Pfeil und teilt sich den Platz mit dem vorletzten seiner Seite
+      const letzter = s.length > 1 && j === s.length - 1;
+      const tb = (letzter || j === s.length - 3 ? 1.5 : 2) * feld - 20, g = passend(o.name, tb, farbe ? 800 : 600, 38, 17);
+      c.textAlign = letzter ? 'right' : 'left';
+      schreibe(umbruch(o.name, tb, 2), letzter ? x + pw : x + 4, j % 2 ? py + ph + (zh - ph) / 4 : py - (zh - ph) / 4, g * 1.08);
+      c.textAlign = 'left';
     });
   });
   const progTafel = new THREE.Mesh(new THREE.PlaneGeometry(10, 5),
