@@ -163,7 +163,7 @@ ${opt.kopf || ''}
 <h2>1. Fokus</h2>
 ${m.fokus.length ? `<ol>${m.fokus.map(x => zeile('fokus', x, x.offen.length
     ? `<span class="offen">${e(x.offen.map(y => y.text).join(' · '))}</span>` : 'Nichts offen.')).join('')}</ol>`
-  : `<p>Noch kein Prozess im Fokus. Zu beschließen: ${PBM_FOKUS_EMPFOHLEN[0]} bis ${PBM_FOKUS_EMPFOHLEN[1]} Prozesse, die täglich mehrfach angefasst werden.</p><div class="beschluss">Beschluss:</div>`}
+  : `<p>Noch kein Prozess im Fokus. Zu beschließen: ${PBM_FOKUS_EMPFOHLEN[0]} bis ${PBM_FOKUS_EMPFOHLEN[1]} Prozesse, ${e(PZ_FOKUS_WAS)}.</p><div class="beschluss">Beschluss:</div>`}
 <h2>2. Überprüfungen</h2>
 ${m.faellig.length ? `<ol>${m.faellig.map(x => zeile('faellig', x,
     `<span class="offen">${e(PBM_STUFE[x.stufe])}</span>${x.datum ? ` (Termin ${e(_pbmDatum(x.datum))})` : ''}`)).join('')}</ol>` : '<p>Nichts fällig.</p>'}
@@ -224,7 +224,7 @@ function pbmOeffnen() {
         ${kz(z.geltungOffen, 'Geltungsbereich offen', z.geltungOffen > 0)}
       </div>
 
-      <h4 class="pbm-h">1. Fokus <span class="field-hint">(${vonN} bis ${bisN} Prozesse, die täglich mehrfach angefasst werden)</span>
+      <h4 class="pbm-h">1. Fokus <span class="field-hint">(${vonN} bis ${bisN} Prozesse, ${esc(PZ_FOKUS_WAS)})</span>
         ${schreiben ? '<button class="btn btn-outline btn-sm" onclick="pbmFokusDialog()">★ Fokus wählen</button>' : ''}</h4>
       ${m.fokus.length ? `<ol class="pbm-liste">${m.fokus.map(x => punkt('fokus', x, x.offen.length
           ? x.offen.map(y => `<span class="pbm-offen">${esc(y.text)}</span>`).join('') : '<span class="field-hint">Nichts offen.</span>')).join('')}</ol>`
@@ -342,7 +342,7 @@ function pbmFokusDialog() {
       <button class="modal-close" onclick="pbmOeffnen()">×</button>
     </div>
     <div class="modal-body">
-      <p class="field-hint" style="margin:0 0 10px">Angekreuzt heißt Priorität hoch. Empfohlen sind ${vonN} bis ${bisN} Prozesse, die täglich mehrfach angefasst werden.
+      <p class="field-hint" style="margin:0 0 10px">Angekreuzt heißt Priorität hoch. Empfohlen sind ${vonN} bis ${bisN} Prozesse, ${esc(PZ_FOKUS_WAS)}.
         Wer herausfällt, ist danach nicht mehr priorisiert.</p>
       ${gruppen.map(g => `<details class="pbm-gruppe"${g.ps.some(pzIstFokus) ? ' open' : ''}><summary><b>${esc(g.titel)}</b>
           <span class="field-hint">${g.ps.length} Prozess${g.ps.length === 1 ? '' : 'e'}${g.ps.some(pzIstFokus) ? `, ${g.ps.filter(pzIstFokus).length} im Fokus` : ''}</span></summary>

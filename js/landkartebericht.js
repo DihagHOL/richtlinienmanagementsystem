@@ -104,7 +104,7 @@ function lkBerichtDaten(daten, werk, opt) {
   const offen = [];
   if (ohneEigner.length) offen.push({ titel: 'Prozesseigner benennen', text: `${ohneEigner.length} von ${ketten.length} Ketten ${ohneEigner.length === 1 ? 'hat' : 'haben'} noch keinen Prozesseigner: ${liste(ohneEigner)}.` });
   if (ketten.length) offen.push({ titel: 'Ziel aus der Unternehmensstrategie', text: ketten.length === 1 ? 'Für die Kette noch offen.' : `Für alle ${ketten.length} Ketten noch offen.` });
-  if (ketten.length && !fokus.length) offen.push({ titel: 'Fokus', text: 'Noch kein Prozess im Fokus. Das Prozess-Board wählt 6 bis 8 Prozesse, die täglich mehrfach angefasst werden.' });
+  if (ketten.length && !fokus.length) offen.push({ titel: 'Fokus', text: 'Noch kein Prozess im Fokus. Das Prozess-Board wählt 6 bis 8 Prozesse, die täglich mehrfach angefasst werden oder große Wirkung haben, zum Beispiel der Investitionsprozess.' });
   if (ohneKpi.length) offen.push({ titel: 'Kennzahl je Kette', text: `Für ${ohneKpi.length} von ${ketten.length} Ketten offen. Eine Kennzahl je Kette genügt, etwa die Durchlaufzeit.` });
   if (ohneStandard.length) offen.push({ titel: 'Standardisierungsgrad', text: `Für ${ohneStandard.length} von ${ketten.length} Ketten offen (gruppeneinheitlich, einheitlicher Rahmen oder werksspezifisch).` });
   if (geltungOffen.length) offen.push({ titel: 'Geltungsbereich', text: `Bei ${eins(geltungOffen.length, 'Kachel', 'Kacheln')} ist noch offen, für welche Gesellschaften sie gelten.` });

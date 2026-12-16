@@ -164,15 +164,14 @@ const _gzKurz = (name) => String(name || '').replace(/\s*\([^)]*\)\s*$/, '');
 /**
  * Das Modelllager: je Kette ein Fach, je Prozess ein Kasten, mit oder ohne
  * Ablauf. Ein Prozess zählt einmal; was direkt unter keiner Kette steht, liegt
- * im letzten Fach. Als Beispiel für das Suchen dient der erste Prozess im
- * Fokus, der nicht ohnehin durch die Halle begleitet (wahl).
+ * im letzten Fach. Das Beispiel für das Suchen ist dasselbe wie in der
+ * Beschreibung des Fokus (PZ_FOKUS_BEISPIEL).
  * → { faecher: [{ name, farbe, kaesten: [bool] }], prozesse, beschrieben,
  *     beispiel: { fach, kasten, bereich, kette, nr, name, beschrieben } | null }
  */
-function gzErkannt(wahl) {
+function gzErkannt() {
   const gesehen = new Set();
   const faecher = [];
-  const b = gzBeispiele(wahl), begleitet = b ? [b.x.s[b.ia].kachel.id, b.x.s[b.ib].kachel.id] : [];
   let beispiel = null;
   const ketten = lkKacheln().filter(k => lkIstKette(k) && !lkIstAbgeloest(k));
   lkBaender().forEach(b2 => ketten.filter(k => k.band === b2.key).forEach(k => {
@@ -180,7 +179,7 @@ function gzErkannt(wahl) {
     lkKettenSchritte(k).forEach(s => {
       const key = s.werk + ':' + s.kachel.id;
       if (gesehen.has(key)) return;
-      if (!beispiel && typeof pzIstFokus === 'function' && pzIstFokus(s.kachel) && !begleitet.includes(s.kachel.id)) {
+      if (!beispiel && typeof PZ_FOKUS_BEISPIEL !== 'undefined' && s.kachel.id === PZ_FOKUS_BEISPIEL.id) {
         beispiel = { fach: faecher.length, kasten: kaesten.length, bereich: b2.titel || '', kette: _gzKurz(k.name),
           nr: lkNrText(s.kachel), name: s.kachel.name, beschrieben: s.modelle > 0 };
       }
@@ -197,15 +196,18 @@ function gzErkannt(wahl) {
 /**
  * Das Gießprogramm: was im Fokus steht (Priorität hoch), was schon in Betrieb
  * ist, und die Beispielkette als Ganzes. Die empfohlene Zahl kommt aus der
- * Board-Mappe. → { fokus, betrieb, empfohlen: [von, bis] | null, kette: { name, schritte: [{ name, stand }] } | null }
+ * Board-Mappe. Das Prozessmanagement selbst ist kein Hebel und fehlt hier. Ist
+ * sonst keiner gewählt, steht das Beispiel aus der Beschreibung da, als Beispiel
+ * gekennzeichnet. → { fokus, beispiel, betrieb, empfohlen: [von, bis] | null, kette: { name, schritte: [{ name, stand }] } | null }
  */
+const GZ_KEIN_HEBEL = ['prozessmanagement', 'betrieb-des-rms'];
 function gzProgramm(wahl) {
   const prozesse = lkKacheln().filter(lkIstProzess);
-  const imFokus = (k) => typeof pzIstFokus === 'function' && pzIstFokus(k);
+  const imFokus = (k) => typeof pzIstFokus === 'function' && pzIstFokus(k) && !GZ_KEIN_HEBEL.includes(k.id);
   const laeuft = (k) => typeof pzStatus === 'function' && pzStatus(k) === 'ausgerollt';
-  const b = gzBeispiele(wahl);
+  const b = gzBeispiele(wahl), fokus = prozesse.filter(imFokus).map(k => _gzKurz(k.name));
   return {
-    fokus: prozesse.filter(imFokus).map(k => _gzKurz(k.name)),
+    fokus, beispiel: !fokus.length && typeof PZ_FOKUS_BEISPIEL !== 'undefined' ? PZ_FOKUS_BEISPIEL.name : '',
     betrieb: prozesse.filter(k => laeuft(k) && !imFokus(k)).map(k => _gzKurz(k.name)),
     empfohlen: typeof PBM_FOKUS_EMPFOHLEN !== 'undefined' ? PBM_FOKUS_EMPFOHLEN : null,
     kette: b ? { name: _gzKurz(b.x.k.name), schritte: b.x.s.map(o => ({ name: _gzKurz(o.kachel.name),
@@ -262,15 +264,15 @@ function gzRoute(wahl) {
     text: 'Jede Kette läuft vom Auslöser bis zum Ergebnis, über Abteilungen und Standorte hinweg.',
     aufbau: () => _vfKarte(true), ziel: () => _vfEl('#prozesse-mount .lk-karte') }));
 
-  const er = gzErkannt(wahl), pr = gzProgramm(wahl), bsp = er.beispiel;
+  const er = gzErkannt(), pr = gzProgramm(wahl), bsp = er.beispiel;
   halte.push(_gz3d('lager', { key: 'lager', titel: 'Modelllager = erkannte Prozesse',
     text: 'Gesucht wird von oben: Bereich, Kette vom Auslöser bis zum Ergebnis, Prozess. Jeder hat Nummer und Platz.'
       + ` Erkannt: ${_vfMehrzahl(er.prozesse, 'Prozess', 'Prozesse')}, ${er.beschrieben} davon mit Ablauf.`
       + (bsp ? ` Beispiel: ${[bsp.bereich, bsp.kette, `${bsp.nr} ${bsp.name}`.trim()].filter(Boolean).join(', ')}.` : '') }));
 
   halte.push(_gz3d('programm', { key: 'programm', titel: 'Gießprogramm = Priorität',
-    text: 'Nicht alles auf einmal. Kurzfristig die Hebel: was täglich mehrfach läuft. Danach die ganze Kette.'
-      + ` Im Fokus: ${pr.fokus.length || 'noch keiner'}${pr.empfohlen ? `, empfohlen ${pr.empfohlen[0]} bis ${pr.empfohlen[1]}` : ''}. Im Betrieb: ${pr.betrieb.length}.` }));
+    text: `Nicht alles auf einmal. Kurzfristig die Hebel: was täglich mehrfach läuft oder große Wirkung hat${pr.beispiel ? `, zum Beispiel der ${pr.beispiel}` : ''}. Danach die ganze Kette.`
+      + `${pr.fokus.length ? ` Im Fokus: ${pr.fokus.length}.` : ''}${pr.empfohlen ? ` Empfohlen: ${pr.empfohlen[0]} bis ${pr.empfohlen[1]}.` : ''} Im Betrieb: ${pr.betrieb.length}.` }));
 
   halte.push(_gz3d('meister', { key: 'meister', titel: 'Meister = Verantwortliche',
     text: 'Für jede Kette ist eine Person oder Funktion verantwortlich.' + (ketten.length ? ` Benannt: ${mitV} von ${ketten.length}.` : '') }));
@@ -893,7 +895,7 @@ function _gzAufbauen(lib) {
 
   /* Modelllager an der Rückwand: je Kette ein Fach, je Prozess ein Kasten. Holz mit Ablauf, grau nur erkannt, blau das Beispiel */
   const lager = new THREE.Group(); lager.position.set(-17, 0, -21.4); scene.add(lager);
-  const erkannt = gzErkannt(_gzWahl), suche = erkannt.beispiel;
+  const erkannt = gzErkannt(), suche = erkannt.beispiel;
   const fachN = Math.max(1, erkannt.faecher.length), fachB = Math.min(0.46, 12 / fachN), lagerB = Math.max(4, fachN * fachB);
   const reihen = Math.min(12, Math.max(4, ...erkannt.faecher.map(f => f.kaesten.length))), reiheH = 4.2 / reihen, lagerY = 0.75;
   for (const x of [-lagerB / 2 - 0.12, lagerB / 2 + 0.12]) for (const z of [-0.4, 0.4]) lager.add(box(0.14, 6.6, 0.14, stahl, x, 3.3, z));
@@ -959,7 +961,7 @@ function _gzAufbauen(lib) {
       return y;
     };
     // Karten zu viert nebeneinander, bis zu zwei Reihen: so bleiben lange Namen lesbar. Leer = freier Platz im Fokus
-    const karten = (y, liste, frei, farbe) => {
+    const karten = (y, liste, frei, farbe, beispiel) => {
       const gezeigt = liste.slice(0, 8), alle = Math.min(8, gezeigt.length + frei), rn = alle > 4 ? 2 : 1;
       const feld = (x1 - x0) / 4, b = feld - 16, ph = (zh - 40 - (rn - 1) * 14) / rn;
       const ort = (j) => ({ x: x0 + (j % 4) * feld, y: y + 20 + Math.floor(j / 4) * (ph + 14) });
@@ -975,13 +977,20 @@ function _gzAufbauen(lib) {
       for (let j = gezeigt.length; j < alle; j++) {
         karte(j); c.stroke();
         const p = ort(j);
-        c.fillStyle = farbe; c.font = '700 38px Exo, sans-serif'; c.textAlign = 'center'; c.fillText('frei', p.x + b / 2, p.y + ph / 2); c.textAlign = 'left';
+        c.fillStyle = farbe;
+        if (beispiel && j === gezeigt.length) {
+          c.globalAlpha = 0.18; karte(j); c.fill(); c.globalAlpha = 1; c.fillStyle = '#1A2644';
+          c.font = '600 28px Exo, sans-serif'; c.fillText('zum Beispiel', p.x + 16, p.y + ph / 2 - 24);
+          passend(beispiel, b - 32, 800, 38, 17); c.fillText(beispiel, p.x + 16, p.y + ph / 2 + 18);
+          continue;
+        }
+        c.font = '700 38px Exo, sans-serif'; c.textAlign = 'center'; c.fillText('frei', p.x + b / 2, p.y + ph / 2); c.textAlign = 'left';
       }
       c.setLineDash([]);
       if (!gezeigt.length && !frei) { c.fillStyle = farbe; c.font = '700 40px Exo, sans-serif'; c.fillText('noch keiner', x0 + 14, y + zh / 2); }
     };
     const frei = prog.empfohlen ? Math.max(0, prog.empfohlen[0] - prog.fokus.length) : 0;
-    karten(zeile(0, '#F08300', 'Kurzfristig: die Hebel', 'täglich mehrfach'), prog.fokus, frei, '#F08300');
+    karten(zeile(0, '#F08300', 'Kurzfristig: die Hebel', 'täglich mehrfach oder große Wirkung'), prog.fokus, frei, '#F08300', prog.beispiel);
     karten(zeile(1, '#17509E', 'Schon im Betrieb', ''), prog.betrieb, 0, '#17509E');
     const s = prog.kette ? prog.kette.schritte : [], y = zeile(2, '#1A2644', 'Danach: die ganze Kette', prog.kette ? prog.kette.name : '');
     // Die Namen stehen abwechselnd über und unter den Pfeilen, jeder hat so zwei Felder Breite

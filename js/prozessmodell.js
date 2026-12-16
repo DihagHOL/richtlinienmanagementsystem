@@ -330,11 +330,15 @@ function pzPrioInfo(key) { return PZ_PRIO.find(x => x.key === key) || null; }
 
 /* ── Fokus: die Hebel ────────────────────────────────────────────────
  * Priorität „hoch“ heißt Fokus: die wenigen Prozesse, die täglich mehrfach
- * angefasst werden und deshalb zuerst gemacht werden. Karte, Backlog, Bericht
+ * angefasst werden oder große Wirkung haben und deshalb zuerst gemacht werden. Karte, Backlog, Bericht
  * und Board-Mappe zeigen sie zuerst. Was sonst erst identifiziert ist, ruht
  * und wird dort nur gezählt, nicht als Lücke aufgeführt. Gewählt wird im
  * Prozess-Board (js/prozessboard.js). */
 const PZ_FOKUS_PRIO = 'hoch';
+/** Das Beispiel in der Beschreibung (Kachel der Vorlage). Es sagt nichts darüber, was das Board gewählt hat. */
+const PZ_FOKUS_BEISPIEL = { id: 'sap-a2d-invest', name: 'Investitionsprozess' };
+/** Was in den Fokus gehört, überall derselbe Wortlaut: „6 bis 8 Prozesse, …“ */
+const PZ_FOKUS_WAS = `die täglich mehrfach angefasst werden oder große Wirkung haben, zum Beispiel der ${PZ_FOKUS_BEISPIEL.name}`;
 /** Ist der Prozess im Fokus? Nimmt eine Kachel (prioritaet) oder einen Eintrag (prio). */
 function pzIstFokus(x) { return !!x && (x.prio === PZ_FOKUS_PRIO || x.prioritaet === PZ_FOKUS_PRIO); }
 /**
@@ -1469,7 +1473,7 @@ function pzStandardHinweisText(eingabe, erbe) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    pzStandardAnteile, pzStandardHinweisText, PZ_BAUSTEINE, PZ_BAUSTEIN_STUFEN, pzBausteine, pzBausteineCode, pzStandardAusBausteinen, pzBausteineInfo, PZ_FOKUS_PRIO, pzIstFokus, pzFokusOffen, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
+    pzStandardAnteile, pzStandardHinweisText, PZ_BAUSTEINE, PZ_BAUSTEIN_STUFEN, pzBausteine, pzBausteineCode, pzStandardAusBausteinen, pzBausteineInfo, PZ_FOKUS_PRIO, PZ_FOKUS_BEISPIEL, PZ_FOKUS_WAS, pzIstFokus, pzFokusOffen, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
     pzVglNotizenNormal, pzVglNotizZeilen, pzVglNotizenAusText,
     pzPhase, pzNaechstePhase, PZ_PHASEN, pzKarten, pzKriterien, pzAbloesung, pzNachfolgerKandidaten, pzKinderAusText, pzHauptprozesse,
     PZ_POC_ERGEBNIS, PZ_POC_BEWERTUNG, PZ_POC_TEXTZEILE, PZ_POC_KRIT_TEXTZEILE, pzPocNormal, pzPocLeer, pzPocStand, pzPocKurz,

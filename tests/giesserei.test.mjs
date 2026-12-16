@@ -138,25 +138,30 @@ console.log('Erkennen und Reihenfolge');
   ok(e.prozesse === 4 && e.beschrieben === 2, `Modelllager: jeder Prozess einmal, mit und ohne Ablauf (${e.prozesse}/${e.beschrieben})`);
   ok(e.faecher.map(f => f.name + ':' + f.kaesten.length).join() === 'Planung bis Lieferung:1,Guss:0,Bedarf bis Zahlung:3', 'Je Kette ein Fach in der Reihenfolge der Karte, auch das leere');
   ok(/Erkannt: 4 Prozesse, 2 davon mit Ablauf\./.test(t('lager')), 'Der Halt nennt beide Zahlen aus der Karte');
-  ok(e.beispiel === null && !/Beispiel:/.test(t('lager')), 'Ohne Fokus kein Beispiel im Modelllager');
-  const bsp = w(`(() => { const k = lkKachelVonId('p-bestellen'); k.prioritaet = 'hoch'; const r = { b: gzErkannt({}).beispiel, text: gzRoute({}).find(h => h.key === 'lager').text }; delete k.prioritaet; return r; })()`);
-  ok(bsp.b && bsp.b.name === 'Bestellen' && bsp.b.kette === 'Bedarf bis Zahlung' && bsp.b.fach === 2 && bsp.b.kasten === 1 && /^P-\d{3}$/.test(bsp.b.nr), `Beispiel ist der Prozess im Fokus, mit Kette, Nummer und Platz (${JSON.stringify(bsp.b)})`);
+  ok(e.beispiel === null && !/Beispiel:/.test(t('lager')), 'Fehlt das Beispiel auf der Karte, steht keins im Modelllager');
+  const bsp = w(`(() => { const alt = PZ_FOKUS_BEISPIEL.id; PZ_FOKUS_BEISPIEL.id = 'p-bestellen'; const r = { b: gzErkannt().beispiel, text: gzRoute({}).find(h => h.key === 'lager').text }; PZ_FOKUS_BEISPIEL.id = alt; return r; })()`);
+  ok(bsp.b && bsp.b.name === 'Bestellen' && bsp.b.kette === 'Bedarf bis Zahlung' && bsp.b.fach === 2 && bsp.b.kasten === 1 && /^P-\d{3}$/.test(bsp.b.nr), `Das Beispiel aus der Beschreibung, mit Kette, Nummer und Platz (${JSON.stringify(bsp.b)})`);
   ok(/Beispiel: .*Bedarf bis Zahlung, P-\d{3} Bestellen\.$/.test(bsp.text), `Der Halt zeigt den Suchweg (${bsp.text.slice(-70)})`);
-  ok(w(`(() => { const k = lkKachelVonId('p-pruefen'); k.prioritaet = 'hoch'; const r = gzErkannt({}).beispiel; delete k.prioritaet; return r; })()`) === null, 'Wer ohnehin durch die Halle begleitet, ist nicht noch das Beispiel');
+  ok(w(`(() => { const k = lkKachelVonId('p-bestellen'); k.prioritaet = 'hoch'; const r = gzErkannt().beispiel; delete k.prioritaet; return r; })()`) === null, 'Der Fokus ändert das Beispiel nicht');
   const rest = w(`(() => { const l = lkKacheln(); l.push({ id: 'p-lose', nr: 20, band: 'kern', name: 'Ohne Kette', geltung: ['AAA'] }); const r = gzErkannt(); l.pop(); return r; })()`);
   ok(rest.prozesse === 5 && rest.faecher[3].name === '' && rest.faecher[3].kaesten.length === 1, 'Ein Prozess ohne Kette fehlt nicht, er liegt im letzten Fach');
 }
 {
   const leer = w(`gzProgramm({})`);
   ok(leer.fokus.length === 0 && leer.betrieb.join() === 'Rechnung prüfen' && leer.empfohlen === null, 'Gießprogramm ohne Fokus: nur was schon läuft');
-  ok(/Im Fokus: noch keiner\. Im Betrieb: 1\./.test(t('programm')), `Ohne Fokus steht „noch keiner“ (${t('programm').slice(-45)})`);
+  ok(leer.beispiel === 'Investitionsprozess' && /oder große Wirkung hat, zum Beispiel der Investitionsprozess\. Danach die ganze Kette\. Im Betrieb: 1\./.test(t('programm')), `Ohne Fokus steht das Beispiel da, als Beispiel (${t('programm').slice(-95)})`);
+  const pm = w(`(() => { const k = lkKachelVonId('p-bestellen'), alt = GZ_KEIN_HEBEL.slice(); GZ_KEIN_HEBEL.push(k.id); k.prioritaet = 'hoch'; const r = gzProgramm({}); delete k.prioritaet; GZ_KEIN_HEBEL.length = 0; GZ_KEIN_HEBEL.push(...alt); return r; })()`);
+  ok(w(`GZ_KEIN_HEBEL.join()`) === 'prozessmanagement,betrieb-des-rms' && !pm.fokus.length && pm.beispiel === 'Investitionsprozess', 'Das Prozessmanagement selbst steht nicht unter den Hebeln');
   ok(leer.kette.name === 'Bedarf bis Zahlung' && leer.kette.schritte.map(s => s.stand).join() === 'beschrieben,offen,betrieb', 'Die Beispielkette als Ganzes, Schritt für Schritt mit Stand');
   w(`const PBM_FOKUS_EMPFOHLEN = [6, 8]; lkKachelVonId('p-bestellen').prioritaet = 'hoch'; lkKachelVonId('p-pruefen').prioritaet = 'hoch';`);
   const voll = w(`gzProgramm({})`);
   ok(voll.fokus.join() === 'Bestellen,Rechnung prüfen' && !voll.betrieb.length && voll.kette.schritte[2].stand === 'fokus', 'Fokus heißt Priorität hoch und steht nicht noch einmal unter Betrieb');
-  ok(/Im Fokus: 2, empfohlen 6 bis 8\. Im Betrieb: 0\./.test(w(`gzRoute({})`).find(h => h.key === 'programm').text), 'Die Empfehlung kommt aus der Board-Mappe');
+  ok(voll.beispiel === '', 'Sobald das Board gewählt hat, verschwindet das Beispiel');
+  ok(/Im Fokus: 2\. Empfohlen: 6 bis 8\. Im Betrieb: 0\./.test(w(`gzRoute({})`).find(h => h.key === 'programm').text), 'Die Empfehlung kommt aus der Board-Mappe');
   ok(w(`(() => { const k = lkKachelVonId('k-einkauf'); k.prioritaet = 'hoch'; const n = gzProgramm({}).fokus.length; delete k.prioritaet; return n; })()`) === 2, 'Eine Kette zählt nicht als Hebel');
   w(`delete lkKachelVonId('p-bestellen').prioritaet; delete lkKachelVonId('p-pruefen').prioritaet;`);
+  const was = w(`PZ_FOKUS_WAS`);
+  ok(['js/landkartebericht.js', 'js/dokumentation.js'].every(f => lies(f).includes(was)) && lies('js/prozessboard.js').split('PZ_FOKUS_WAS').length === 4, `Was in den Fokus gehört, heißt überall gleich: „${was}“`);
   ok(/^const PBM_FOKUS_EMPFOHLEN = \[\d+, \d+\];/m.test(lies('js/prozessboard.js')), 'Die Empfehlung steht an einer Stelle, in js/prozessboard.js');
 }
 
