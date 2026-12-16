@@ -155,7 +155,7 @@ function rmsAssetUrl(datei) {
 function druckKopf(zeile) {
   const rechts = zeile === undefined ? 'Regelwerk-Management' : String(zeile || '');
   return `<div class="druck-kopf" style="display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0 0 16px;padding:0 0 10px;border-bottom:2px solid #17509E">`
-    + `<img src="${rmsAssetUrl('dihag-logo.png')}" alt="DIHAG Integrated Foundry Group" style="height:42px;width:auto">`
+    + `<img src="${rmsAssetUrl('dihag-logo.png')}" alt="DIHAG Industry Group" style="height:42px;width:auto">`
     + (rechts ? `<span style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#6b7280">${rechts}</span>` : '')
     + `</div>`;
 }

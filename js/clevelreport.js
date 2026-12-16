@@ -575,7 +575,7 @@ function _clevelReportHtml(m) {
   <div style="font-family:Arial,Helvetica,sans-serif;color:#1a2644;font-size:13px;line-height:1.45;max-width:760px">
     <div style="border-bottom:3px solid #17509e;padding-bottom:8px;margin-bottom:10px">
       <div style="font-size:19px;font-weight:800">ISMS-Management-Bericht (C-Level)</div>
-      <div style="color:#6b7280;font-size:12px">DIHAG Foundry Group · ISO/IEC 27001:2022 &amp; NIS2 (EU) 2022/2555 · Stand ${esc(stamp)}</div>
+      <div style="color:#6b7280;font-size:12px">DIHAG Industry Group · ISO/IEC 27001:2022 &amp; NIS2 (EU) 2022/2555 · Stand ${esc(stamp)}</div>
     </div>
     <div style="background:${verdict.status === 'ok' ? '#f0fdf4' : verdict.status === 'warn' ? '#fffbeb' : '#fef2f2'};border:1px solid ${_CL_COLORS[verdict.status]}55;border-radius:8px;padding:9px 12px;margin-bottom:12px">
       <b style="color:${_CL_COLORS[verdict.status]}">${_CL_ICON[verdict.status]} Gesamteinschätzung: ${esc(verdict.label)}</b>

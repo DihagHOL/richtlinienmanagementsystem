@@ -1106,7 +1106,7 @@ function wiZertifikatHtml(o) {
 <button class="knopf" onclick="window.print()">🖨 Drucken / als PDF speichern</button>
 <div class="blatt">
   <div class="kopf">
-    <div class="marke">${o.logo ? `<img src="${E(o.logo)}" alt="DIHAG Integrated Foundry Group">` : 'DIHAG · Regelwerk-Management'}</div>
+    <div class="marke">${o.logo ? `<img src="${E(o.logo)}" alt="DIHAG Industry Group">` : 'DIHAG · Regelwerk-Management'}</div>
     <div class="nr">Bescheinigung ${E(nummer)}<br>${E(datum)}</div>
   </div>
   <h1>Teilnahmebescheinigung</h1>

@@ -5,7 +5,8 @@
  * in der Seitenleiste und auf der Bescheinigung. Jetzt zeigt die App das
  * DIHAG-Zeichen (Tiegel im Ring), und alles, was das Haus verlässt oder
  * ausgedruckt wird – Bescheinigungen, Berichte, Druckfassungen – trägt das
- * vollständige Logo „DIHAG Integrated Foundry Group" im Kopf.
+ * vollständige Logo „DIHAG Industry Group" im Kopf (bis 16.12.2026
+ * „Integrated Foundry Group").
  *
  * Die Druckfassungen entstehen per window.open('') + document.write, also
  * ohne eigene Adresse. Das Logo muss dort absolut adressiert sein – sonst
@@ -29,6 +30,9 @@ const U = _require('../js/util.js');
 ok(istPng('assets/dihag-zeichen.png'), 'Das Zeichen (Tiegel im Ring) liegt als PNG in assets/');
 ok(istPng('assets/dihag-logo.png'), 'Das vollständige Logo ebenso');
 
+const alterName = fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js') && /Foundry Group/i.test(lies('js/' + f)));
+ok(!alterName.length, `Der alte Name „Foundry Group" steht nirgends mehr${alterName.length ? ': ' + alterName.join(', ') : ''}`);
+
 /* ── 2) Die App: Zeichen in Anmeldung, Seitenleiste, Favicon ── */
 const html = lies('index.html');
 ok(/<link rel="icon" type="image\/png" href="assets\/dihag-zeichen\.png"\/>/.test(html), 'Das Favicon ist das Zeichen – nicht mehr das Schild-Emoji');
@@ -40,7 +44,7 @@ ok(/\.sidebar-logo img \{ display: block; flex-shrink: 0; \}/.test(lies('css/sty
 /* ── 3) Adresse und Kopf der Druckfassungen ── */
 ok(U.rmsAssetUrl('dihag-logo.png') === 'https://rms.dihag.de/assets/dihag-logo.png', 'Ohne Browser gilt die Live-Adresse – absolut, für Druckfenster ohne eigene Adresse');
 const kopf = U.druckKopf();
-ok(/^<div class="druck-kopf" style="display:flex;/.test(kopf) && /<img src="https:\/\/rms\.dihag\.de\/assets\/dihag-logo\.png" alt="DIHAG Integrated Foundry Group" style="height:42px;width:auto">/.test(kopf),
+ok(/^<div class="druck-kopf" style="display:flex;/.test(kopf) && /<img src="https:\/\/rms\.dihag\.de\/assets\/dihag-logo\.png" alt="DIHAG Industry Group" style="height:42px;width:auto">/.test(kopf),
   'Der Druckkopf: das vollständige Logo, absolut adressiert, in Inline-Stil');
 ok(/Regelwerk-Management<\/span>/.test(kopf), '… rechts „Regelwerk-Management"');
 ok(/ISMS-Bericht<\/span>/.test(U.druckKopf('ISMS-Bericht')) && !/<span/.test(U.druckKopf('')), 'Die Zeile rechts lässt sich ersetzen oder weglassen');
@@ -67,7 +71,7 @@ const M = _require('../js/wissenmodell.js');
 const kurs = { id: 'k1', titel: 'Phishing erkennen', module: [{ titel: 'A' }], fragen: [{}], pflicht: true, wiederholung: 12 };
 const stand = { erledigt: true, am: '2026-09-18', score: 100, ack: { id: '42' } };
 const mit = M.wiZertifikatHtml({ kurs, stand, name: 'Anna Muster', logo: 'https://rms.dihag.de/assets/dihag-logo.png' });
-ok(/<div class="marke"><img src="https:\/\/rms\.dihag\.de\/assets\/dihag-logo\.png" alt="DIHAG Integrated Foundry Group"><\/div>/.test(mit), 'Die Bescheinigung trägt das vollständige Logo im Kopf');
+ok(/<div class="marke"><img src="https:\/\/rms\.dihag\.de\/assets\/dihag-logo\.png" alt="DIHAG Industry Group"><\/div>/.test(mit), 'Die Bescheinigung trägt das vollständige Logo im Kopf');
 ok(/\.marke img \{ display: block; height: 60px; width: auto; \}/.test(mit) && !/<i>R<\/i>/.test(mit), '… als Bild, nicht mehr als „R"-Kästchen');
 const ohne = M.wiZertifikatHtml({ kurs, stand, name: 'Anna Muster' });
 ok(/<div class="marke">DIHAG · Regelwerk-Management<\/div>/.test(ohne) && !/<img/.test(ohne), 'Ohne Adresse steht der Name in Schrift – nie ein leeres Bild');
