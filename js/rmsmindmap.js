@@ -58,7 +58,7 @@ const MM_KAESTEN = [
   { id: 'verantwortung', seite: 'prozess', thema: 'prozesse', titel: 'Verantwortung', icon: '🏛', modus: 'kette',
     punkte: ['Holding, Werk und Rolle im Ablauf', 'Bestätigung je Rolle und Jahr', 'Matrix: wer zuständig ist und wo es fehlt'] },
   { id: 'lebenszyklus',  seite: 'prozess', thema: 'prozesse', titel: 'Lebenszyklus', icon: '📌', modus: 'backlog',
-    punkte: ['IST aufnehmen, SOLL entwerfen, vergleichen, erproben', 'Freigabe über ein Regelwerk je Hauptprozess', 'Backlog mit Priorität und Überprüfung'] },
+    punkte: ['IST aufnehmen, SOLL als Konzept schreiben, erproben, Modell nachziehen', 'Optimierungswächter zeigt, wo sich das Hinsehen lohnt', 'Freigabe über ein Regelwerk je Hauptprozess', 'Backlog mit Priorität und Überprüfung'] },
 
   { id: 'normen',      seite: 'quer', thema: 'normen',
     punkte: ['Normabdeckung aus dem Normbezug der Regelwerke', 'Erklärung zur Anwendbarkeit', 'Audit Report, Reifegrad IT und OT, C-Level-Bericht'] },
@@ -86,8 +86,8 @@ const MM_KAESTEN = [
 const MM_PROZESS_KASTEN = {
   'Prozesslandkarte pflegen (RMS)': 'landkarte',
   'IST-Prozess aufnehmen (RMS)':    'modelle',
-  'SOLL-Prozess entwerfen (RMS)':   'modelle',
-  'IST und SOLL vergleichen (RMS)': 'lebenszyklus',
+  'SOLL-Konzept schreiben (RMS)':   'lebenszyklus',
+  'IST-Modell nachziehen (RMS)':    'modelle',
   'POC durchführen (RMS)':          'lebenszyklus',
   'Prozesse managen (RMS)':         'lebenszyklus',
 };

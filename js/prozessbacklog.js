@@ -7,7 +7,7 @@
  * Das Backlog zeigt, **woran gerade gearbeitet wird**, entlang des
  * BPM-Lebenszyklus nach Dumas, La Rosa, Mendling und Reijers (Fundamentals of
  * Business Process Management): Identifiziert · IST-Aufnahme · Analyse ·
- * SOLL-Design · Umsetzung (POC, Freigabe, Rollout) · Betrieb.
+ * SOLL-Konzept · Umsetzung (POC, Freigabe, Rollout) · Betrieb.
  *
  * Die Entscheidungen:
  *
@@ -204,15 +204,17 @@ function _pbHilfeHtml() {
           Reifegrad im Prozess-Editor. Gespeichert wird in der BPMN-Datei des Prozesses.</li>
         <li>Steht <b>„✓ bereit für …"</b> an der Karte, stellen Sie die Phase in der Auswahl unten an der Karte um.
           Die Kriterien sperren nichts, sie zeigen nur, was fehlt.</li>
-        <li>Ab dem SOLL-Design halten Sie unter <b>⇄ Vergleich IST/SOLL</b> fest, was aus jedem Schritt des IST wird.
-          Rückfragen schreiben die Beteiligten als Anmerkung 💬 an die Zuordnung, dort sieht jeder, wer was wann geschrieben hat.</li>
+        <li>Das Modell zeigt immer den Ablauf von heute. Was sich ändern soll, schreiben Sie unter <b>📐 SOLL-Konzept</b> daran:
+          je Schritt die Änderung und den Grund, dazu die Zielwerte. Neu gezeichnet wird erst nach der Einführung.</li>
       </ol>
       <div class="pb-hilfe-fuss">Ausführlich, mit kurzem Test: Kurs <a href="?ansicht=wissen&amp;beitrag=${esc(PB_KURS_ID)}" target="_blank" rel="noopener">„Prozesse im RMS bearbeiten"</a> im Reiter Wissen.</div>
       <details class="pb-hilfe-hintergrund"><summary>Hintergrund und Begriffe</summary>
         Das Backlog folgt dem <b>BPM-Lebenszyklus</b> (Dumas, La Rosa, Mendling, Reijers: <i>Fundamentals of Business Process
-        Management</i>): <b>Identifiziert → IST-Aufnahme → Analyse → SOLL-Design → Umsetzung (POC, Freigabe, Rollout) → Betrieb</b>,
+        Management</i>): <b>Identifiziert → IST-Aufnahme → Analyse → SOLL-Konzept → Umsetzung (POC, Freigabe, Rollout) → Betrieb</b>,
         bei Abweichungen im Betrieb zurück in die Analyse. <b>Jede Karte ist ein Prozess</b>: eine <b>Kachel</b> 🗺 ohne Modell oder
-        ein Hauptprozess als <b>BPMN-Modell</b> 🔀. Ein IST bleibt <b>in Benutzung</b>, bis es außer Betrieb genommen ist.
+        ein Hauptprozess als <b>BPMN-Modell</b> 🔀. Das Modell ist das <b>IST</b>, das <b>SOLL</b> steht als Konzept daran. Wo ein SOLL
+        noch als eigenes Modell gezeichnet wurde, zeigt <b>⇄ Vergleich IST/SOLL</b>, was aus den Schritten wird; sein IST bleibt
+        <b>in Benutzung</b>, bis es außer Betrieb genommen ist.
         Der <b>POC</b> 🧪 gehört zum SOLL: Pilotwerk, Zeitraum und Erfolgskriterien stehen am Hauptprozess. Ab dem POC braucht ein
         Prozess einen <b>Review-Termin</b> (Fälligkeiten → Prozesse). Der <b>Prozesseigner</b> verantwortet den Prozess konzernweit,
         der <b>Standardisierungsgrad</b> sagt, ob er in allen Werken gleich laufen muss. Was am Modell leer bleibt, gilt von
@@ -294,6 +296,9 @@ function _pbKarteHtml(e, schreiben) {
       ${_pbAnhangHtml(e)}
       ${modell && (e.istModelle || []).length && typeof pvOeffnen === 'function' ? `<button type="button" class="pb-angaben pb-vergleich" onclick="pvOeffnen(${jsArg(k.id)}, 'backlog')"
           title="IST und SOLL gegenüberstellen: was aus jedem Schritt wird, farbig zugeordnet">⇄ Vergleich IST/SOLL${e.vergleichKurz ? ' · ' + esc(e.vergleichKurz) : ''}</button>` : ''}
+      ${modell && typeof skOeffnen === 'function' && (pzKonzeptOffen(e.konzept) || (e.status === 'soll' && schreiben && !(e.istModelle || []).length)) ? `<button type="button" class="pb-angaben pb-vergleich"
+          onclick="skOeffnen(${jsArg(k.id)}, 'backlog')" title="Was sich am Ablauf ändern soll: je Schritt die Änderung, der Grund und die Zielwerte">📐 SOLL-Konzept${
+          pzKonzeptKurz(e.konzept) ? ' · ' + esc(pzKonzeptKurz(e.konzept)) : ''}</button>` : ''}
       ${_pbSchrittHtml(e, schreiben)}
       ${schreiben && modell ? `<button type="button" class="pb-angaben" onclick="pbAngabenDialog(${jsArg(k.id)})"
           title="Phase, Prozesseigner, Freigeber, Review-Termin, Analyse und POC eintragen">✎ Angaben</button>` : ''}
@@ -367,6 +372,7 @@ function _pbSchrittWohin(e, s) {
     editor: `Öffnet den Prozess-Editor beim Feld „${z.feld}"`,
     freigabe: 'Öffnet die Freigabe des Prozesses (Regelwerk)',
     vergleich: 'Öffnet den Vergleich IST/SOLL',
+    konzept: 'Öffnet das SOLL-Konzept',
   }[z.wo] || 'Öffnet das Modell';
 }
 
@@ -407,6 +413,8 @@ function pbSchrittOeffnen(art, werk, id, ziel, istId) {
     if (typeof pfFreigabeStarten === 'function') pfFreigabeStarten(id);
   } else if (z.wo === 'vergleich') {
     if (typeof pvOeffnen === 'function') pvOeffnen(id, 'backlog');
+  } else if (z.wo === 'konzept') {
+    if (typeof skOeffnen === 'function') skOeffnen(id, 'backlog');
   } else {
     pbModellOeffnen(id);
   }

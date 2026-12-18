@@ -258,7 +258,7 @@ async function applyDeepLinkOrDefault() {
       await switchView('prozesse');
       // Eine Ansicht im Reiter: ?ansicht=prozesse&modus=backlog (kette, matrix, karte …), etwa aus der Vorstellung.
       const pm = String(params.get('modus') || '');
-      if (['karte', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'liste'].includes(pm) && typeof setProzessModus === 'function') setProzessModus(pm);
+      if (['karte', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'waechter', 'liste'].includes(pm) && typeof setProzessModus === 'function') setProzessModus(pm);
       if (params.get('vorstellen')) await _ansichtZielOeffnen(ansicht, params);
       return;
     }

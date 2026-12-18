@@ -54,7 +54,7 @@ const zp = V.pvsZiele({ beispiele: [{ modellId: 'm-1' }, { modellId: '' }] });
 ok(['fragen', 'stand', 'standard', 'anteile', 'ketten', 'laeuft', 'weiter', 'beispiel-1', 'ablauf-1'].every(k => typeof zp[k].oeffnen === 'function' && zp[k].url) && !zp['beispiel-2'] && !zp.titel, 'Sprungziele: Landkarte, Backlog, Verantwortung, Matrix und das Modell');
 ok(zp.stand.url === '?ansicht=prozesse&modus=backlog' && zp['ablauf-1'].url === '?modell=m-1', 'Adressen für den neuen Tab');
 const app = lies('js/app.js');
-ok(/\['karte', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'liste'\]\.includes\(pm\)/.test(app) && /ansicht === 'notfall' && \(params\.get\('werk'\) \|\| params\.get\('modus'\) \|\| params\.get\('kachel'\)\)/.test(app) && /function nfDeepLink\(z\)/.test(lies('js/notfall.js')), 'Die App liest modus, werk, asset und kachel aus der Adresse');
+ok(/\['karte', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'waechter', 'liste'\]\.includes\(pm\)/.test(app) && /ansicht === 'notfall' && \(params\.get\('werk'\) \|\| params\.get\('modus'\) \|\| params\.get\('kachel'\)\)/.test(app) && /function nfDeepLink\(z\)/.test(lies('js/notfall.js')), 'Die App liest modus, werk, asset und kachel aus der Adresse');
 ok(/RMS &amp; &lt;Prozesse&gt;/.test(html(f, 'titel')), 'Text wird maskiert');
 ok(/4\/10/.test(html(f, 'stand')) && /2 davon Mischform/.test(html(f, 'stand')) && /6 von 66 Stellen/.test(html(f, 'stand')), 'Stand mit Eigner, Mischform und Verantwortung');
 ok(/9\/10/.test(html(f, 'ketten')) && /<li>Kette 0<\/li>/.test(html(f, 'ketten')) && !/<li>Kette 1<\/li>/.test(html(f, 'ketten')), 'Ketten: Zahl mit verantwortlicher Person, offen nur die ohne');

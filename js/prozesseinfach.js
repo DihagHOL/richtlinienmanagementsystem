@@ -239,6 +239,16 @@ function peSvg(r, opt) {
       const dx = x + (f.form === 'kasten' ? PE_B / 2 - 40 : 14), dy = my - (f.form === 'kasten' ? PE_H / 2 : PE_R) - 10;
       innen += `<g data-dok="${_peEsc(k.id)}" onclick="event.stopPropagation();${o.dokKlick}(this.getAttribute('data-dok'))" style="cursor:pointer"><title>${dok === 1 ? 'Dokument öffnen' : 'Dokumente zeigen'}</title><rect x="${dx}" y="${dy}" width="36" height="19" rx="9.5" fill="#F08300"/><text x="${dx + 18}" y="${dy + 13.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">📎 ${dok}</text></g>`;
     }
+    // SOLL-Konzept: was aus dem Schritt wird, und wie viele neue Schritte danach kommen.
+    const marke = (o.marken || {})[k.id];
+    if (marke) {
+      const my2 = my + (f.form === 'kasten' ? PE_H / 2 - 15 : PE_R - 6), pille = (mx, t, fb) => {
+        const b = 12 + t.length * 6.1;
+        return `<rect x="${(mx - b / 2).toFixed(1)}" y="${my2}" width="${b.toFixed(1)}" height="17" rx="8.5" fill="${fb}"/><text x="${mx.toFixed(1)}" y="${my2 + 12.3}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF">${_peEsc(t)}</text>`;
+      };
+      innen += `<g data-marke="${_peEsc(k.id)}"><title>${_peEsc(marke.titel)}</title>${marke.text ? pille(x - 24, marke.text, marke.farbe) : ''}${
+        marke.neu ? pille(x + f.halb + 4, '+ ' + marke.neu + ' neu', '#0284C7') : ''}</g>`;
+    }
     const weiter = (o.spruenge || {})[k.id];
     if (weiter && o.sprungKlick) {
       const sx = x + (f.form === 'kasten' ? PE_B / 2 - 32 : 14), sy = my + (f.form === 'kasten' ? PE_H / 2 - 9 : -9);

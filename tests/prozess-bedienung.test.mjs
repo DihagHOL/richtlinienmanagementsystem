@@ -43,10 +43,15 @@ ok(ziele(Object.assign({ status: 'identifiziert', art: 'kachel' }, leer)) === 'e
 ok(ziele(Object.assign({ status: 'aufnahme', art: 'kachel' }, leer)) === 'modell', 'IST-Aufnahme ohne Modell: das Modell an der Kachel');
 ok(ziele(Object.assign({ status: 'analyse', art: 'modell' }, leer)) === 'analyse', 'Analyse: das Datum des Abschlusses');
 const sollMitIst = Object.assign({ status: 'soll', art: 'modell', istModelle: [{ kachel: { id: 'IST1' }, status: 'eol' }], vergleich: [] }, leer);
-ok(ziele(sollMitIst, {}) === 'regelwerk,freigeber,vergleich', 'SOLL-Design: Richtlinie, Freigeber und, weil ein IST abgelöst wird, der Vergleich');
+ok(ziele(sollMitIst, {}) === 'regelwerk,freigeber,vergleich', 'SOLL-Konzept: Richtlinie, Freigeber und, weil ein IST abgelöst wird, der Vergleich');
 ok(ziele(Object.assign({}, sollMitIst, { vergleich: [{ art: 'bleibt', ist: ['IST1:a'], soll: ['S:a'] }] }), { regelwerke: 1, freigabe: 'Entwurf' }) === '',
-  'Mit Vergleich, Richtlinie und Regelwerk der Freigabe ist das SOLL-Design fertig');
-ok(!/vergleich/.test(ziele(Object.assign({ status: 'soll', art: 'modell', istModelle: [] }, leer), {})), 'Ohne IST kein Vergleich als Kriterium');
+  'Mit Vergleich, Richtlinie und Regelwerk der Freigabe ist die Phase fertig');
+ok(ziele(Object.assign({ status: 'soll', art: 'modell', istModelle: [] }, leer), {}) === 'konzept,regelwerk,freigeber', 'Ohne abgelöstes IST ist das SOLL ein Konzept am Modell, kein Vergleich');
+const konzept = { ziel: 'Ohne Abtippen buchen', schritte: [{ art: 'automatisiert', el: 'a1', name: 'Rechnung erfassen' }] };
+ok(ziele(Object.assign({ status: 'soll', art: 'modell', konzept }, leer), { regelwerke: 1, freigabe: 'Entwurf' }) === '', 'Konzept mit Ziel und Änderung, Richtlinie und Regelwerk der Freigabe: fertig');
+ok(/umgesetzt/.test(ziele(Object.assign({ status: 'freigegeben', art: 'modell', konzept, kennzahlen: { liste: [] }, reifegrad: {} }, leer), {}))
+  && !/umgesetzt/.test(ziele(Object.assign({ status: 'freigegeben', art: 'modell', konzept: Object.assign({ umgesetztAm: '2026-10-01' }, konzept), kennzahlen: { liste: [] }, reifegrad: {} }, leer), {})),
+  'Rollout: Das Modell muss den neuen Ablauf zeigen, bis das Konzept umgesetzt ist');
 const poc = M.pzKriterien(Object.assign({ status: 'poc', art: 'modell', poc: { werke: [], kriterien: [] } }, { eigner: {}, pruefung: { datum: '' } }), {}, HEUTE);
 ok(poc.schritte.map(s => s.ziel).join() === 'pocWerke,pocKriterien,termin,pocErgebnis' && poc.fehlt.join('|') === poc.schritte.map(s => s.text).join('|'),
   'POC: Pilotwerk, Kriterien, Termin, Ergebnis; „fehlt" bleibt die Liste der Texte');
@@ -60,9 +65,9 @@ const betrieb = M.pzKriterien({ status: 'ausgerollt', art: 'modell', eigner: {},
 ok(betrieb.schritte.map(s => s.ziel).join() === 'reifegrad,termin' && betrieb.naechste === '', 'Betrieb: Reifegrad unter 3 und überfälliger Review');
 
 const alleZiele = Object.keys(M.PZ_SCHRITT_ZIELE);
-const genutzt = new Set(['eigner', 'prio', 'modell', 'analyse', 'regelwerk', 'freigeber', 'vergleich', 'pocWerke', 'pocKriterien', 'termin', 'pocErgebnis', 'freigabe', 'kennzahl', 'reifegrad', 'abgeloest', 'nachfolger']);
+const genutzt = new Set(['eigner', 'prio', 'modell', 'analyse', 'regelwerk', 'freigeber', 'vergleich', 'pocWerke', 'pocKriterien', 'termin', 'pocErgebnis', 'freigabe', 'kennzahl', 'reifegrad', 'abgeloest', 'nachfolger', 'konzept', 'umgesetzt']);
 ok(alleZiele.length === genutzt.size && alleZiele.every(z => genutzt.has(z)), 'Jedes Ziel, das die Kriterien nennen, ist beschrieben');
-ok(alleZiele.every(z => ['angaben', 'editor', 'kachel', 'freigabe', 'vergleich'].includes(M.PZ_SCHRITT_ZIELE[z].wo) && M.PZ_SCHRITT_ZIELE[z].feld),
+ok(alleZiele.every(z => ['angaben', 'editor', 'kachel', 'freigabe', 'vergleich', 'konzept'].includes(M.PZ_SCHRITT_ZIELE[z].wo) && M.PZ_SCHRITT_ZIELE[z].feld),
   '… mit Ort und Feldname für den Tooltip');
 
 /* ══ 2) Jedes Ziel hat ein Feld, das es gibt ══ */
@@ -90,6 +95,7 @@ Object.assign(bctx, {
   openProcessEditor: (id) => aufrufe.push(`editor:${id}`),
   pfFreigabeStarten: (id) => aufrufe.push(`freigabe:${id}`),
   pvOeffnen: (id, von) => aufrufe.push(`vergleich:${id}:${von}`),
+  skOeffnen: (id, von) => aufrufe.push(`konzept:${id}:${von}`),
   lkKachelBearbeiten: (id) => aufrufe.push(`kachel-editor:${id}`),
   setProzessModus: () => {}, lkSpringeZu: (w, id) => aufrufe.push(`landkarte:${w}:${id}`),
   openProcessAnsicht: (id) => aufrufe.push(`ansicht:${id}`),
@@ -105,6 +111,7 @@ ok(klick('modell', 'HOL', 'SOLL1', 'reifegrad', '') === 'editor:SOLL1 | proc-pm-
 ok(klick('modell', 'HOL', 'SOLL1', 'regelwerk', '') === 'editor:SOLL1 | proc-policy-list', 'Richtlinie: Prozess-Editor, „Verknüpfte Richtlinien"');
 ok(klick('modell', 'HOL', 'SOLL1', 'freigabe', '') === 'freigabe:SOLL1 | ', 'Regelwerk der Freigabe: die Freigabe');
 ok(klick('modell', 'HOL', 'SOLL1', 'vergleich', '') === 'vergleich:SOLL1:backlog | ', 'Vergleich: der Vergleich IST/SOLL, zurück ins Backlog');
+ok(klick('modell', 'HOL', 'M1', 'konzept', '') === 'konzept:M1:backlog | ' && klick('modell', 'HOL', 'M1', 'umgesetzt', '') === 'konzept:M1:backlog | ', 'SOLL-Konzept: die Arbeitsseite, zurück ins Backlog');
 ok(klick('kachel', 'HOL', 'h-it', 'eigner', '') === 'landkarte:HOL:h-it kachel-editor:h-it | lk-pz-eigner', 'Kachel: Landkarte, Kachel-Editor, Feld Prozesseigner');
 ok(klick('kachel', 'HOL', 'h-it', 'modell', '') === 'landkarte:HOL:h-it | ', 'Kachel ohne Modell: nur die Kachel in der Landkarte');
 ok(/const zeigen = \(feld\) => setTimeout\(\(\) => pbFeldZeigen\(feld\), 80\);/.test(bl) && /setTimeout\(\(\) => \{\s+const f = _modalFocusables\(\)[\s\S]{0,120}\}, 30\);/.test(lies('js/app.js')),
@@ -133,7 +140,7 @@ ok((mitRecht.match(/class="pb-schritt-link"/g) || []).length === 3 && /title="Ö
   && /title="Öffnet den Prozess-Editor beim Feld „Verknüpfte Richtlinien&quot;"/.test(mitRecht), 'Mit Schreibrecht: jeder Punkt ein Link mit Tooltip, wohin er führt');
 ok(!/<a /.test(ohneRecht) && /fehlt: Regelwerk, Freigeber, Vergleich mit dem IST<\/div>/.test(ohneRecht), 'Nur lesen: die Punkte als Text');
 const fertig = schritt(Object.assign({}, karte, { status: 'analyse', analyseAm: '2026-10-01' }), true);
-ok(/✓ bereit für „SOLL-Design": Phase unten umstellen/.test(fertig), 'Fertig: „bereit", mit dem Hinweis, wo die Phase umgestellt wird');
+ok(/✓ bereit für „SOLL-Konzept": Phase unten umstellen/.test(fertig), 'Fertig: „bereit", mit dem Hinweis, wo die Phase umgestellt wird');
 
 /* ══ 4) Erklärung im Brett ══ */
 console.log('Erklärung im Brett');
@@ -169,15 +176,15 @@ ok(K.fragen.length === 8 && K.fragen.every(f => f.optionen.length === 3 && f.ric
 ok(W.WI_STARTBESTAND.beitraege.map(b => b.id).slice(0, 3).join() === 'start-phishing-kurs,start-bpmn-kurs,start-prozesse-rms-kurs', 'Er steht nach den beiden anderen Schulungen im Startbestand');
 const kurs = [K.kurz, K.intro, ...K.ziele, ...K.module.map(m => m.titel + ' ' + m.text), ...K.fragen.map(f => f.frage + ' ' + f.optionen.join(' '))].join('\n');
 ok(!STRICH.test(kurs), 'Kein Gedankenstrich im Kurs');
-const oberflaeche = [bl, pz, lk, pv, lies('js/prozessmodell.js')].join('\n');
-const begriffe = ['📌 Backlog', '✎ Angaben', '✓ bereit für', '⇄ Vergleich IST/SOLL', '💡', 'Vorschläge übernehmen', '+ Zuordnung', '🖼 PNG', '📋 Zur Freigabe',
+const oberflaeche = [bl, pz, lk, pv, lies('js/prozessmodell.js'), lies('js/sollkonzept.js')].join('\n');
+const begriffe = ['📐 SOLL-Konzept', '🔎 Wächter', 'Neue Schritte', '✓ Umgesetzt', '📌 Backlog', '✎ Angaben', '✓ bereit für', '⇄ Vergleich IST/SOLL', '💡', 'Vorschläge übernehmen', '+ Zuordnung', '🖼 PNG', '📋 Zur Freigabe',
   'Verknüpfte Richtlinien', 'Außer Betrieb seit', 'Abgelöst durch', 'Analyse abgeschlossen am', 'Pilotwerk', 'Erfolgskriterien',
   'IST-Modell eines anderen Prozesses (EOL)', 'So arbeiten Sie mit dem Backlog'];
 const fehlen = begriffe.filter(b => !kurs.includes(b) && !kurs.includes(b.replace(/^\S+ /, '')) || !oberflaeche.includes(b));
 ok(fehlen.length === 0, 'Die Begriffe des Kurses sind die der Oberfläche' + (fehlen.length ? ' (fehlt: ' + fehlen.join(' | ') + ')' : ''));
 ok(M.PZ_SPALTEN.every(s => kurs.includes(s.label)),
   'Der Kurs nennt alle sechs Spalten');
-ok(['Prozesseigner und Priorität', 'IST-Modell', 'Analyse abgeschlossen am', 'Vergleich mit dem IST', 'Pilotwerk und Erfolgskriterien', 'Termin der Bewertung',
+ok(['Prozesseigner und Priorität', 'IST-Modell', 'Analyse abgeschlossen am', 'ein Ziel und mindestens eine Änderung', 'Vergleich mit dem IST', 'Pilotwerk und Erfolgskriterien', 'Termin der Bewertung',
   'Regelwerk der Freigabe ist veröffentlicht', 'Reifegrad 3', 'Review-Termin'].every(t => kurs.includes(t)),
   'Er nennt die Kriterien je Phase so, wie das Backlog sie prüft');
 

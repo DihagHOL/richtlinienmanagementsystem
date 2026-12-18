@@ -43,7 +43,8 @@ const run = (s) => vm.runInContext(s, ctx);
 
 /* ── 1) Ein Leser, der beide Formen versteht ── */
 run(`_procLinkCache = {
-  neu:  { p: ['7', '9'], d: 2, k: false, i: 'Process_m1abc', u: ['01B'], m: null, g: { u: [], n: ['01C'] }, h: 'a1b2c3d4' },
+  neu:  { p: ['7', '9'], d: 2, k: false, i: 'Process_m1abc', u: ['01B'], m: null, g: { u: [], n: ['01C'] }, h: 'a1b2c3d4', z: { a: 3, s: 1, h: 0, u: 2, n: 0 } },
+  ohneZahlen: { p: ['7'], d: 0, k: false, i: 'Process_m1abc', u: [], m: null, g: { u: [], n: [] }, h: 'a1b2c3d4' },
   vorGliederung: { p: ['7'], d: 0, k: false, i: 'Process_m1abc', u: [], m: null },
   mittel: { p: ['7', '9'], d: 2, k: false },
   alt:  ['7', '9'],
@@ -56,7 +57,8 @@ const neu = run(`procLinksVon('neu')`);
 ok(Array.isArray(neu.p) && neu.p.length === 2 && neu.d === 2 && neu.k === false,
   'Die heutige Form kommt unverändert zurück');
 ok(neu.i === 'Process_m1abc' && neu.u.length === 1 && neu.u[0] === '01B', 'Samt Prozess-Kennung und eingebundenen Modellen');
-ok(neu.alt === false, 'Und gilt als vollständig');
+ok(neu.alt === false && neu.z.u === 2, 'Und gilt als vollständig, samt den Zahlen des Ablaufs');
+ok(run(`procLinksVon('ohneZahlen')`).alt === true && run(`procLinksVon('ohneZahlen')`).z === null, 'Ein Eintrag von vor den Zahlen des Ablaufs wird einmal nachgelesen');
 ok(neu.g.n.length === 1 && neu.g.n[0] === '01C' && neu.g.u.length === 0, 'Samt zugeordneten Unter- und Nebenprozessen');
 ok(run(`procLinksVon('vorGliederung')`).alt === true && run(`procLinksVon('vorGliederung')`).g.u.length === 0,
   'Ein Eintrag von vor der Gliederung wird einmal nachgelesen und hat bis dahin keine Kinder');

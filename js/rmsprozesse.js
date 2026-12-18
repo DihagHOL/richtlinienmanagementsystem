@@ -931,7 +931,8 @@ Zurück: 90 Tage vor Support- oder Vertragsende` },
 
   { name: 'Prozesse managen (RMS)', kennung: 'Process_RMS_prozessmanagement',
     beschreibung: [
-      'Das Prozessmanagement im Reiter „Prozesse" nach dem BPM-Lebenszyklus (Dumas, La Rosa, Mendling, Reijers) und der Konzernfachregelung Prozessmanagement: identifizieren, IST aufnehmen, analysieren, SOLL entwerfen, im POC erproben, freigeben, ausrollen und betreiben.',
+      'Das Prozessmanagement im Reiter „Prozesse" nach dem BPM-Lebenszyklus (Dumas, La Rosa, Mendling, Reijers) und der Konzernfachregelung Prozessmanagement: identifizieren, IST aufnehmen, analysieren, SOLL als Konzept schreiben, im POC erproben, freigeben, ausrollen und betreiben.',
+      'Ein Modell zeigt immer das IST. Was sich ändern soll, steht als SOLL-Konzept daran; neu gezeichnet wird nach der Einführung. Der Optimierungswächter prüft alle Prozesse und Modelle und zeigt, wo sich das Hinsehen lohnt.',
       'Jede Phase hat Kriterien, die die Karte im Backlog als nächsten Schritt zeigt; blockiert wird nichts. Modelle folgen dem Hausschema mit zehn Bausteinen.',
       'Freigegeben wird ein Hauptprozess mit allen Unter- und Nebenprozessen als Arbeits-/Prozessanweisung, durch denselben Workflow wie ein Regelwerk. Im Betrieb zählen Kennzahlen, Reifegrad und der Review-Termin.',
     ],
@@ -940,15 +941,15 @@ Zurück: 90 Tage vor Support- oder Vertragsende` },
     schritte: `Start: Prozess in der Landkarte identifiziert
 Prozesseigner: Prozesseigner und Priorität festlegen
 Fachbereich: IST-Prozess aufnehmen (Unterprozess)
+System: Auffälligkeiten im Ablauf melden
 Prozesseigner: Schwachstellen analysieren
-Prozesseigner: SOLL-Prozess entwerfen (Unterprozess)
-Prozesseigner: IST und SOLL vergleichen (Unterprozess)
+Prozesseigner: SOLL-Konzept schreiben (Unterprozess)
 Prozesseigner: POC durchführen (Unterprozess)
-Prozesseigner: POC bestanden? | nein: SOLL nachschärfen | zurück: SOLL-Prozess entwerfen
+Prozesseigner: POC bestanden? | nein: Konzept nachschärfen | zurück: SOLL-Konzept schreiben
 Prozesseigner: Prozessbeschreibung zur Freigabe erzeugen
 Administration: Regelwerk freigeben lassen (Unterprozess)
-Prozesseigner: Prozess in den Werken ausrollen
-Prozesseigner: IST-Modelle außer Betrieb setzen
+Prozesseigner: Neuen Ablauf in den Werken ausrollen
+Fachbereich: IST-Modell nachziehen (Unterprozess)
 Warten: Review-Termin des Prozesses
 Prozesseigner: Prozess weiter benötigt? | nein: Prozess auf EOL setzen | Ende: Prozess abgelöst
 Prozesseigner: Kennzahlen und Reifegrad bewerten
@@ -959,6 +960,7 @@ Zurück: Review-Termin des Prozesses` },
   { name: 'IST-Prozess aufnehmen (RMS)', kennung: 'Process_RMS_ist',
     beschreibung: [
       'Der Ablauf wird so aufgenommen, wie er heute läuft, als IST-Modell nach dem Hausschema, bei Varianten je eines.',
+      'Was an mehreren Stellen läuft, wird als Unterprozess einmal modelliert und eingebunden; zugeordnete Unter- und Nebenprozesse hängen in der Gliederung am Hauptprozess. Dokumente stehen am Schritt, an dem sie gebraucht werden, Übergänge in andere Prozesse am Element.',
       'Wege dahin: im Modeler zeichnen, als Text in der Schreibweise des Hausschemas aufschreiben und erzeugen lassen, eine BPMN-Datei importieren oder einen Entwurf aus einem Regelwerk erkennen lassen. Kollegen ohne RMS bekommen die Word-Anleitung mit Vorlage.',
       'Nach jeder Änderung prüft der Modeler gegen die zehn Regeln; Befunde stehen in der Ansicht unter „Was auffällt".',
     ],
@@ -973,52 +975,52 @@ Fachbereich: Modell ohne Verstoß? | nein: Befunde beheben | zurück: Modell geg
 Fachbereich: Modell in der Ablage des Werks speichern
 Ende: IST-Modell aufgenommen` },
 
-  { name: 'SOLL-Prozess entwerfen (RMS)', kennung: 'Process_RMS_soll',
+  { name: 'SOLL-Konzept schreiben (RMS)', kennung: 'Process_RMS_soll',
     beschreibung: [
-      'Prozesseigner und Fachabteilung modellieren den Zielprozess nach dem Hausschema, mit Regelwerk und Freigeber.',
-      'Was an mehreren Stellen läuft, wird als Unterprozess einmal modelliert und eingebunden; zugeordnete Unter- und Nebenprozesse hängen in der Gliederung am Hauptprozess. Dokumente stehen am Schritt, an dem sie gebraucht werden, Übergänge in andere Prozesse am Element.',
-      'Angaben zum Prozessmanagement, Kennzahlen und Reifegrad stehen in der BPMN-Datei.',
+      'Das SOLL ist ein Konzept am IST-Modell und kein zweites Diagramm: ein Ziel, je Schritt die Änderung mit Grund, neue Schritte und die Zielwerte der Kennzahlen.',
+      'Änderungen sind: geändert, automatisiert, zusammengelegt, entfällt, neu. Sie stehen im Modell am Schritt, die Meldungen des Optimierungswächters stehen darüber.',
+      'Die Prozessbeschreibung der Freigabe bekommt das Kapitel „SOLL-Konzept". Prozesse mit einem eigenen, gezeichneten SOLL-Modell behalten die Gegenüberstellung von IST und SOLL.',
     ],
     norm: 'ISO 27001 Klausel 4.4 und 8.1; ISO 9001 Abschnitt 4.4',
     schritte: `Start: Analyse abgeschlossen
-Prozesseigner: Zielprozess im Modeler zeichnen
-Prozesseigner: Wiederkehrende Abläufe als Unterprozess einbinden
-Prozesseigner: Unter- und Nebenprozesse zuordnen
-Prozesseigner: Dokumente an die Schritte hängen
+Prozesseigner: Konzept am IST-Modell öffnen
+Prozesseigner: Ziel des Konzepts formulieren
+Prozesseigner: Änderung und Grund je Schritt angeben
+Prozesseigner: Neue Schritte ergänzen
+Prozesseigner: Zielwerte der Kennzahlen festlegen
+System: Konzept am Modell speichern
+Fachbereich: Konzept mit den Beteiligten abstimmen (manuell)
+Prozesseigner: Einwände geklärt? | nein: Konzept anpassen | zurück: Änderung und Grund je Schritt angeben
 Prozesseigner: Regelwerk verknüpfen und Freigeber benennen
-Prozesseigner: Kennzahlen mit Ziel und Richtung festlegen
-System: Modell gegen das Hausschema prüfen
-Prozesseigner: Modell ohne Verstoß? | nein: Befunde beheben | zurück: Modell gegen das Hausschema prüfen
-Ende: SOLL-Modell entworfen` },
+Ende: SOLL-Konzept geschrieben` },
 
-  { name: 'IST und SOLL vergleichen (RMS)', kennung: 'Process_RMS_vergleich',
+  { name: 'IST-Modell nachziehen (RMS)', kennung: 'Process_RMS_nachziehen',
     beschreibung: [
-      'Hängen an einem Prozess IST-Modelle, zeigt die Gegenüberstellung IST und SOLL untereinander, beide farbig, und je Zuordnung eine Zeile mit IST-Schritt, SOLL-Schritt, Änderung und Grund.',
-      'Änderungen sind: bleibt, geändert, automatisiert, zusammengelegt, entfällt, neu. Vorschläge ordnen gleich oder ähnlich benannte Schritte zu; Anmerkungen je Zuordnung halten Fragen, Einwände und Entscheidungen der Beteiligten fest.',
-      'Gespeichert wird am SOLL-Modell; die Prozessbeschreibung der Freigabe bekommt das Kapitel „Vergleich mit dem IST".',
+      'Ist der neue Ablauf eingeführt, wird das Modell neu gezeichnet. Es zeigt damit wieder das IST, und das Konzept bekommt das Datum der Umsetzung.',
+      'Die frühere Fassung von Modell und Konzept bleibt im Versionsverlauf der Datei. Hat ein eigenes SOLL-Modell ein IST abgelöst, wird das alte IST außer Betrieb gesetzt.',
     ],
-    norm: 'ISO 27001 Klausel 4.4 und 8.1',
-    schritte: `Start: SOLL-Modell löst ein IST ab
-Prozesseigner: Gegenüberstellung öffnen
-System: Zuordnungen nach Namen vorschlagen
-Prozesseigner: Vorschläge übernehmen und ergänzen
-Prozesseigner: Änderung und Grund je Zuordnung angeben
-Fachbereich: Anmerkungen zu den Zuordnungen schreiben
-Prozesseigner: Einwände geklärt? | nein: SOLL anpassen | zurück: Vorschläge übernehmen und ergänzen
-System: Vergleich im SOLL-Modell speichern
-Ende: Vergleich dokumentiert` },
+    norm: 'ISO 27001 Klausel 8.1, A.5.37; ISO 9001 Abschnitt 4.4',
+    schritte: `Start: Neuer Ablauf in den Werken eingeführt
+Fachbereich: Ablauf mit den Werken abgleichen (manuell)
+Fachbereich: Modell nach dem Konzept neu zeichnen
+System: Modell gegen das Hausschema prüfen
+Fachbereich: Modell ohne Verstoß? | nein: Befunde beheben | zurück: Modell gegen das Hausschema prüfen
+Fachbereich: Modell in der Ablage des Werks speichern
+Prozesseigner: Konzept als umgesetzt eintragen
+Prozesseigner: Abgelöste Modelle außer Betrieb setzen
+Ende: IST-Modell auf dem neuen Stand` },
 
   { name: 'POC durchführen (RMS)', kennung: 'Process_RMS_poc',
     beschreibung: [
-      'Der POC erprobt das SOLL-Modell und steht deshalb an ihm: Pilotwerke, Beginn und Ende, Verantwortung, Erfolgskriterien mit Bewertung und das Ergebnis.',
+      'Der POC erprobt das SOLL-Konzept und steht deshalb am selben Modell: Pilotwerke, Beginn und Ende, Verantwortung, Erfolgskriterien mit Bewertung und das Ergebnis.',
       'Bewertet wird am Review-Termin des Modells. Das Ergebnis ist läuft, bestanden, verlängert oder nicht bestanden. Fehlen Pilotwerk oder Erfolgskriterien oder ist das Ende ohne Ergebnis überschritten, steht das orange an der Karte.',
       'Unter- und Nebenprozesse laufen im POC ihres Hauptprozesses mit.',
     ],
     norm: 'ISO 27001 Klausel 8.1 und 9.1',
-    schritte: `Start: SOLL-Modell entworfen
+    schritte: `Start: SOLL-Konzept geschrieben
 Prozesseigner: Pilotwerke und Zeitraum festlegen
 Prozesseigner: Erfolgskriterien formulieren
-Pilotwerk: SOLL im Pilotwerk anwenden (manuell)
+Pilotwerk: Neuen Ablauf im Pilotwerk anwenden (manuell)
 Warten: Review-Termin des POC
 Prozesseigner: Erfolgskriterien bewerten
 Prozesseigner: Bewertung abschließend? | nein: POC verlängern | zurück: Review-Termin des POC
@@ -1268,7 +1270,7 @@ const RMS_BEZUEGE = [
   { von: 'Ausfall bewältigen (RMS)', nach: 'Assets inventarisieren (RMS)', text: 'geht vom ausgefallenen Asset aus' },
   { von: 'Assets inventarisieren (RMS)', nach: 'Prozesslandkarte pflegen (RMS)', text: 'erbt den Schutzbedarf von den Prozessen' },
   { von: 'Sicherheitsvorfälle behandeln (RMS)', nach: 'Krisenstab aufstellen (RMS)', text: 'ab der Stufe Notfall übernimmt der Krisenstab' },
-  { von: 'SOLL-Prozess entwerfen (RMS)', nach: 'Regelwerk einführen und pflegen (RMS)', text: 'modelliert mit Regelwerk und Freigeber' },
+  { von: 'SOLL-Konzept schreiben (RMS)', nach: 'Regelwerk einführen und pflegen (RMS)', text: 'nennt Regelwerk und Freigeber' },
   { von: 'Funktionsprüfung durchführen (RMS)', nach: 'Wirksamkeit prüfen und verbessern (RMS)', text: 'legt den Bericht im Register Wirksamkeit ab' },
   { von: 'Notfallübung durchführen (RMS)', nach: 'Wirksamkeit prüfen und verbessern (RMS)', text: 'legt die Übung im Register Wirksamkeit ab' },
   { von: 'Regelwerk-Entwurf erstellen (RMS)', nach: 'Konzernregelwerk lenken (RMS)', text: 'Dokumentenart und Kategorie aus der Governance-Struktur' },

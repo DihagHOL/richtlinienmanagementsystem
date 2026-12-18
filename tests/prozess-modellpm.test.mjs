@@ -35,14 +35,14 @@ console.log('Marker');
 const pm = { status: 'soll', prozesseigner: 'cfo@dihag.com', standardisierung: 'einheitlich', prioritaet: 'hoch', naechsteUeberpruefung: '2027-03-01' };
 const marker = M.pzPmMarker(pm);
 ok(marker === '[[rms:pm=soll|cfo@dihag.com|einheitlich|hoch|2027-03-01]]', 'Der Marker trägt alle fünf Angaben');
-ok(JSON.stringify(M.pzPmAusText('Text ' + marker + ' mehr')) === JSON.stringify(Object.assign({}, pm, { reifegrad: '', freigeber: '', nachfolger: '', analyseAm: '', abgeloestAm: '', standardBeurteilung: '', kennzahlen: [], poc: M.pzPocNormal({}), vergleich: [], vergleichNotizen: [] })),
+ok(JSON.stringify(M.pzPmAusText('Text ' + marker + ' mehr')) === JSON.stringify(Object.assign({}, pm, { reifegrad: '', freigeber: '', nachfolger: '', analyseAm: '', abgeloestAm: '', standardBeurteilung: '', kennzahlen: [], poc: M.pzPocNormal({}), vergleich: [], vergleichNotizen: [], konzept: null })),
   'Rundlauf: gelesen kommt dasselbe heraus');
 ok(M.pzPmAusText('kein Marker') === null, 'Ohne Marker: null');
 const kaputt = M.pzPmAusText('[[rms:pm=quatsch|a@b.de|irgendwas|dringend|morgen]]');
 ok(kaputt.status === '' && kaputt.standardisierung === '' && kaputt.prioritaet === '' && kaputt.naechsteUeberpruefung === '' && kaputt.prozesseigner === 'a@b.de',
   'Ungültige Werte fallen raus, gültige bleiben');
 ok(M.pzPmMarker({}) === '' && M.pzPmKlartext({ status: '' }) === '', 'Nichts gesetzt: kein Marker, keine Zeile');
-ok(/^Prozessmanagement: Phase SOLL-Design · Prozesseigner cfo@dihag\.com/.test(M.pzPmKlartext(pm)), 'Klartextzeile für fremde Modeler');
+ok(/^Prozessmanagement: Phase SOLL-Konzept · Prozesseigner cfo@dihag\.com/.test(M.pzPmKlartext(pm)), 'Klartextzeile für fremde Modeler');
 ok(M.pzPmMarker({ prozesseigner: 'x|y]]z' }) === '[[rms:pm=|x y  z|||]]', 'Trenner und Klammern können den Marker nicht sprengen');
 
 console.log('Erbe am Modell');
@@ -110,7 +110,7 @@ ok((frei.match(/<bpmn:documentation>/g) || []).length === 1, 'Es bleibt bei eine
 const eintrag = run(`procLinkEintrag(procEintragAusXml(${JSON.stringify(nurStatus)}))`);
 ok(eintrag.m && eintrag.m.status === 'poc' && eintrag.alt === false, 'Der Cache-Eintrag trägt die Angaben und gilt als vollständig');
 ok(run(`procLinkEintrag({ p: [], d: 0, k: false, i: '', u: [] }).alt`) === true, 'Ein Eintrag von vor den Angaben wird nachgelesen');
-ok(/Prozessmanagement\|Kennzahlen\|POC\|POC-Kriterien\|Vergleich mit dem IST\|Anmerkungen zum Vergleich\|Dokument\)/.test(lies('js/prozesse.js')), 'Die Ansicht zeigt die Klartextzeilen nicht als Beschreibung');
+ok(/Prozessmanagement\|Kennzahlen\|POC\|POC-Kriterien\|Vergleich mit dem IST\|Anmerkungen zum Vergleich\|SOLL-Konzept\|SOLL-Zielwerte\|Dokument\)/.test(lies('js/prozesse.js')), 'Die Ansicht zeigt die Klartextzeilen nicht als Beschreibung');
 
 console.log('Dokumente am Schritt');
 const text = run(`procSchrittDokuText('Hier wird bestellt.' + String.fromCharCode(10) + 'Weiter im Prozess: Versand' + String.fromCharCode(10) + '[[rms:prozess=HOL:versand]]', [{ name: 'Bestellformular', url: 'https://x/b.pdf', driveId: 'd', itemId: 'i1' }])`);

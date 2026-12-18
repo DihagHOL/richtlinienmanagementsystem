@@ -65,15 +65,15 @@ const PZ_STATUS = [
   { key: 'analyse',     label: 'Analyse', kurz: 'Analyse', farbe: '#7c3aed',
     text: 'Die Schwachstellen des IST werden bewertet: was kostet Zeit, verursacht Fehler oder birgt Risiko, und warum.',
     tun: 'Schwachstellen des IST bewerten, dann das Datum des Abschlusses eintragen.' },
-  { key: 'soll',        label: 'SOLL-Design', kurz: 'SOLL', farbe: '#0284C7',
-    text: 'Prozesseigner und Fachabteilung modellieren den Zielprozess nach dem Hausschema, mit Regelwerk und Freigeber.',
-    tun: 'Zielprozess modellieren, Richtlinie verknüpfen, Freigeber benennen und mit dem IST vergleichen.' },
+  { key: 'soll',        label: 'SOLL-Konzept', kurz: 'SOLL', farbe: '#0284C7',
+    text: 'Das Modell bleibt das IST. Das SOLL-Konzept daran hält je Schritt fest, was sich ändert und warum, dazu die Zielwerte.',
+    tun: 'SOLL-Konzept am IST-Modell schreiben, Richtlinie verknüpfen und Freigeber benennen.' },
   { key: 'poc',         label: 'Umsetzung: POC läuft', kurz: 'POC', farbe: '#F08300', phase: 'umsetzung',
     text: 'Das SOLL wird erprobt. Pilotwerk, Zeitraum und Erfolgskriterien stehen vorher fest (✎ Angaben).',
     tun: 'Pilotwerk, Zeitraum und Erfolgskriterien eintragen, am Ende das Ergebnis bewerten.' },
   { key: 'freigegeben', label: 'Umsetzung: freigegeben, Rollout', kurz: 'Rollout', farbe: '#17509E', phase: 'umsetzung',
     text: 'Nach dem POC freigegeben. Modell und Regelwerk sind veröffentlicht, der Rollout in die Werke läuft. Er ist abgeschlossen, wenn kein abgelöstes IST mehr in Benutzung ist.',
-    tun: 'Regelwerk veröffentlichen, Kennzahl und Reifegrad pflegen, abgelöste IST außer Betrieb nehmen.' },
+    tun: 'Regelwerk veröffentlichen, Kennzahl und Reifegrad pflegen, nach der Einführung das Modell auf den neuen Stand bringen.' },
   { key: 'ausgerollt',  label: 'Betrieb', kurz: 'Betrieb', farbe: '#15803d',
     text: 'Der Prozess läuft in allen vorgesehenen Werken. Kennzahlen und Review zeigen, ob er hält, was er soll; bei Abweichung geht es zurück in die Analyse.',
     tun: 'Kennzahlen messen und den Prozess zum Review-Termin überprüfen.' },
@@ -116,6 +116,8 @@ const PZ_SCHRITT_ZIELE = {
   modell:       { wo: 'kachel',    feld: 'BPMN-Modell an der Kachel' },
   freigabe:     { wo: 'freigabe',  feld: 'Regelwerk der Freigabe' },
   vergleich:    { wo: 'vergleich', feld: 'Vergleich IST/SOLL' },
+  konzept:      { wo: 'konzept',   feld: 'SOLL-Konzept' },
+  umgesetzt:    { wo: 'konzept',   feld: 'Konzept umgesetzt' },
 };
 
 /* ── Standardisierungsgrad: entscheidet das Prozess-Board je Konzernprozess ── */
@@ -539,7 +541,7 @@ function pzUeberpruefung(k, heute) {
 /** Vorschlag für den nächsten Termin: heute + Monate, als JJJJ-MM-TT. */
 function pzTerminVorschlag(heute, monate) {
   const d = (heute instanceof Date) ? new Date(heute.getTime()) : (heute ? new Date(heute) : new Date());
-  d.setMonth(d.getMonth() + (monate || PZ_UEBERPRUEFUNG_MONATE));
+  d.setMonth(d.getMonth() + (monate === 0 ? 0 : (monate || PZ_UEBERPRUEFUNG_MONATE)));
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
@@ -555,12 +557,42 @@ function pzStatusSetzen(k, neu, heute) {
   const alt = pzStatus(k);
   if (alt === neu && k.status === neu) return '';
   k.status = neu;
+  k.statusSeit = pzTerminVorschlag(heute, 0);   // seit wann: Der Optimierungswächter meldet Stillstand
   let text = `Phase: ${pzStatusInfo(alt).label} → ${pzStatusInfo(neu).label}`;
   if (['freigegeben', 'ausgerollt'].includes(neu) && pzTageBis(k.naechsteUeberpruefung, heute) === null) {
     k.naechsteUeberpruefung = pzTerminVorschlag(heute);
     text += `; Überprüfung bis ${k.naechsteUeberpruefung}`;
   }
   return text;
+}
+
+/**
+ * Die Ketten einer Karte und ihre Prozesse, auch über Zwischenstufen. Gehört ein
+ * Prozess zu mehreren, gewinnt die erste Kette.
+ * → { ketten, ketteVon: Map(Kachel-Kennung → Kette), inKette: Map(Ketten-Kennung → [Kacheln]) }
+ */
+function pzKetten(kacheln) {
+  const liste = Array.isArray(kacheln) ? kacheln : [];
+  const nachId = new Map(liste.map(k => [k.id, k]));
+  // Verweise tragen „Werk:Kennung“ oder nur die Kennung; gezählt wird in dieser Karte.
+  const kinder = (k) => (Array.isArray(k.verweise) ? k.verweise : [])
+    .filter(v => v && v.art === 'unterprozess')
+    .map(v => { const z = String(v.ziel || ''); const i = z.indexOf(':'); return nachId.get(i >= 0 ? z.slice(i + 1) : z); })
+    .filter(Boolean);
+  const ketten = liste.filter(k => k.art === 'kette');
+  const ketteVon = new Map(), inKette = new Map();
+  ketten.forEach(kt => {
+    const weg = new Set([kt.id]), drin = [];
+    const gehe = (x) => kinder(x).forEach(c => {
+      if (weg.has(c.id)) return;
+      weg.add(c.id);
+      if (pzIstAblauf(c)) { drin.push(c); if (!ketteVon.has(c.id)) ketteVon.set(c.id, kt); }
+      gehe(c);
+    });
+    gehe(kt);
+    inKette.set(kt.id, drin);
+  });
+  return { ketten, ketteVon, inKette };
 }
 
 /* ── Backlog: alle Abläufe aller Karten ──────────────────────────────── */
@@ -719,7 +751,10 @@ function pzKriterien(k, extra, heute) {
   } else if (phase === 'analyse') {
     if (!k.analyseAm) f('Analyse abschließen (Datum)', 'analyse');
   } else if (phase === 'soll') {
-    if (!modell) f('SOLL-Modell', 'modell');
+    // Das SOLL ist ein Konzept am IST-Modell. Löst ein eigenes, gezeichnetes SOLL-Modell
+    // ein IST ab (so bis Dezember 2026), hält der Vergleich fest, was sich ändert.
+    if (!modell) f('IST-Modell', 'modell');
+    else if (!ist.length) pzKonzeptLuecken(k.konzept).forEach(t => f(t, 'konzept'));
     if (!x.regelwerke) f('Regelwerk', 'regelwerk');
     if (!k.freigeber && !x.freigabe) f('Freigeber', 'freigeber');
     // Wer ein IST ablöst, hält fest, was aus dessen Schritten wird (js/prozessvergleich.js).
@@ -732,6 +767,7 @@ function pzKriterien(k, extra, heute) {
   } else if (phase === 'freigegeben') {
     if (x.freigabe !== 'Veröffentlicht') f('Regelwerk der Freigabe veröffentlicht', 'freigabe');
     pzLuecken(k).forEach(luecke);
+    if (pzKonzeptOffen(k.konzept)) f('Modell auf dem neuen Stand', 'umgesetzt');
     const laeuft = ist.filter(i => i.status === 'eol' && !i.abgeloestAm);
     if (laeuft.length) f(`${laeuft.length} IST noch in Benutzung`, 'abgeloest', laeuft[0].kachel && laeuft[0].kachel.id);
   } else if (phase === 'ausgerollt') {
@@ -828,7 +864,14 @@ function pzFaellige(daten, werke, heute, modelle) {
      [[rms:vgl=Art|IST-Schritte|SOLL-Schritte|Grund|Kennung]]
      [[rms:vglnotiz=Kennung der Zuordnung|Zeitpunkt|Von|Text]]   (je Anmerkung)
 
-   Ein Schritt ist „Modell-Kennung:Element-Kennung", mehrere mit Komma. Bei
+   Seit Dezember 2026 ist ein Modell immer das IST, und das SOLL steht als Konzept
+   daran, solange es nicht umgesetzt ist (js/sollkonzept.js):
+
+     [[rms:soll=Ziel|Begonnen am|Von|Umgesetzt am]]
+     [[rms:sollschritt=Art|Element-Kennung|Schritt|Was im SOLL gilt|Grund]]   (je Änderung)
+     [[rms:sollwert=Kennzahl|Zielwert]]                                      (je Kennzahl)
+
+   Beim Vergleich ist ein Schritt „Modell-Kennung:Element-Kennung", mehrere mit Komma. Bei
    „entfällt" bleibt die SOLL-Seite leer, bei „neu" die IST-Seite. Die Kennung
    hält eine Zuordnung fest, auch wenn sich ihre Schritte ändern: An ihr hängen
    die Anmerkungen der Beteiligten (wer, wann, was).
@@ -869,6 +912,12 @@ const PZ_VGL_ARTEN = [
   { key: 'neu',            label: 'neu',            farbe: '#0284C7', text: 'Den Schritt gab es im IST nicht.' },
 ];
 
+const PZ_SK_MARKER = /\[\[rms:soll=([^\]]*)\]\]/g;
+const PZ_SKS_MARKER = /\[\[rms:sollschritt=([^\]]*)\]\]/g;
+const PZ_SKW_MARKER = /\[\[rms:sollwert=([^\]]*)\]\]/g;
+const PZ_SK_TEXTZEILE = 'SOLL-Konzept: ';
+const PZ_SKW_TEXTZEILE = 'SOLL-Zielwerte: ';
+
 /** Bewertung eines Erfolgskriteriums. */
 const PZ_POC_BEWERTUNG = [
   { key: '',         label: 'offen',    zeichen: '○' },
@@ -901,7 +950,76 @@ function pzPmNormal(pm) {
     poc: pzPocNormal(p.poc),
     vergleich: pzVglNormal(p.vergleich),
     vergleichNotizen: pzVglNotizenNormal(p.vergleichNotizen),
+    konzept: pzKonzeptLeer(p.konzept) ? null : pzKonzeptNormal(p.konzept),
   };
+}
+
+/* ── SOLL-Konzept am IST-Modell ── */
+
+/**
+ * Ein Konzept: { ziel, begonnenAm, von, umgesetztAm, schritte, werte }.
+ * Schritte, die bleiben, stehen nicht drin. Bei „neu" nennt `el` den Schritt, nach dem
+ * der neue kommt. Der Name steht mit dabei, weil ein entfallener Schritt nach der
+ * Umsetzung nicht mehr im Modell ist.
+ */
+function pzKonzeptNormal(k) {
+  const x = k || {};
+  const tag = (s) => { const d = String(s || '').trim().slice(0, 10); return pzTageBis(d) === null ? '' : d; };
+  const satz = (s) => _pzFeld(s).replace(/\s+/g, ' ');
+  return {
+    ziel: satz(x.ziel), begonnenAm: tag(x.begonnenAm), von: _pzFeld(x.von), umgesetztAm: tag(x.umgesetztAm),
+    schritte: (Array.isArray(x.schritte) ? x.schritte : []).map(s => ({
+      art: PZ_VGL_ARTEN.some(a => a.key === (s && s.art)) ? s.art : '',
+      el: /^[^\s:,|[\]]+$/.test(String((s && s.el) || '')) ? String(s.el) : '',
+      name: satz(s && s.name), was: satz(s && s.was), grund: satz(s && s.grund),
+    })).filter(s => s.art && s.art !== 'bleibt' && s.name),
+    werte: (Array.isArray(x.werte) ? x.werte : []).map(w => ({ kpi: satz(w && w.kpi), ziel: satz(w && w.ziel) })).filter(w => w.kpi && w.ziel),
+  };
+}
+
+/** Steht noch nichts im Konzept? */
+function pzKonzeptLeer(k) { const n = pzKonzeptNormal(k); return !n.ziel && !n.schritte.length && !n.werte.length; }
+/** Ein Konzept, das noch umzusetzen ist. */
+function pzKonzeptOffen(k) { return !pzKonzeptLeer(k) && !pzKonzeptNormal(k).umgesetztAm; }
+
+/** Was dem Konzept für die Phase „SOLL-Konzept" fehlt. Ein umgesetztes zählt nicht: Die neue Runde braucht ein neues. */
+function pzKonzeptLuecken(k) {
+  if (!pzKonzeptOffen(k)) return ['SOLL-Konzept'];
+  const n = pzKonzeptNormal(k);
+  return [n.ziel ? '' : 'Ziel im SOLL-Konzept', n.schritte.length ? '' : 'Änderungen im SOLL-Konzept'].filter(Boolean);
+}
+
+/** „3 Änderungen: 1 automatisiert, 1 entfällt, 1 neu" */
+function pzKonzeptKurz(k) {
+  const s = pzKonzeptNormal(k).schritte;
+  if (!s.length) return '';
+  const teile = PZ_VGL_ARTEN.map(a => [a, s.filter(x => x.art === a.key).length]).filter(([, n]) => n)
+    .map(([a, n]) => `${n} ${a.key === 'entfaellt' && n > 1 ? 'entfallen' : a.label}`);
+  return `${s.length} Änderung${s.length === 1 ? '' : 'en'}: ${teile.join(', ')}`;
+}
+
+function pzKonzeptZeilen(k) {
+  const n = pzKonzeptNormal(k);
+  if (pzKonzeptLeer(n)) return [];
+  const zeilen = [PZ_SK_TEXTZEILE + [n.ziel, pzKonzeptKurz(n), n.umgesetztAm ? 'umgesetzt am ' + n.umgesetztAm : ''].filter(Boolean).join(' · ')];
+  zeilen.push('[[rms:soll=' + [n.ziel, n.begonnenAm, n.von, n.umgesetztAm].join('|') + ']]');
+  n.schritte.forEach(s => zeilen.push('[[rms:sollschritt=' + [s.art, s.el, s.name, s.was, s.grund].join('|') + ']]'));
+  if (n.werte.length) {
+    zeilen.push(PZ_SKW_TEXTZEILE + n.werte.map(w => `${w.kpi} ${w.ziel}`).join('; '));
+    n.werte.forEach(w => zeilen.push('[[rms:sollwert=' + w.kpi + '|' + w.ziel + ']]'));
+  }
+  return zeilen;
+}
+
+function pzKonzeptAusText(text) {
+  const s = String(text || '');
+  const teile = (re) => [...s.matchAll(re)].map(x => x[1].split('|').map(v => (v || '').trim()));
+  const kopf = teile(PZ_SK_MARKER), schritte = teile(PZ_SKS_MARKER), werte = teile(PZ_SKW_MARKER);
+  if (!kopf.length && !schritte.length && !werte.length) return null;
+  const t = kopf[kopf.length - 1] || [];
+  return pzKonzeptNormal({ ziel: t[0], begonnenAm: t[1], von: t[2], umgesetztAm: t[3],
+    schritte: schritte.map(z => ({ art: z[0], el: z[1], name: z[2], was: z[3], grund: z[4] })),
+    werte: werte.map(z => ({ kpi: z[0], ziel: z[1] })) });
 }
 
 /* ── Vergleich mit dem IST ── */
@@ -1111,7 +1229,7 @@ function pzPocAusText(text) {
 /** Sind die Angaben der pm-Zeile leer? (Die Kennzahlen stehen in eigenen Zeilen.) */
 function _pzPmZeileLeer(n) { return PZ_PM_FELDER.every(f => !n[f]); }
 
-function pzPmLeer(pm) { const n = pzPmNormal(pm); return _pzPmZeileLeer(n) && !n.kennzahlen.length && pzPocLeer(n.poc) && !n.vergleich.length && !n.vergleichNotizen.length; }
+function pzPmLeer(pm) { const n = pzPmNormal(pm); return _pzPmZeileLeer(n) && !n.kennzahlen.length && pzPocLeer(n.poc) && !n.vergleich.length && !n.vergleichNotizen.length && pzKonzeptLeer(n.konzept); }
 
 /** Der Marker der pm-Zeile ('' wenn dort nichts gesetzt ist). */
 function pzPmMarker(pm) {
@@ -1164,6 +1282,7 @@ function pzPmZeilen(pm) {
   zeilen.push(...pzPocZeilen(n.poc));
   zeilen.push(...pzVglZeilen(n.vergleich));
   zeilen.push(...pzVglNotizZeilen(n.vergleichNotizen));
+  zeilen.push(...pzKonzeptZeilen(n.konzept));
   return zeilen;
 }
 
@@ -1180,8 +1299,9 @@ function pzPmAusText(text) {
   const poc = pzPocAusText(s);
   const vergleich = pzVglAusText(s);
   const vergleichNotizen = pzVglNotizenAusText(s);
-  if (!zeilen.length && !kpis.length && !poc && !vergleich && !vergleichNotizen) return null;
-  const pm = { kennzahlen: kpis, poc, vergleich, vergleichNotizen };
+  const konzept = pzKonzeptAusText(s);
+  if (!zeilen.length && !kpis.length && !poc && !vergleich && !vergleichNotizen && !konzept) return null;
+  const pm = { kennzahlen: kpis, poc, vergleich, vergleichNotizen, konzept };
   const t = _pzFelderZusammen(zeilen);
   PZ_PM_FELDER.forEach((f, i) => { pm[f] = t[i] || ''; });
   return pzPmNormal(pm);
@@ -1379,7 +1499,7 @@ function _pzModellEintraegeEinzeln(daten, modelle, heute) {
       art: 'modell', werk, kachel: { id: m.itemId, name: m.title }, modell: m, host,
       status, eigner, standard, prio, freigeber: pm.freigeber, nachfolger: pm.nachfolger, poc: pm.poc,
       analyseAm: pm.analyseAm, abgeloestAm: pm.abgeloestAm, regelwerke: Number(m.regelwerke) || 0, haupt: [],
-      vergleich: pm.vergleich, vergleichKurz: pm.vergleich.length ? `${pm.vergleich.length} Zuordnung${pm.vergleich.length === 1 ? '' : 'en'}${
+      konzept: pm.konzept, vergleich: pm.vergleich, vergleichKurz: pm.vergleich.length ? `${pm.vergleich.length} Zuordnung${pm.vergleich.length === 1 ? '' : 'en'}${
         pm.vergleichNotizen.length ? ` · 💬 ${pm.vergleichNotizen.length}` : ''}` : '',
       pruefung: Object.assign(pzUeberpruefung({ status, naechsteUeberpruefung: termin }, heute), { eigen: !!termin, ueber: null }),
       reifegrad, kennzahlen,
@@ -1473,6 +1593,7 @@ function pzStandardHinweisText(eingabe, erbe) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    pzKonzeptNormal, pzKonzeptLeer, pzKonzeptOffen, pzKonzeptLuecken, pzKonzeptKurz, pzKonzeptZeilen, pzKonzeptAusText, pzKetten, pzPocLuecken,
     pzStandardAnteile, pzStandardHinweisText, PZ_BAUSTEINE, PZ_BAUSTEIN_STUFEN, pzBausteine, pzBausteineCode, pzStandardAusBausteinen, pzBausteineInfo, PZ_FOKUS_PRIO, PZ_FOKUS_BEISPIEL, PZ_FOKUS_WAS, pzIstFokus, pzFokusOffen, PZ_STATUS, PZ_SPALTEN, PZ_NACHFOLGER_STUFEN, PZ_SCHRITT_ZIELE, PZ_VGL_ARTEN, PZ_VGL_TEXTZEILE, PZ_VGL_NOTIZ_TEXTZEILE, pzVglArtInfo, pzVglNormal, pzVglKurz, pzVglZeilen, pzVglAusText,
     pzVglNotizenNormal, pzVglNotizZeilen, pzVglNotizenAusText,
     pzPhase, pzNaechstePhase, PZ_PHASEN, pzKarten, pzKriterien, pzAbloesung, pzNachfolgerKandidaten, pzKinderAusText, pzHauptprozesse,

@@ -10,7 +10,8 @@
  *   3. Ketten ohne Kennzahl (eine je Kette genügt),
  *   4. Ketten, in denen der Geltungsbereich offen ist,
  *   5. angefangene Standardisierungen außerhalb des Fokus,
- *   6. was sich seit der letzten Sitzung an der Karte geändert hat.
+ *   6. was der Optimierungswächter an Ablauf, Kennzahlen und Stillstand meldet,
+ *   7. was sich seit der letzten Sitzung an der Karte geändert hat.
  *
  * Je Punkt gibt es ein Feld für den Beschluss. Gespeichert wird er an der
  * Kachel (beschluesse: [{ datum, text, von }]), die Sitzung an der Karte
@@ -37,34 +38,16 @@ const PBM_FOKUS_EMPFOHLEN = [6, 8];
 
 /**
  * Die Punkte der Mappe für eine Karte.
- * opt: { heute (Date), seit ('JJJJ-MM-TT', sonst letzte Sitzung oder vier Wochen) }
+ * opt: { heute (Date), seit ('JJJJ-MM-TT', sonst letzte Sitzung oder vier Wochen),
+ *        waechter: Treffer aus owFuerMappe (js/optimierungswaechter.js) }
  */
 function pbmDaten(daten, werk, opt) {
   const o = opt || {};
   const heute = o.heute || new Date();
   const karte = (daten && daten.karten && daten.karten[werk]) || { kacheln: [] };
   const kacheln = Array.isArray(karte.kacheln) ? karte.kacheln : [];
-  const nachId = new Map(kacheln.map(k => [k.id, k]));
-  // Verweise tragen „Werk:Kennung“ oder nur die Kennung; gezählt wird in dieser Karte.
-  const kinder = (k) => (Array.isArray(k.verweise) ? k.verweise : [])
-    .filter(v => v && v.art === 'unterprozess')
-    .map(v => { const z = String(v.ziel || ''); const i = z.indexOf(':'); return nachId.get(i >= 0 ? z.slice(i + 1) : z); })
-    .filter(Boolean);
-  const ketten = kacheln.filter(k => k.art === 'kette');
   const prozesse = kacheln.filter(pzIstAblauf);
-  // Die Kette je Prozess, auch über Zwischenstufen; die erste Kette gewinnt.
-  const ketteVon = new Map(), inKette = new Map();
-  ketten.forEach(kt => {
-    const weg = new Set([kt.id]), liste = [];
-    const gehe = (x) => kinder(x).forEach(c => {
-      if (weg.has(c.id)) return;
-      weg.add(c.id);
-      if (pzIstAblauf(c)) { liste.push(c); if (!ketteVon.has(c.id)) ketteVon.set(c.id, kt); }
-      gehe(c);
-    });
-    gehe(kt);
-    inKette.set(kt.id, liste);
-  });
+  const { ketten, ketteVon, inKette } = pzKetten(kacheln);
   const offenGeltung = (k) => Array.isArray(k.offen) && k.offen.includes('geltung');
   const sitzungen = (karte.board && Array.isArray(karte.board.sitzungen)) ? karte.board.sitzungen.map(String).sort() : [];
   const letzte = sitzungen.length ? sitzungen[sitzungen.length - 1] : '';
@@ -95,6 +78,14 @@ function pbmDaten(daten, werk, opt) {
     .filter(x => x.bi && !x.bi.vollstaendig)
     .map(x => punkt(x.k, { gesetzt: x.bi.gesetzt }));
 
+  // Ein Beschluss braucht eine Kachel dieser Karte. Was nur als Modell da ist, steht ohne Feld.
+  const waechter = (Array.isArray(o.waechter) ? o.waechter : []).map(t => {
+    const k = kacheln.find(x => x.id === t.kachelId);
+    const texte = t.funde.map(f => f.text);
+    return k ? Object.assign(punkt(k), { name: t.name, texte, kachel: true, modell: t.art === 'modell' ? t.id : '' })
+      : { id: t.id, nr: t.nr || '', name: t.name, kette: t.kette || '', beschluss: null, texte, kachel: false, modell: t.art === 'modell' ? t.id : '' };
+  });
+
   const ruhen = prozesse.filter(k => !pzIstFokus(k) && pzStatus(k) === 'identifiziert').length;
 
   const aenderungen = (daten && Array.isArray(daten.historie) ? daten.historie : [])
@@ -107,7 +98,7 @@ function pbmDaten(daten, werk, opt) {
     zahlen: { prozesse: prozesse.length, fokus: fokus.length, ruhen, ketten: ketten.length,
       kettenMitKpi: ketten.length - kettenOhneKpi.length,
       geltungOffen: prozesse.filter(offenGeltung).length },
-    fokus, faellig, kettenOhneKpi, geltung, geltungOhneKette, angefangen, aenderungen,
+    fokus, faellig, kettenOhneKpi, geltung, geltungOhneKette, angefangen, waechter, aenderungen,
   };
 }
 
@@ -126,8 +117,9 @@ function pbmDruckHtml(m, o) {
   const zeile = (abschnitt, x, unter) => `<li><b>${x.nr ? e(x.nr) + ' ' : ''}${e(x.name)}</b>${x.kette ? ` <span class="klein">${e(x.kette)}</span>` : ''}
       ${unter ? `<div>${unter}</div>` : ''}
       ${x.beschluss ? `<div class="klein">Zuletzt beschlossen am ${e(_pbmDatum(x.beschluss.datum))}: ${e(x.beschluss.text)}</div>` : ''}
-      <div class="beschluss">Beschluss: ${entwurf[abschnitt + ':' + x.id] ? e(entwurf[abschnitt + ':' + x.id]) : ''}</div></li>`;
+      ${x.kachel === false ? '' : `<div class="beschluss">Beschluss: ${entwurf[abschnitt + ':' + x.id] ? e(entwurf[abschnitt + ':' + x.id]) : ''}</div>`}</li>`;
   const z = m.zahlen;
+  let nr = 4;   // Die Abschnitte danach stehen nur da, wenn sie etwas enthalten.
   return `<!doctype html><html lang="de"><head><meta charset="utf-8">
 <title>Board-Mappe ${e(opt.werkLabel || m.werk)} (${e(_pbmDatum(m.stand))})</title>
 <style>
@@ -173,9 +165,11 @@ ${m.kettenOhneKpi.length ? `<p class="klein">Eine Kennzahl je Kette genügt, etw
 <h2>4. Geltungsbereich</h2>
 ${m.geltung.length || m.geltungOhneKette ? `<ol>${m.geltung.map(x => `<li><b>${x.nr ? e(x.nr) + ' ' : ''}${e(x.name)}</b>: ${x.offen} von ${x.gesamt} Prozessen offen</li>`).join('')}${
     m.geltungOhneKette ? `<li>Ohne Kette: ${m.geltungOhneKette} Prozess${m.geltungOhneKette === 1 ? '' : 'e'} offen</li>` : ''}</ol>` : '<p>Überall festgelegt.</p>'}
-${m.angefangen.length ? `<h2>5. Standardisierung angefangen</h2>
+${m.angefangen.length ? `<h2>${++nr}. Standardisierung angefangen</h2>
 <ol>${m.angefangen.map(x => zeile('standard', x, `${x.gesetzt} von 7 Bausteinen entschieden`)).join('')}</ol>` : ''}
-<h2>${m.angefangen.length ? 6 : 5}. Seit ${e(_pbmDatum(m.seit))} geändert</h2>
+${m.waechter.length ? `<h2>${++nr}. Vom Optimierungswächter gemeldet</h2>
+<ol>${m.waechter.map(x => zeile('waechter', x, `<span class="offen">${e(x.texte.join(' · '))}</span>`)).join('')}</ol>` : ''}
+<h2>${++nr}. Seit ${e(_pbmDatum(m.seit))} geändert</h2>
 ${m.aenderungen.length ? `<ol>${m.aenderungen.map(x => `<li><span class="klein">${e(_pbmDatum(x.datum))}${x.name ? ' · ' + e(x.name) : ''}</span><br>${e(x.was)}</li>`).join('')}</ol>` : '<p>Keine Änderungen.</p>'}
 <p class="klein" style="margin-top:14px">Erzeugt aus der Prozesslandkarte des RMS. Beschlüsse werden an der Kachel des Prozesses gespeichert.</p>
 </body></html>`;
@@ -191,10 +185,26 @@ function _pbmBereit() {
     && typeof pzFokusOffen === 'function' && (typeof lkNurAdmin !== 'function' || lkNurAdmin());
 }
 
+/** Was der Optimierungswächter zu dieser Karte meldet, gerechnet aus dem, was geladen ist. */
+function _pbmWaechter() {
+  return (typeof owTreffer === 'function' && typeof owFuerMappe === 'function') ? owFuerMappe(owTreffer(), _lkWerk) : [];
+}
+
+/** Die Zahlen der Modelle nachladen, falls sie noch fehlen. Danach zeichnet sich die Mappe einmal neu. */
+let _pbmModelleGeladen = false;
+function _pbmModelleLaden() {
+  if (_pbmModelleGeladen || typeof owOffeneModelle !== 'function' || typeof procEintraegeLaden !== 'function') return;
+  _pbmModelleGeladen = true;
+  if (typeof _processes === 'undefined' || !_processes || !owOffeneModelle()) return;
+  procEintraegeLaden(_processes).then(() => { if (document.querySelector('.pbm')) pbmOeffnen(); }).catch(() => {});
+}
+
 /** Die Mappe öffnen. */
 function pbmOeffnen() {
   if (!_pbmBereit()) return;
-  const m = pbmDaten(_lkDaten, _lkWerk, { seit: _pbmSeit || undefined });
+  _pbmModelleLaden();
+  const m = pbmDaten(_lkDaten, _lkWerk, { seit: _pbmSeit || undefined, waechter: _pbmWaechter() });
+  let nr = 4;   // Die Abschnitte danach stehen nur da, wenn sie etwas enthalten.
   const schreiben = typeof lkDarfSchreiben === 'function' && lkDarfSchreiben();
   const feld = (abschnitt, x) => {
     const key = abschnitt + ':' + x.id;
@@ -205,6 +215,13 @@ function pbmOeffnen() {
     x.kette ? ` <span class="field-hint">${esc(x.kette)}</span>` : ''}`;
   const zuletzt = (x) => x.beschluss ? `<div class="field-hint">Zuletzt beschlossen am ${esc(_pbmDatum(x.beschluss.datum))}: ${esc(x.beschluss.text)}</div>` : '';
   const punkt = (abschnitt, x, unter) => `<li class="pbm-punkt"><div>${kopf(x)}</div>${unter ? `<div>${unter}</div>` : ''}${zuletzt(x)}${feld(abschnitt, x)}</li>`;
+  // Der Wächter meldet auch Modelle ohne Kachel: Sie öffnen sich im Modell, ein Beschluss hätte keinen Platz.
+  const gemeldet = (x) => {
+    const funde = x.texte.map(t => `<span class="pbm-offen">${esc(t)}</span>`).join('');
+    const modell = `<button class="btn btn-ghost btn-sm" onclick="closeModal();openProcessAnsicht(${jsArg(x.modell)})">🔀 Modell öffnen</button>`;
+    return x.kachel ? punkt('waechter', x, funde + (x.modell ? modell : ''))
+      : `<li class="pbm-punkt"><div><b>${esc(x.name)}</b></div><div>${funde}${x.modell ? modell : ''}</div></li>`;
+  };
   const z = m.zahlen;
   const kz = (zahl, text, warn) => `<div class="pm-kpi"${warn ? ' style="border-color:#fca5a5"' : ''}><b${warn ? ' style="color:#b91c1c"' : ''}>${zahl}</b>${text}</div>`;
   const [vonN, bisN] = PBM_FOKUS_EMPFOHLEN;
@@ -247,10 +264,13 @@ function pbmOeffnen() {
           m.geltungOhneKette ? `<li class="pbm-punkt">Ohne Kette: ${m.geltungOhneKette} Prozess${m.geltungOhneKette === 1 ? '' : 'e'} offen</li>` : ''}</ol>`
         : '<p class="field-hint">Überall festgelegt.</p>'}
 
-      ${m.angefangen.length ? `<h4 class="pbm-h">5. Standardisierung angefangen</h4>
+      ${m.angefangen.length ? `<h4 class="pbm-h">${++nr}. Standardisierung angefangen</h4>
       <ol class="pbm-liste">${m.angefangen.map(x => punkt('standard', x, `<span class="field-hint">${x.gesetzt} von 7 Bausteinen entschieden</span>`)).join('')}</ol>` : ''}
 
-      <h4 class="pbm-h">${m.angefangen.length ? 6 : 5}. Seit
+      ${m.waechter.length ? `<h4 class="pbm-h">${++nr}. Vom Optimierungswächter gemeldet <span class="field-hint">(die ${m.waechter.length} auffälligsten Prozesse)</span></h4>
+      <ol class="pbm-liste">${m.waechter.map(gemeldet).join('')}</ol>` : ''}
+
+      <h4 class="pbm-h">${++nr}. Seit
         <input type="date" value="${esc(m.seit)}" onchange="pbmSeit(this.value)" aria-label="Änderungen seit" style="width:auto;display:inline-block">
         geändert</h4>
       ${m.aenderungen.length ? `<ul class="pbm-aenderungen">${m.aenderungen.map(x => `<li><span class="field-hint">${esc(_pbmDatum(x.datum))}${x.name ? ' · ' + esc(x.name) : ''}</span> ${esc(x.was)}</li>`).join('')}</ul>`
@@ -272,7 +292,7 @@ function pbmDrucken() {
   if (!_pbmBereit()) return;
   const w = window.open('', '_blank');
   if (!w) { if (typeof toast === 'function') toast('Bitte Pop-ups für diese Seite erlauben.', 'error'); return; }
-  const m = pbmDaten(_lkDaten, _lkWerk, { seit: _pbmSeit || undefined });
+  const m = pbmDaten(_lkDaten, _lkWerk, { seit: _pbmSeit || undefined, waechter: _pbmWaechter() });
   w.document.open();
   w.document.write(pbmDruckHtml(m, {
     kopf: typeof druckKopf === 'function' ? druckKopf('Prozessmanagement') : '',

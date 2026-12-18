@@ -130,8 +130,8 @@ function _procDokuText(ids, docs, pm, gl) {
 /** Gehört die Zeile zu dem, was _procDokuText schreibt? Alles andere ist Beschreibung und bleibt stehen. */
 function _procIstDokuZeile(z) {
   const t = String(z || '').trim();
-  return /^\[\[rms:(policies|doc|pm|kpi|poc|pockrit|vgl|vglnotiz|unter|neben)=/.test(t)
-    || /^(Im Einklang mit den Richtlinien|Hinterlegte Dokumente|Prozessmanagement|Kennzahlen|POC|POC-Kriterien|Vergleich mit dem IST|Anmerkungen zum Vergleich|Unterprozesse|Nebenprozesse):/.test(t);
+  return /^\[\[rms:(policies|doc|pm|kpi|poc|pockrit|vgl|vglnotiz|soll|sollschritt|sollwert|unter|neben)=/.test(t)
+    || /^(Im Einklang mit den Richtlinien|Hinterlegte Dokumente|Prozessmanagement|Kennzahlen|POC|POC-Kriterien|Vergleich mit dem IST|Anmerkungen zum Vergleich|SOLL-Konzept|SOLL-Zielwerte|Unterprozesse|Nebenprozesse):/.test(t);
 }
 
 // Leeres Start-Diagramm (ein Start-Ereignis) – Basis für „Neuer Prozess".
@@ -192,7 +192,7 @@ function _procSprachmodule() {
 /* Zwei Sichten auf dieselben Prozesse: die Landkarte zeigt die Landschaft,
    die Liste die Modelle. Beide brauchen dieselbe Prozessliste – deshalb ein
    Reiter mit Umschalter statt zweier Reiter. */
-let _prozModus = 'karte';   // 'karte' | 'gesamt' | 'netz' | 'matrix' | 'kette' | 'backlog' | 'liste'
+let _prozModus = 'karte';   // 'karte' | 'gesamt' | 'netz' | 'matrix' | 'kette' | 'backlog' | 'waechter' | 'liste'
 let _procNichtLesbar = '';   // Fehlertext, wenn die Modelle (sites/ISMS) für dieses Konto nicht lesbar sind
 
 /** Umschalter, den beide Ansichten oben einblenden. */
@@ -206,6 +206,7 @@ function prozessModusLeiste(aktiv) {
       ${knopf('matrix', '👤 Matrix', 'Wer ist für welchen Prozess zuständig, und wo fehlt noch etwas')}
       ${knopf('kette', '🏛 Verantwortung', 'Wer verantwortet den Prozess: Holding, Werk und Rollen im Ablauf')}
       ${knopf('backlog', '📌 Backlog', 'Woran gerade gearbeitet wird: Lebenszyklus, Priorität, Prozesseigner, Überprüfung')}
+      ${knopf('waechter', '🔎 Wächter', 'Optimierungswächter: prüft alle Prozesse und Modelle und zeigt, wo sich das Hinsehen lohnt')}
       ${knopf('liste', '📋 Modelle', 'Alle BPMN-Modelle als Liste')}
       ${typeof vfProzesseStarten === 'function' && typeof isCurrentUserAdmin === 'function' && isCurrentUserAdmin() ? '<span style="flex:1"></span><button class="btn btn-sm btn-outline" onclick="prozVorfuehren()" title="Das RMS klickt sich Schritt für Schritt durch die Karte und erklärt jeden Halt. Nur für Admins">▶ Vorführung</button>' : ''}
     </div>`;
@@ -216,7 +217,7 @@ function prozessModusLeiste(aktiv) {
 function prozVorfuehren() { if (typeof vfProzesseStarten === 'function') vfProzesseStarten(); }
 
 function setProzessModus(m) {
-  _prozModus = ['liste', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'karte'].includes(m) ? m : 'karte';
+  _prozModus = ['liste', 'gesamt', 'netz', 'matrix', 'kette', 'backlog', 'waechter', 'karte'].includes(m) ? m : 'karte';
   renderProzesseAktuell();
 }
 
@@ -228,6 +229,7 @@ function renderProzesseAktuell() {
   if (_prozModus === 'matrix' && typeof initProzessMatrix === 'function') { initProzessMatrix(); return; }
   if (_prozModus === 'kette' && typeof initVerantwortung === 'function') { initVerantwortung(); return; }
   if (_prozModus === 'backlog' && typeof initProzessBacklog === 'function') { initProzessBacklog(); return; }
+  if (_prozModus === 'waechter' && typeof initOptimierungswaechter === 'function') { initOptimierungswaechter(); return; }
   renderProzesseList();
 }
 
@@ -1076,7 +1078,17 @@ function procEintragAusXml(xml) {
     m: (typeof pzPmAusText === 'function') ? pzPmAusText(_xmlUnesc(s)) : null,
     g: procGliederungAusText(s),
     h: procInhaltHash(s),
+    z: procAblaufZahlen(s),
   };
+}
+
+/** Der Ablauf in Zahlen für den Optimierungswächter: Aufgaben (a), automatisch (s), von Hand (h), Übergaben (u), unverbunden (n). */
+function procAblaufZahlen(xml) {
+  if (typeof prozessAblauf !== 'function') return null;
+  try {
+    const z = prozessAblauf(String(xml || '')).zahlen;
+    return { a: z.mensch + z.automatik + z.handgriff, s: z.automatik, h: z.handgriff, u: z.uebergaben, n: z.unerreichbar };
+  } catch (e) { return null; }
 }
 
 /**
@@ -2251,6 +2263,7 @@ async function openProcessAnsicht(itemId) {
           <div class="pa-seite">
             <h4 class="pa-titel">Was auffällt</h4>
             <div id="pa-befunde"><div class="field-hint">Wird geprüft …</div></div>
+            <div id="pa-konzept"></div>
           </div>
           <div class="pa-seite">
             <div id="pa-stellschrauben"></div>
@@ -2296,6 +2309,7 @@ async function openProcessAnsicht(itemId) {
   setze('pa-kennzahlen', _procKennzahlenHtml(_procAblauf));
   setze('pa-befunde', _procBefundeHtml(_procBefunde, {}));
   setze('pa-stellschrauben', _procStellschraubenHtml(_procAblauf));
+  if (typeof skPanelHtml === 'function') setze('pa-konzept', skPanelHtml(itemId, _procPm && _procPm.konzept, _procAblauf));
   procEinfachSetzen(procEinfachZuerst());
   _procBefundeMarkieren(_procBefunde);
   procSprungMarker();
@@ -2397,8 +2411,15 @@ function _procEinfachZeichnen(r) {
   });
   host.innerHTML = !weg ? '' : `<div class="pe-bild">${peSvg(weg, {
     proZeile: spalten,
-    klick: 'procEinfachKlick', klickbar: oeffnet, dokKlick: 'procElementDocsZeigen', dokumente, sprungKlick: 'procEinfachSprung', spruenge })}</div>
+    klick: 'procEinfachKlick', klickbar: oeffnet, dokKlick: 'procElementDocsZeigen', dokumente, sprungKlick: 'procEinfachSprung', spruenge,
+    marken: _procKonzeptMarken() })}</div>
     <p class="pa-note">${esc(peHinweis(weg))}</p>`;
+}
+
+/** Was das offene SOLL-Konzept an den Schritten ändert, für das Bild. Ein umgesetztes steht nicht mehr dran. */
+function _procKonzeptMarken() {
+  const k = _procPm && _procPm.konzept;
+  return (k && typeof skMarken === 'function' && pzKonzeptOffen(k)) ? skMarken(k) : {};
 }
 
 function procEinfachUmschalten(an) {
@@ -2637,7 +2658,7 @@ function _procLeadAbsaetze(xml, a) {
   const m = String(xml || '').match(/<bpmn:process\b[^>]*>\s*<bpmn:documentation>([\s\S]*?)<\/bpmn:documentation>/);
   const roh = (m ? m[1] : '').replace(/&#(\d+);/g, (x, n) => String.fromCharCode(Number(n)));
   const text = _xmlUnesc(roh).split('\n').map(z => z.trim())
-    .filter(z => z && !/^\[\[rms:/.test(z) && !/^(Im Einklang mit den Richtlinien|Hinterlegte Dokumente|Unterprozesse|Nebenprozesse|Prozessmanagement|Kennzahlen|POC|POC-Kriterien|Vergleich mit dem IST|Anmerkungen zum Vergleich|Dokument):/.test(z));
+    .filter(z => z && !/^\[\[rms:/.test(z) && !/^(Im Einklang mit den Richtlinien|Hinterlegte Dokumente|Unterprozesse|Nebenprozesse|Prozessmanagement|Kennzahlen|POC|POC-Kriterien|Vergleich mit dem IST|Anmerkungen zum Vergleich|SOLL-Konzept|SOLL-Zielwerte|Dokument):/.test(z));
   if (text.length) return text;
   const schritte = (a && a.schritte) || [];
   const start = schritte.find(s => s.art === 'start');
@@ -3314,11 +3335,12 @@ function _procPmAusFormular() {
     freigeber: wert('proc-pm-freigeber') || '',
     nachfolger: status === 'eol' ? (wert('proc-pm-nachfolger') || '') : '',
     abgeloestAm: status === 'eol' ? (wert('proc-pm-abgeloest') || '') : '',
-    // Analyse, POC und Vergleich mit dem IST werden anderswo gepflegt; hier bleiben sie, wie sie sind.
+    // Analyse, POC, Vergleich und SOLL-Konzept werden anderswo gepflegt; hier bleiben sie, wie sie sind.
     analyseAm: (_procPm && _procPm.analyseAm) || '',
     poc: (_procPm && _procPm.poc) || null,
     vergleich: (_procPm && _procPm.vergleich) || [],
     vergleichNotizen: (_procPm && _procPm.vergleichNotizen) || [],
+    konzept: (_procPm && _procPm.konzept) || null,
   }) : null;
   // Leere Zeilen sind beim Bereinigen weggefallen – die Tabelle muss wieder zur Liste passen.
   const kc = document.getElementById('proc-pm-kpi');

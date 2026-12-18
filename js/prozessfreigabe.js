@@ -149,6 +149,15 @@ function pfBeschreibungBloecke(o) {
     bloecke.push({ art: 'p', text: `Was aus den Schritten des bisherigen Ablaufs wird. ${o.vergleich.kurz || ''}${o.vergleich.kurz ? '.' : ''}`.trim() });
     bloecke.push({ art: 'tabelle', kopf: ['Nr.', 'IST', 'SOLL', 'Änderung', 'Grund'], breiten: [1.0, 5.0, 5.0, 2.4, 3.2], zeilen: o.vergleich.zeilen });
   }
+  // Das SOLL-Konzept am Modell (js/sollkonzept.js): Freigegeben wird der Ablauf mit diesen Änderungen.
+  if (o.konzept) {
+    const k = o.konzept;
+    bloecke.push({ art: 'h2', text: 'SOLL-Konzept' });
+    bloecke.push({ art: 'p', text: 'Das Modell zeigt den Ablauf von heute. Mit der Freigabe gelten die folgenden Änderungen; das Modell wird nach der Einführung neu gezeichnet.' });
+    if (k.ziel) bloecke.push({ art: 'p', text: 'Ziel: ' + k.ziel });
+    if (k.zeilen.length) bloecke.push({ art: 'tabelle', kopf: ['Schritt', 'Änderung', 'Im SOLL', 'Grund'], breiten: [4.6, 2.6, 5.4, 4.0], zeilen: k.zeilen });
+    if (k.werte.length) bloecke.push({ art: 'tabelle', kopf: ['Kennzahl', 'Zielwert'], breiten: [10.6, 6.0], zeilen: k.werte.map(w => [w.kpi, w.ziel]) });
+  }
   m.forEach((x, i) => {
     bloecke.push({ art: 'h1', text: x.titel, neueSeite: true });
     bloecke.push({ art: 'p', text: (i === 0 ? 'Hauptprozess' : `${PF_ARTEN[x.art] || 'Teil'} von „${x.oberTitel}"`)
@@ -316,6 +325,7 @@ async function _pfBeschreibungErzeugen(titel, umfang) {
     if (i === 0) eintrag.xml = xml;
   }
   const vergleich = await _pfVergleich(modelle);
+  const konzept = _pfKonzept(modelle[0]);
   modelle.forEach(x => { delete x.xml; });
   const haupt = procModellVon(umfang[0].id);
   const wer = (typeof State !== 'undefined' && State.user) ? (State.user.name || State.user.upn || '') : '';
@@ -323,10 +333,17 @@ async function _pfBeschreibungErzeugen(titel, umfang) {
   const bloecke = pfBeschreibungBloecke({
     titel, werk: haupt ? _procWerkLabel(haupt) : '', wer,
     datum: jetzt.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-    modelle, vergleich, artTitel: (art) => (typeof PROZESS_ARTEN !== 'undefined' && PROZESS_ARTEN[art]) ? PROZESS_ARTEN[art].titel : '',
+    modelle, vergleich, konzept, artTitel: (art) => (typeof PROZESS_ARTEN !== 'undefined' && PROZESS_ARTEN[art]) ? PROZESS_ARTEN[art].titel : '',
   });
   const bytes = bpmnAnleitungDocx(bloecke, bilder, { titel: 'Prozessbeschreibung ' + titel, autor: wer, zeit: jetzt.toISOString().slice(0, 19) + 'Z' });
   return { bytes, ohneBild };
+}
+
+/** Das offene SOLL-Konzept des Hauptprozesses für die Beschreibung. → { ziel, zeilen, werte } | null */
+function _pfKonzept(haupt) {
+  const pm = (haupt && haupt.xml && typeof procPmAusXml === 'function') ? procPmAusXml(haupt.xml) : null;
+  if (!pm || typeof skZeilen !== 'function' || !pzKonzeptOffen(pm.konzept)) return null;
+  return { ziel: pm.konzept.ziel, werte: pm.konzept.werte, zeilen: skZeilen(pm.konzept, { schritte: haupt.schritte || [] }) };
 }
 
 /**

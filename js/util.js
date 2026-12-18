@@ -90,7 +90,8 @@ function procLinkEintrag(e) {
       n: (e.g && Array.isArray(e.g.n)) ? e.g.n.map(String) : [],
     },
     h: String(e.h || ''),   // Fingerabdruck des Ablaufs (procInhaltHash) – für die Freigabe von Prozessen
-    alt: !('k' in e) || !('u' in e) || !('m' in e) || !('g' in e) || !('h' in e),
+    z: (e.z && typeof e.z === 'object') ? e.z : null,   // Ablauf in Zahlen (procAblaufZahlen) – für den Optimierungswächter
+    alt: !('k' in e) || !('u' in e) || !('m' in e) || !('g' in e) || !('h' in e) || !('z' in e),
   };
 }
 

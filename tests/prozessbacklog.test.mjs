@@ -77,7 +77,7 @@ await w('initProzessBacklog()');
 console.log('Backlog');
 const html = mount.innerHTML;
 ok(/<div class="modus">backlog<\/div>/.test(html), 'Die Umschaltleiste steht mit „backlog" aktiv');
-for (const s of ['Identifiziert', 'IST-Aufnahme', 'Analyse', 'SOLL-Design', 'Umsetzung', 'Betrieb']) {
+for (const s of ['Identifiziert', 'IST-Aufnahme', 'Analyse', 'SOLL-Konzept', 'Umsetzung', 'Betrieb']) {
   ok(html.includes(`<span>${s}</span>`), `Spalte „${s}"`);
 }
 ok(html.includes('>IT</a>') && !html.includes('>Lohn</a>'), '„Identifiziert" zeigt nur Priorisiertes (IT ja, Lohn nein)');
@@ -191,7 +191,7 @@ ok(/🔀 Bestellung[\s\S]*?🗺 P-002/.test(bh), 'Das Modell nennt seine Kachel'
 ok(/🔀 Reisekosten[\s\S]*?ohne Ablage[\s\S]*?ohne Landkarte/.test(bh), 'Ein Modell ohne Ablage und ohne Kachel ist als solches erkennbar');
 const poc = bh.split('<span>POC läuft</span>')[1].split('pb-spalte-kopf')[0];
 ok(poc.includes('🔀 Bestellung'), 'Ohne eigenen Status übernimmt das Modell den der Kachel (POC)');
-const soll = bh.split('<span>SOLL-Design</span>')[1].split('pb-spalte-kopf')[0];
+const soll = bh.split('<span>SOLL-Konzept</span>')[1].split('pb-spalte-kopf')[0];
 ok(soll.includes('🔀 Reisekosten') && soll.includes('Prio hoch'), 'Der Status aus der Datei zählt');
 ok(bh.includes('pbModellStatusSetzen(&quot;M1&quot;,this.value)'), 'Der Status eines Modells wird am Modell gesetzt');
 ok(bh.includes('+ Prozess anlegen'), '„+ Prozess anlegen" steht im Backlog');
