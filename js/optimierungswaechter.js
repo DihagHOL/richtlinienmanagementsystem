@@ -96,28 +96,45 @@ const _owGewicht = (funde) => funde.reduce((s, f) => s + f.gewicht, 0);
  * opt: { heute, ablaufVon(id) → Zahlen, geaendertVon(id) → ISO, ketteVon(werk, kachelId) → Kette,
  *        ketten: [{ werk, kachel }] }
  * → [{ art, id, werk, name, kachelId, kachelWerk, fokus, rms, konzept, funde, gewicht }], das Dringendste zuerst.
- * Abgelöste IST-Modelle (EOL) bleiben außen vor: An ihnen ändert niemand mehr etwas.
+ * Was an der Kachel steht (Standardisierung, Geltung, Eigner, Kennzahlen), meldet er einmal an
+ * der Kachel und nicht an jedem ihrer Modelle. Abgelöste IST-Modelle (EOL) bleiben außen vor:
+ * An ihnen ändert niemand mehr etwas.
  */
 function owPruefen(eintraege, opt) {
   const o = opt || {}, heute = o.heute || new Date();
   const ruf = (fn, ...a) => (typeof fn === 'function' ? fn(...a) : null);
-  const out = [];
+  const out = [], anKachel = new Map();   // Werk:Kachel → { host, kette, funde, fokus, rms }
   (eintraege || []).filter(e => e.status !== 'eol').forEach(e => {
     const modell = e.art === 'modell', id = e.kachel.id;
     const host = modell ? e.host : { werk: e.werk, kachel: e.kachel };
     const kette = host ? ruf(o.ketteVon, host.werk, host.kachel.id) : null;
     // Geerbte Ziele der Konzernkachel sind eine Vorgabe: Gemessen wird im Werk.
-    const vorgabe = e.kennzahlen.geerbt && !(modell && e.host && pzKpiNormal(e.host.kachel.kennzahlen).length);
+    const vonKachel = modell && !!host && e.kennzahlen.geerbt && pzKpiNormal(host.kachel.kennzahlen).length > 0;
     const geaendert = modell ? ruf(o.geaendertVon, id) : e.kachel.statusSeit;
-    const funde = owFokusFunde(e, kette)
+    const rms = /\(RMS\)/.test(String(e.kachel.name || ''));
+    const kennzahlen = e.kennzahlen.geerbt && !vonKachel ? [] : owKennzahlFunde(e.kennzahlen.liste, heute);
+    const fokus = owFokusFunde(e, kette);
+    if (modell && host) {
+      const key = host.werk + ':' + host.kachel.id;
+      const k = anKachel.get(key) || { host, kette, funde: [], fokus: false, rms: true };
+      fokus.concat(vonKachel ? kennzahlen : []).forEach(f => { if (!k.funde.some(x => x.text === f.text)) k.funde.push(f); });
+      k.fokus = k.fokus || pzIstFokus(e);
+      k.rms = k.rms && rms;
+      anKachel.set(key, k);
+    }
+    const funde = (modell && host ? [] : fokus)
       .concat(modell ? owAblaufFunde(ruf(o.ablaufVon, id)) : [])
-      .concat(vorgabe ? [] : owKennzahlFunde(e.kennzahlen.liste, heute))
+      .concat(vonKachel ? [] : kennzahlen)
       .concat(owTerminFunde(e, geaendert, heute));
     if (!funde.length) return;
     out.push({ art: e.art, id, werk: e.werk, name: String(e.kachel.name || ''), status: e.status,
       nr: host ? pzNrText(host.kachel) : '', kachelId: host ? host.kachel.id : '', kachelWerk: host ? host.werk : '',
-      kette: kette ? String(kette.name || '') : '', fokus: pzIstFokus(e), rms: /\(RMS\)/.test(String(e.kachel.name || '')),
+      kette: kette ? String(kette.name || '') : '', fokus: pzIstFokus(e), rms,
       konzept: modell && pzKonzeptOffen(e.konzept), funde, gewicht: _owGewicht(funde) });
+  });
+  anKachel.forEach(({ host, kette, funde, fokus, rms }) => {
+    if (funde.length) out.push({ art: 'kachel', id: host.kachel.id, werk: host.werk, name: String(host.kachel.name || ''), status: '', nr: pzNrText(host.kachel),
+      kachelId: host.kachel.id, kachelWerk: host.werk, kette: kette ? String(kette.name || '') : '', fokus, rms, konzept: false, funde, gewicht: _owGewicht(funde) });
   });
   (o.ketten || []).forEach(({ werk, kachel }) => {
     const funde = owKennzahlFunde(pzKpiNormal(kachel.kennzahlen), heute);

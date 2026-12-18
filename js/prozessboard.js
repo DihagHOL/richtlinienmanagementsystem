@@ -79,11 +79,15 @@ function pbmDaten(daten, werk, opt) {
     .map(x => punkt(x.k, { gesetzt: x.bi.gesetzt }));
 
   // Ein Beschluss braucht eine Kachel dieser Karte. Was nur als Modell da ist, steht ohne Feld.
-  const waechter = (Array.isArray(o.waechter) ? o.waechter : []).map(t => {
+  // Mehrere Modelle einer Kachel stehen in einem Punkt: Beschlossen wird an der Kachel.
+  const waechter = [];
+  (Array.isArray(o.waechter) ? o.waechter : []).forEach(t => {
     const k = kacheln.find(x => x.id === t.kachelId);
-    const texte = t.funde.map(f => f.text);
-    return k ? Object.assign(punkt(k), { name: t.name, texte, kachel: true, modell: t.art === 'modell' ? t.id : '' })
-      : { id: t.id, nr: t.nr || '', name: t.name, kette: t.kette || '', beschluss: null, texte, kachel: false, modell: t.art === 'modell' ? t.id : '' };
+    const teil = { name: t.art === 'modell' ? t.name : '', modell: t.art === 'modell' ? t.id : '', texte: t.funde.map(f => f.text) };
+    const da = k && waechter.find(x => x.kachel && x.id === k.id);
+    if (da) da.teile.push(teil);
+    else waechter.push(k ? Object.assign(punkt(k), { kachel: true, teile: [teil] })
+      : { id: t.id, nr: '', name: t.name, kette: '', beschluss: null, kachel: false, teile: [teil] });
   });
 
   const ruhen = prozesse.filter(k => !pzIstFokus(k) && pzStatus(k) === 'identifiziert').length;
@@ -168,7 +172,7 @@ ${m.geltung.length || m.geltungOhneKette ? `<ol>${m.geltung.map(x => `<li><b>${x
 ${m.angefangen.length ? `<h2>${++nr}. Standardisierung angefangen</h2>
 <ol>${m.angefangen.map(x => zeile('standard', x, `${x.gesetzt} von 7 Bausteinen entschieden`)).join('')}</ol>` : ''}
 ${m.waechter.length ? `<h2>${++nr}. Vom Optimierungswächter gemeldet</h2>
-<ol>${m.waechter.map(x => zeile('waechter', x, `<span class="offen">${e(x.texte.join(' · '))}</span>`)).join('')}</ol>` : ''}
+<ol>${m.waechter.map(x => zeile('waechter', x, x.teile.map(t => `${t.name && x.kachel ? e(t.name) + ': ' : ''}<span class="offen">${e(t.texte.join(' · '))}</span>`).join('<br>'))).join('')}</ol>` : ''}
 <h2>${++nr}. Seit ${e(_pbmDatum(m.seit))} geändert</h2>
 ${m.aenderungen.length ? `<ol>${m.aenderungen.map(x => `<li><span class="klein">${e(_pbmDatum(x.datum))}${x.name ? ' · ' + e(x.name) : ''}</span><br>${e(x.was)}</li>`).join('')}</ol>` : '<p>Keine Änderungen.</p>'}
 <p class="klein" style="margin-top:14px">Erzeugt aus der Prozesslandkarte des RMS. Beschlüsse werden an der Kachel des Prozesses gespeichert.</p>
@@ -217,10 +221,9 @@ function pbmOeffnen() {
   const punkt = (abschnitt, x, unter) => `<li class="pbm-punkt"><div>${kopf(x)}</div>${unter ? `<div>${unter}</div>` : ''}${zuletzt(x)}${feld(abschnitt, x)}</li>`;
   // Der Wächter meldet auch Modelle ohne Kachel: Sie öffnen sich im Modell, ein Beschluss hätte keinen Platz.
   const gemeldet = (x) => {
-    const funde = x.texte.map(t => `<span class="pbm-offen">${esc(t)}</span>`).join('');
-    const modell = `<button class="btn btn-ghost btn-sm" onclick="closeModal();openProcessAnsicht(${jsArg(x.modell)})">🔀 Modell öffnen</button>`;
-    return x.kachel ? punkt('waechter', x, funde + (x.modell ? modell : ''))
-      : `<li class="pbm-punkt"><div><b>${esc(x.name)}</b></div><div>${funde}${x.modell ? modell : ''}</div></li>`;
+    const teile = x.teile.map(t => `<div>${t.modell ? `<button class="btn btn-ghost btn-sm" onclick="closeModal();openProcessAnsicht(${jsArg(t.modell)})" title="Modell öffnen">🔀 ${esc(t.name)}</button> ` : ''}${
+      t.texte.map(f => `<span class="pbm-offen">${esc(f)}</span>`).join(' ')}</div>`).join('');
+    return x.kachel ? punkt('waechter', x, teile) : `<li class="pbm-punkt">${teile}</li>`;
   };
   const z = m.zahlen;
   const kz = (zahl, text, warn) => `<div class="pm-kpi"${warn ? ' style="border-color:#fca5a5"' : ''}><b${warn ? ' style="color:#b91c1c"' : ''}>${zahl}</b>${text}</div>`;

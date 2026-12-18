@@ -55,6 +55,7 @@ const karte = { karten: {
     { id: 'k-kette', name: 'Procure to Pay', art: 'kette', verweise: [{ art: 'unterprozess', ziel: 'KONZERN:k-rechnung' }], kennzahlen: [{ name: 'Skonto', ziel: '95', richtung: 'hoch' }] },
     { id: 'k-rechnung', nr: 12, name: 'Rechnungseingang', prioritaet: 'hoch', kennzahlen: [{ name: 'Durchlauf', ziel: '3', richtung: 'niedrig' }] },
     { id: 'k-fokus', name: 'Investition', prioritaet: 'hoch' },
+    { id: 'k-bedarf', nr: 13, name: 'Bedarfsanfrage', prioritaet: 'hoch', kennzahlen: [{ name: 'Geprüft binnen 48 h' }], prozesse: [{ id: 'M4' }, { id: 'M5' }] },
   ] },
   SHB: { kacheln: [{ id: 's-rechnung', name: 'Rechnungseingang' }, { id: 's-ruhig', name: 'Kantine' }] },
 } };
@@ -63,14 +64,17 @@ run(`var kachelVon = (w, id) => ({ werk: w, kachel: __d.karten[w].kacheln.find(k
 var modelle = [
   { itemId: 'M1', title: 'Besuch anmelden', ordner: 'KONZERN', pm: { status: 'poc', naechsteUeberpruefung: '2027-01-30', konzept: { ziel: 'x', schritte: [{ art: 'entfaellt', el: 'a', name: 'b' }] } }, kacheln: [] },
   { itemId: 'M2', title: 'Alt', ordner: 'KONZERN', pm: { status: 'eol' }, kacheln: [] },
-  { itemId: 'M3', title: 'Regelwerk freigeben (RMS)', ordner: 'KONZERN', pm: {}, kacheln: [] }];
+  { itemId: 'M3', title: 'Regelwerk freigeben (RMS)', ordner: 'KONZERN', pm: {}, kacheln: [] },
+  { itemId: 'M4', title: 'Bedarf melden', ordner: 'KONZERN', pm: {}, kacheln: [kachelVon('KONZERN', 'k-bedarf')] },
+  { itemId: 'M5', title: 'Bedarf freigeben', ordner: 'KONZERN', pm: {}, kacheln: [kachelVon('KONZERN', 'k-bedarf')] }];
 var ketten = pzKetten(__d.karten.KONZERN.kacheln);
 var treffer = owPruefen(pzEintraege(__d, null, HEUTE, modelle), { heute: HEUTE,
-  ablaufVon: (id) => ({ M1: { a: 9, s: 3, h: 0, u: 9, n: 0 }, M2: { a: 9, s: 0, h: 3, u: 9, n: 9 }, M3: { a: 9, s: 5, h: 0, u: 7, n: 0 } })[id],
+  ablaufVon: (id) => ({ M1: { a: 9, s: 3, h: 0, u: 9, n: 0 }, M2: { a: 9, s: 0, h: 3, u: 9, n: 9 }, M3: { a: 9, s: 5, h: 0, u: 7, n: 0 }, M4: { a: 9, s: 5, h: 1, u: 2, n: 0 }, M5: { a: 9, s: 5, h: 0, u: 8, n: 0 } })[id],
   geaendertVon: () => '2026-12-01', ketteVon: (w, id) => (w === 'KONZERN' ? ketten.ketteVon.get(id) : null), ketten: ketten.ketten.map(kachel => ({ werk: 'KONZERN', kachel })) })`);
 const t = run('treffer');
 const von = (name, werk) => t.find(x => x.name === name && (!werk || x.werk === werk));
-ok(t[0].fokus && t[1].fokus && !t.slice(2).some(x => x.fokus), 'Der Fokus steht zuerst');
+const fokus = t.filter(x => x.fokus).length;
+ok(fokus > 1 && t.slice(0, fokus).every(x => x.fokus), 'Der Fokus steht zuerst');
 ok(!von('Alt') && !von('Kantine'), 'Abgelöste IST-Modelle und Unauffälliges fehlen');
 ok(von('Besuch anmelden').konzept === true && von('Besuch anmelden').funde.some(f => f.text === '9 Übergaben zwischen Rollen'), 'Am Modell steht, ob schon ein Konzept in Arbeit ist');
 const inv = von('Investition').funde.map(f => f.text).join(' | ');
@@ -80,12 +84,18 @@ ok(!von('Rechnungseingang', 'SHB') || !von('Rechnungseingang', 'SHB').funde.some
 ok(von('Procure to Pay').art === 'kette' && /Noch nicht gemessen: Skonto/.test(von('Procure to Pay').funde[0].text), 'Kennzahlen der Ketten zählen mit');
 ok(von('Regelwerk freigeben (RMS)').rms === true, 'Die Prozesse des RMS sind gekennzeichnet');
 
+const bedarf = t.filter(x => x.kachelId === 'k-bedarf');
+ok(bedarf.length === 3 && bedarf.filter(x => x.funde.some(f => /Zielwert offen/.test(f.text))).map(x => x.art).join() === 'kachel' && bedarf.filter(x => x.funde.some(f => f.gruppe === 'fokus')).length === 1,
+  'Kennzahl und Standardisierung meldet er einmal an der Kachel, nicht an jedem ihrer Modelle');
+ok(bedarf.filter(x => x.art === 'modell').every(x => x.funde.every(f => f.gruppe === 'ablauf')) && bedarf.every(x => x.fokus), 'Am Modell bleibt, was am Modell steht');
+
 console.log('Board-Mappe');
 const mappe = run(`owFuerMappe(treffer, 'KONZERN')`);
 ok(mappe.some(x => x.name === 'Besuch anmelden') && !mappe.some(x => x.rms) && mappe.every(x => x.funde.every(f => f.gruppe !== 'fokus')), 'Ohne RMS-Prozesse und ohne das, was dort schon eigene Abschnitte hat');
 const daten = run(`pbmDaten(__d, 'KONZERN', { heute: HEUTE, waechter: owFuerMappe(treffer, 'KONZERN') })`);
-ok(daten.waechter.some(x => x.name === 'Besuch anmelden' && x.kachel === false && x.modell === 'M1') && daten.waechter.some(x => x.name === 'Rechnungseingang' && x.kachel === true && x.kette === 'Procure to Pay'),
+ok(daten.waechter.some(x => x.name === 'Besuch anmelden' && x.kachel === false && x.teile[0].modell === 'M1') && daten.waechter.some(x => x.name === 'Rechnungseingang' && x.kachel === true && x.kette === 'Procure to Pay'),
   'Was eine Kachel hat, bekommt ein Feld für den Beschluss, ein loses Modell nicht');
+ok(daten.waechter.filter(x => x.id === 'k-bedarf').length === 1 && daten.waechter.find(x => x.id === 'k-bedarf').teile.length === 3, 'Mehrere Modelle einer Kachel: ein Punkt, ein Beschluss');
 ok(run(`pbmDaten(__d, 'KONZERN', { heute: HEUTE })`).waechter.length === 0, 'Ohne Wächter bleibt die Mappe, wie sie war');
 
 console.log('Einbindung');
