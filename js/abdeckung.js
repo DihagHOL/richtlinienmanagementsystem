@@ -13,17 +13,17 @@
  */
 
 let _abdeckungPublishedOnly = false;
-let _abdeckungMode = 'heatmap';   // 'heatmap' | 'soa' (Erklärung zur Anwendbarkeit)
+let _abdeckungMode = 'heatmap';   // 'heatmap' | 'soa' (Erklärung zur Anwendbarkeit) | 'reifegrad' | 'bsi' (Grundschutz-Bausteine)
 
 /** Umschalter Heatmap ↔ SoA (beide Renderer setzen ihn an den Anfang des Mounts). */
 function _abModeSwitcher(active) {
   const b = (mode, label) => `<button class="btn btn-sm ${active === mode ? 'btn-primary' : 'btn-outline'}"
     onclick="abdeckungSetMode(${jsArg(mode)})">${label}</button>`;
-  return `<div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">${b('heatmap', 'Heatmap & Lücken')}${b('soa', 'SoA: Erklärung zur Anwendbarkeit')}${b('reifegrad', 'Reifegrad IT/OT-Betrieb')}</div>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">${b('heatmap', 'Heatmap & Lücken')}${b('soa', 'SoA: Erklärung zur Anwendbarkeit')}${b('reifegrad', 'Reifegrad IT/OT-Betrieb')}${b('bsi', 'BSI-Grundschutz')}</div>`;
 }
 
 function abdeckungSetMode(mode) {
-  _abdeckungMode = (mode === 'soa' || mode === 'reifegrad') ? mode : 'heatmap';
+  _abdeckungMode = (mode === 'soa' || mode === 'reifegrad' || mode === 'bsi') ? mode : 'heatmap';
   if (_abdeckungMode === 'soa' && typeof initSoa === 'function') initSoa();
   else if (_abdeckungMode === 'reifegrad' && typeof initReifegrad === 'function') initReifegrad();
   else renderAbdeckung();
@@ -80,6 +80,7 @@ function renderAbdeckung() {
   if (typeof NORMEN === 'undefined') { mount.innerHTML = '<div class="col-warning" style="display:block">Normen-Katalog nicht geladen.</div>'; return; }
   if (_abdeckungMode === 'soa' && typeof renderSoa === 'function') { renderSoa(); return; }
   if (_abdeckungMode === 'reifegrad' && typeof renderReifegrad === 'function') { renderReifegrad(); return; }
+  if (_abdeckungMode === 'bsi' && typeof BSI_GRUNDSCHUTZ !== 'undefined') { renderBsiGrundschutz(); return; }
   const data = _abdeckungData();
   const savedN = id => (data[id] ? data[id].saved.length : 0);
   const provN  = id => (data[id] ? data[id].prov.length  : 0);
@@ -166,6 +167,63 @@ function renderAbdeckung() {
       <b>${luecken.length} ISO-27001-Control(s) ohne Abdeckung</b>: ${luecken.slice(0, 40).map(it => `<span class="ic-tag" title="${esc(it.label)}">${esc(it.id)}</span>`).join(' ')}${luecken.length > 40 ? ' …' : ''}
     </div>` : `<div style="color:#166534;font-weight:600;margin-bottom:14px">✓ Alle Annex-A-Controls sind (inkl. Review) durch mindestens eine Richtlinie abgedeckt.</div>`}
     ${grid}`;
+}
+
+/* ═══════════════════════════════════════════════════
+   BSI IT-Grundschutz-Kompendium
+═══════════════════════════════════════════════════ */
+
+/**
+ * Stand je Schicht und gesamt. `offen` sind Bausteine ohne Regelwerk. Das ist keine
+ * Lücke im Sinn einer Pflicht: Ob ein Baustein überhaupt gilt, ergibt erst die
+ * Modellierung nach BSI-Standard 200-2.
+ */
+function bsiStand(data) {
+  const n = (id) => (data && data[id] ? data[id].saved.length : 0);
+  const schichten = BSI_GRUNDSCHUTZ.map(g => ({ kurz: g.kurz, group: g.group,
+    gesamt: g.items.length, zugeordnet: g.items.filter(b => n(b.id) > 0).length,
+    offen: g.items.filter(b => !n(b.id)) }));
+  return { schichten, gesamt: schichten.reduce((s, x) => s + x.gesamt, 0),
+    zugeordnet: schichten.reduce((s, x) => s + x.zugeordnet, 0) };
+}
+
+/** Heatmap und offene Bausteine des Grundschutz-Kompendiums. */
+function renderBsiGrundschutz() {
+  const mount = document.getElementById('abdeckung-mount');
+  if (!mount) return;
+  const data = _abdeckungData(), stand = bsiStand(data);
+  const zelle = (b) => {
+    const wer = (data[b.id] || { saved: [] }).saved;
+    const farbe = wer.length ? _abColor('saved', wer.length) : 'background:#f8fafc;color:#334155;border-color:#cbd5e1';
+    return `<div class="ab-cell" style="border:1px solid;${farbe};border-radius:6px;padding:5px 8px;font-size:.74rem;min-width:0;line-height:1.35"
+        title="${esc(wer.length ? 'Zugeordnet: ' + wer.join(', ') : 'Kein Regelwerk zugeordnet')}">
+      <div style="display:flex;gap:6px;align-items:baseline"><b>${esc(b.id)}</b>${wer.length ? `<span style="opacity:.75">×${wer.length}</span>` : ''}
+        <span style="flex:1"></span><a href="${esc(sichereUrl(bsiBausteinUrl(b.id)))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(b.id)} beim BSI öffnen" title="Baustein mit seinen Anforderungen beim BSI öffnen (PDF)">↗</a></div>
+      ${esc(b.label)}${wer.length ? `<div style="margin-top:3px;font-weight:600">${wer.map(esc).join('<br>')}</div>` : ''}</div>`;
+  };
+  mount.innerHTML = _abModeSwitcher('bsi') + `
+    <div class="view-desc" style="margin:0 0 12px">
+      Bausteine des IT-Grundschutz-Kompendiums (BSI, ${esc(BSI_EDITION)}) und die Regelwerke dazu.
+      <b>${stand.zugeordnet}/${stand.gesamt} Bausteine mit Regelwerk.</b>
+      <label class="ack-check" style="display:inline-flex;font-weight:500;margin-left:12px">
+        <input type="checkbox" ${_abdeckungPublishedOnly ? 'checked' : ''} onchange="abdeckungTogglePublished(this.checked)">
+        <span>nur veröffentlichte</span></label>
+      <button class="btn btn-outline btn-sm" style="margin-left:10px" onclick="abdeckungExportCsv()" title="Abdeckungsmatrix mit allen Normen und Bausteinen als CSV (Excel) herunterladen">⬇ CSV</button>
+      <a class="btn btn-outline btn-sm" href="${esc(sichereUrl(BSI_UEBERSICHT))}" target="_blank" rel="noopener noreferrer">Kompendium beim BSI ↗</a>
+    </div>
+    <div style="margin-bottom:14px;padding:10px 12px;border-radius:8px;background:#f1f5f9;border:1px solid var(--c-border);font-size:.82rem;line-height:1.55">
+      Zugeordnet wird im Regelwerk unter <b>Normbezug</b>, der Filter „ORP" oder „Datensicherung" findet den Baustein.
+      Für Unternehmen ist der Grundschutz freiwillig, er zählt deshalb weder in die Annex-A-Quote noch in die SoA.
+      Ein Baustein ohne Regelwerk ist nur dann eine Lücke, wenn er auf ein eigenes Zielobjekt zutrifft (Modellierung nach BSI-Standard 200-2).
+    </div>
+    ${BSI_GRUNDSCHUTZ.map((g, i) => `<div style="margin-bottom:16px">
+      <div style="font-size:.84rem;font-weight:700;margin:0 2px 6px">${esc(g.group.replace(/^BSI /, ''))}
+        <span style="color:var(--c-muted);font-weight:500">· ${stand.schichten[i].zugeordnet}/${g.items.length} mit Regelwerk</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px">${g.items.map(zelle).join('')}</div>
+    </div>`).join('')}
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">Bausteine ohne Regelwerk (${stand.gesamt - stand.zugeordnet})</summary>
+      <table class="pa-regeln" style="margin-top:8px">${stand.schichten.filter(s => s.offen.length).map(s => `<tr><td style="white-space:nowrap"><b>${esc(s.kurz)}</b> (${s.offen.length})</td>
+        <td>${s.offen.map(b => `${esc(b.id)} ${esc(b.label)}`).join(' · ')}</td></tr>`).join('')}</table></details>`;
 }
 
 function abdeckungTogglePublished(on) { _abdeckungPublishedOnly = !!on; renderAbdeckung(); }
@@ -314,7 +372,7 @@ function abdeckungExportCsv() {
   const data = _abdeckungData();
   const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
   const rows = [['Control', 'Bezeichnung', 'Gruppe', 'Status', 'Anzahl', 'Abgedeckt durch (gespeichert)', 'Vorläufig (Review)']];
-  for (const g of NORMEN) for (const it of g.items) {
+  for (const g of (typeof NORMEN_ALLE !== 'undefined' ? NORMEN_ALLE : NORMEN)) for (const it of g.items) {
     const d = data[it.id] || { saved: [], prov: [] };
     rows.push([it.id, it.label, g.group, _abStatusWord(d), d.saved.length + d.prov.length, d.saved.join(', '), d.prov.join(', ')]);
   }
@@ -330,5 +388,5 @@ function abdeckungExportCsv() {
 
 /* Node-Export nur für Tests (im Browser wirkungslos). */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { _abdeckungData, _abdeckungUnsaved, _abStatusWord, _abKonformStatus };
+  module.exports = { bsiStand, _abdeckungData, _abdeckungUnsaved, _abStatusWord, _abKonformStatus };
 }

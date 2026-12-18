@@ -1085,8 +1085,8 @@ function renderNormbezugSection() {
         ${_editing.normbezug.length ? `<button class="btn btn-ghost btn-sm" onclick="nbClear()">Leeren</button>` : ''}
       </div>
       <div id="nb-body" style="${open ? '' : 'display:none'}">
-        <div class="field-hint" style="margin-bottom:8px">Welche Anforderungen dieses Regelwerk abdeckt: ISO 27001 (Klauseln, Annex A), NIS2, Datenschutz, KI-Verordnung, Lieferkette, Hinweisgeberschutz, Arbeits- und Umweltschutz, Recht und IKS. Grundlage für die IMS-Abdeckungs-Heatmap.</div>
-        <input type="text" id="nb-filter" placeholder="Filtern (z. B. „A.8", „Audit", „Krypto") …" oninput="nbRenderList()"
+        <div class="field-hint" style="margin-bottom:8px">Welche Anforderungen dieses Regelwerk abdeckt: ISO 27001 (Klauseln, Annex A), NIS2, Datenschutz, KI-Verordnung, Lieferkette, Hinweisgeberschutz, Arbeits- und Umweltschutz, Recht, IKS und die Bausteine des BSI IT-Grundschutzes. Grundlage für die IMS-Abdeckungs-Heatmap.</div>
+        <input type="text" id="nb-filter" placeholder="Filtern (z. B. „A.8", „Audit", „Krypto", „ORP") …" oninput="nbRenderList()"
           style="width:100%;border:1px solid #d1d5db;border-radius:7px;padding:8px 11px;font-size:.85rem;font-family:inherit;margin-bottom:8px">
         <div id="nb-list" style="max-height:320px;overflow:auto;border:1px solid var(--c-border);border-radius:8px;padding:8px">${nbListHtml('')}</div>
       </div>
@@ -1107,7 +1107,7 @@ function nbListHtml(filter) {
   const f = String(filter || '').toLowerCase().trim();
   const match = it => !f || it.id.toLowerCase().includes(f) || it.label.toLowerCase().includes(f);
   let html = '';
-  for (const g of NORMEN) {
+  for (const g of (typeof NORMEN_ALLE !== 'undefined' ? NORMEN_ALLE : NORMEN)) {
     const items = g.items.filter(match);
     if (!items.length) continue;
     html += `<div style="font-size:.72rem;font-weight:700;color:var(--c-muted);text-transform:uppercase;letter-spacing:.03em;margin:8px 2px 4px">${esc(g.group)}</div>

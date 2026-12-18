@@ -388,6 +388,7 @@ function _dokuSections() {
         <li style="${li}">Oben die Kennzahlen <b>Annex-A</b> und <b>NIS2</b> (gespeichert bzw. inkl. Review), darunter die <b>Lückenliste</b>.</li>
         <li style="${li}"><b>„✔ Review-Zuordnungen jetzt speichern"</b> überträgt die vorläufigen (gelben) Zuordnungen dauerhaft in den Normbezug der Regelwerke.</li>
         <li style="${li}">Eine Zelle anklicken zeigt, welche Regelwerke das Control abdecken.</li>
+        <li style="${li}"><b>BSI-Grundschutz</b> zeigt die 111 Bausteine des IT-Grundschutz-Kompendiums (Edition 2023) nach Schichten, mit den zugeordneten Regelwerken und einem Link zu den Anforderungen beim BSI. Zugeordnet wird im Regelwerk unter <b>Normbezug</b>. Der Grundschutz ist freiwillig und zählt nicht in die Annex-A-Quote und nicht in die SoA.</li>
       </ul>
       <div style="${h3}">Export (Auditnachweis)</div>
       <ul style="${ol}">

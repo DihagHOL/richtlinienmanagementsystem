@@ -302,11 +302,166 @@ const NORMEN = [
   ] },
 ];
 
+/* ── BSI IT-Grundschutz-Kompendium ──
+   Die 111 Bausteine der Edition 2023, gegliedert nach Schichten. Sie stehen neben NORMEN,
+   nicht darin: Der Grundschutz ist für Unternehmen freiwillig. In NORMEN zählte die SoA jeden
+   Baustein als „gilt ohne Entscheidung", und die Quoten der IMS-Abdeckung kippten.
+   Kennung und Titel stammen von der Baustein-Seite des BSI (abgerufen am 18.12.2026). Die
+   Anforderungstexte bleiben beim BSI, `pdf` führt dorthin. */
+const BSI_EDITION = 'Edition 2023';
+const BSI_UEBERSICHT = 'https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/IT-Grundschutz/IT-Grundschutz-Kompendium/IT-Grundschutz-Bausteine/Bausteine_Download_Edition_node.html';
+const BSI_PDF_ABLAGE = 'https://www.bsi.bund.de/SharedDocs/Downloads/DE/BSI/Grundschutz/IT-GS-Kompendium_Einzel_PDFs_2023/';
+const BSI_GRUNDSCHUTZ = [
+  { group: 'BSI ISMS: Sicherheitsmanagement', kurz: 'ISMS', art: 'bsi', ordner: '01_ISMS_Sicherheitsmanagement', items: [
+    { id: 'ISMS.1', label: 'Sicherheitsmanagement', pdf: 'ISMS_1_Sicherheitsmanagement_Edition_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI ORP: Organisation und Personal', kurz: 'ORP', art: 'bsi', ordner: '02_ORP_Organisation_und_Personal', items: [
+    { id: 'ORP.1', label: 'Organisation', pdf: 'ORP_1_Organisation_Edition_2023.pdf', v: 3 },
+    { id: 'ORP.2', label: 'Personal', pdf: 'ORP_2_Personal_Editon_2023.pdf', v: 4 },
+    { id: 'ORP.3', label: 'Sensibilisierung und Schulung zur Informationssicherheit', pdf: 'ORP_3_Sensibilisierung_und_Schulung_Editon_2023.pdf', v: 3 },
+    { id: 'ORP.4', label: 'Identitäts- und Berechtigungsmanagement', pdf: 'ORP_4_Identitaets_und_Berechtigungsmanagement_Editon_2023.pdf', v: 3 },
+    { id: 'ORP.5', label: 'Compliance Management (Anforderungsmanagement)', pdf: 'ORP_5_Compliance_Management_Editon_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI CON: Konzeption und Vorgehensweise', kurz: 'CON', art: 'bsi', ordner: '03_CON_Konzepte_und_Vorgehensweisen', items: [
+    { id: 'CON.1', label: 'Kryptokonzept', pdf: 'CON_1_Kryptokonzept_Edition_2023.pdf', v: 3 },
+    { id: 'CON.2', label: 'Datenschutz', pdf: 'CON_2_Datenschutz_Edition_2023.pdf', v: 3 },
+    { id: 'CON.3', label: 'Datensicherungskonzept', pdf: 'CON_3_Datensicherungskonzept_Edition_2023.pdf', v: 3 },
+    { id: 'CON.6', label: 'Löschen und Vernichten', pdf: 'CON_6_Loeschen_und_Vernichten_Edition_2023.pdf', v: 3 },
+    { id: 'CON.7', label: 'Informationssicherheit auf Auslandsreisen', pdf: 'CON_7_Informationssicherheit_auf_Auslandsreisen_Edition_2023.pdf', v: 3 },
+    { id: 'CON.8', label: 'Software-Entwicklung', pdf: 'CON_8_Software_Entwicklung_Edition_2023.pdf', v: 3 },
+    { id: 'CON.9', label: 'Informationsaustausch', pdf: 'CON_9_Informationsaustausch_Edition_2023.pdf', v: 3 },
+    { id: 'CON.10', label: 'Entwicklung von Webanwendungen', pdf: 'CON_10_Entwicklung_von_Webanwendungen_Edition_2023.pdf', v: 4 },
+    { id: 'CON.11.1', label: 'Geheimschutz VS-NUR FÜR DEN DIENSTGEBRAUCH (VS-NfD)', pdf: 'CON_11_1_Geheimschutz_Edition_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI OPS: Betrieb', kurz: 'OPS', art: 'bsi', ordner: '04_OPS_Betrieb', items: [
+    { id: 'OPS.1.1.1', label: 'Allgemeiner IT-Betrieb', pdf: 'OPS_1_1_1_Allgemeiner_IT_Betrieb_Edition_2023.pdf', v: 4 },
+    { id: 'OPS.1.1.2', label: 'Ordnungsgemäße IT-Administration', pdf: 'OPS_1_1_2_Ordnungsgemaesse_IT_Administration_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.1.3', label: 'Patch- und Änderungsmanagement', pdf: 'OPS_1_1_3_Patch_und_Aenderungsmanagement_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.1.4', label: 'Schutz vor Schadprogrammen', pdf: 'OPS_1_1_4_Schutz_vor_Schadprogrammen_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.1.5', label: 'Protokollierung', pdf: 'OPS_1_1_5_Protokollierung_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.1.6', label: 'Software-Tests und -Freigaben', pdf: 'OPS_1_1_6_Software_Tests_und_Freigaben_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.1.7', label: 'Systemmanagement', pdf: 'OPS_1_1_7_Systemmanagement_Edition_2023.pdf', v: 4 },
+    { id: 'OPS.1.2.2', label: 'Archivierung', pdf: 'OPS_1_2_2_Archivierung_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.2.4', label: 'Telearbeit', pdf: 'OPS_1_2_4_Telearbeit_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.2.5', label: 'Fernwartung', pdf: 'OPS_1_2_5_Fernwartung_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.1.2.6', label: 'NTP-Zeitsynchronisation', pdf: 'OPS_1_2_6_NTP_Zeitsynchronisation_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.2.2', label: 'Cloud-Nutzung', pdf: 'OPS_2_2_Cloud-Nutzung_Edition_2023.pdf', v: 3 },
+    { id: 'OPS.2.3', label: 'Nutzung von Outsourcing', pdf: 'OPS_2_3_Nutzung_von_Outsourcing_Edition_2023.pdf', v: 4 },
+    { id: 'OPS.3.2', label: 'Anbieten von Outsourcing', pdf: 'OPS_3_2_Anbieten_von_Outsourcing_Edition_2023.pdf', v: 4 },
+  ] },
+  { group: 'BSI DER: Detektion und Reaktion', kurz: 'DER', art: 'bsi', ordner: '05_DER_Detektion_und_Reaktion', items: [
+    { id: 'DER.1', label: 'Detektion von sicherheitsrelevanten Ereignissen', pdf: 'DER_1_Detektion_von_sicherheitsrelevanten_Ereignissen_Edition_2023.pdf', v: 3 },
+    { id: 'DER.2.1', label: 'Behandlung von Sicherheitsvorfällen', pdf: 'DER_2_1_Behandlung_von_Sicherheitsvorfaellen_Edition_2023.pdf', v: 3 },
+    { id: 'DER.2.2', label: 'Vorsorge für die IT-Forensik', pdf: 'DER_2_2_Vorsorge_fuer_die_IT_Forensik_2023.pdf', v: 3 },
+    { id: 'DER.2.3', label: 'Bereinigung weitreichender Sicherheitsvorfälle', pdf: 'DER_2_3_Bereinigung_weitreichender_Sicherheitsvorfaelle_Edition_2023.pdf', v: 3 },
+    { id: 'DER.3.1', label: 'Audits und Revisionen', pdf: 'DER_3_1_Audits_und_Revisionen_Edition_2023.pdf', v: 3 },
+    { id: 'DER.3.2', label: 'Revisionen auf Basis des Leitfadens IS-Revision', pdf: 'DER_3_2_Revisionen_auf_Basis_des_Leitfadens_IS_Revision_Edition_2023.pdf', v: 3 },
+    { id: 'DER.4', label: 'Notfallmanagement', pdf: 'DER_4_Notfallmanagement_Edition_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI APP: Anwendungen', kurz: 'APP', art: 'bsi', ordner: '06_APP_Anwendungen', items: [
+    { id: 'APP.1.1', label: 'Office-Produkte', pdf: 'APP_1_1_Office_Produkte_Edition_2023.pdf', v: 4 },
+    { id: 'APP.1.2', label: 'Webbrowser', pdf: 'APP_1_2_Webbrowser_Edition_2023.pdf', v: 3 },
+    { id: 'APP.1.4', label: 'Mobile Anwendungen (Apps)', pdf: 'APP_1_4_Mobile_Anwendungen_Edition_2023.pdf', v: 3 },
+    { id: 'APP.2.1', label: 'Allgemeiner Verzeichnisdienst', pdf: 'APP_2_1_Allgemeiner_Verzeichnisdienst_Edition_2023.pdf', v: 3 },
+    { id: 'APP.2.2', label: 'Active Directory Domain Services', pdf: 'APP_2_2_Active_Directory_Domain_Services_Edition_2023.pdf', v: 4 },
+    { id: 'APP.2.3', label: 'OpenLDAP', pdf: 'APP_2_3_OpenLDAP_Edition_2023.pdf', v: 4 },
+    { id: 'APP.3.1', label: 'Webanwendungen und Webservices', pdf: 'APP_3_1_Webanwendungen_und_Webservices_Edition_2023.pdf', v: 3 },
+    { id: 'APP.3.2', label: 'Webserver', pdf: 'APP_3_2_Webserver_Edition_2023.pdf', v: 3 },
+    { id: 'APP.3.3', label: 'Fileserver', pdf: 'APP_3_3_Fileserver_Edition_2023.pdf', v: 4 },
+    { id: 'APP.3.4', label: 'Samba', pdf: 'APP_3_4_Samba_Edition_2023.pdf', v: 3 },
+    { id: 'APP.3.6', label: 'DNS-Server', pdf: 'APP_3_6_DNS_Server_Edition_2023.pdf', v: 3 },
+    { id: 'APP.4.2', label: 'SAP-ERP-System', pdf: 'APP_4_2_SAP_ERP_System_Edition_2023.pdf', v: 4 },
+    { id: 'APP.4.3', label: 'Relationale Datenbanksysteme', pdf: 'APP_4_3_Relationale_Datenbanksysteme_Edition_2023.pdf', v: 3 },
+    { id: 'APP.4.4', label: 'Kubernetes', pdf: 'APP_4_4_Kubernetes_Edition_2023.pdf', v: 4 },
+    { id: 'APP.4.6', label: 'SAP ABAP-Programmierung', pdf: 'APP_4_6_SAP_ABAP_Programmierung_Edition_2023.pdf', v: 4 },
+    { id: 'APP.5.2', label: 'Microsoft Exchange und Outlook', pdf: 'APP_5_2_Microsoft_Exchange_und_Outlook_Edition_2023.pdf', v: 3 },
+    { id: 'APP.5.3', label: 'Allgemeiner E-Mail-Client und -Server', pdf: 'APP_5_3_Allgemeiner_E-Mail_Client_und_Server_Edition_2023.pdf', v: 3 },
+    { id: 'APP.5.4', label: 'Unified Communications und Collaboration', pdf: 'APP_5_4_Unified_Communications_und_Collaboration_Edition_2023.pdf', v: 4 },
+    { id: 'APP.6', label: 'Allgemeine Software', pdf: 'APP_6_Allgemeine_Software_Edition_2023.pdf', v: 3 },
+    { id: 'APP.7', label: 'Entwicklung von Individualsoftware', pdf: 'APP_7_Entwicklung_von_Individualsoftware_Edition_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI SYS: IT-Systeme', kurz: 'SYS', art: 'bsi', ordner: '07_SYS_IT_Systeme', items: [
+    { id: 'SYS.1.1', label: 'Allgemeiner Server', pdf: 'SYS_1_1_Allgemeiner_Server_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.1.2.2', label: 'Windows Server 2012', pdf: 'SYS_1_2_2_Windows_Server_2012_Edition_2023.pdf', v: 4 },
+    { id: 'SYS.1.2.3', label: 'Windows Server', pdf: 'SYS_1_2_3_Windows_Server_Edition_2023.pdf', v: 5 },
+    { id: 'SYS.1.3', label: 'Server unter Linux und Unix', pdf: 'SYS_1_3_Server_unter_Linux_und_Unix_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.1.5', label: 'Virtualisierung', pdf: 'SYS_1_5_Virtualisierung_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.1.6', label: 'Containerisierung', pdf: 'SYS_1_6_Containerisierung_Edition_2023.pdf', v: 4 },
+    { id: 'SYS.1.7', label: 'IBM Z', pdf: 'SYS_1_7_IBM_Z_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.1.8', label: 'Speicherlösungen', pdf: 'SYS_1_8_Speicherloesungen_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.1.9', label: 'Terminalserver', pdf: 'SYS_1_9_Terminalserver_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.2.1', label: 'Allgemeiner Client', pdf: 'SYS_2_1_Allgemeiner_Client_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.2.2.3', label: 'Clients unter Windows', pdf: 'SYS_2_2_3_Clients_unter_Windows_Edition_2023.pdf', v: 5 },
+    { id: 'SYS.2.3', label: 'Clients unter Linux und Unix', pdf: 'SYS_2_3_Clients_unter_Linux_und_Unix_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.2.4', label: 'Clients unter macOS', pdf: 'SYS_2_4_Clients_unter_macOS_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.2.5', label: 'Client-Virtualisierung', pdf: 'SYS_2_5_Client_Virtualisierung_Edition_2023.pdf', v: 2 },
+    { id: 'SYS.2.6', label: 'Virtual Desktop Infrastructure', pdf: 'SYS_2_6_Virtual_Desktop_Infrastructure_Edition_2023.pdf', v: 2 },
+    { id: 'SYS.3.1', label: 'Laptops', pdf: 'SYS_3_1_Laptops_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.3.2.1', label: 'Allgemeine Smartphones und Tablets', pdf: 'SYS_3_2_1_Allgemeine_Smartphones_und_Tablets_Edition_2023.pdf', v: 4 },
+    { id: 'SYS.3.2.2', label: 'Mobile Device Management (MDM)', pdf: 'SYS_3_2_2_Mobile_Device_Management_Edition_2023.pdf', v: 4 },
+    { id: 'SYS.3.2.3', label: 'iOS (for Enterprise)', pdf: 'SYS_3_2_3_iOS_for_Enterprise_2023.pdf', v: 4 },
+    { id: 'SYS.3.2.4', label: 'Android', pdf: 'SYS_3_2_4_Android_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.3.3', label: 'Mobiltelefon', pdf: 'SYS_3_3_Mobiltelefon_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.4.1', label: 'Drucker, Kopierer und Multifunktionsgeräte', pdf: 'SYS_4_1_Drucker_Kopierer_und_Multifunktionsgeraete_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.4.3', label: 'Eingebettete Systeme', pdf: 'SYS_4_3_Eingebettete_Systeme_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.4.4', label: 'Allgemeines IoT-Gerät', pdf: 'SYS_4_4_Allgemeines_IoT_Geraet_Edition_2023.pdf', v: 3 },
+    { id: 'SYS.4.5', label: 'Wechseldatenträger', pdf: 'SYS_4_5_Wechseldatentraeger_Edition_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI IND: Industrielle IT', kurz: 'IND', art: 'bsi', ordner: '08_IND_Industrielle_IT', items: [
+    { id: 'IND.1', label: 'Prozessleit- und Automatisierungstechnik', pdf: 'IND_1_Prozessleit_und_Automatisierungstechnik_Edition_2023.pdf', v: 3 },
+    { id: 'IND.2.1', label: 'Allgemeine ICS-Komponente', pdf: 'IND_2_1_Allgemeine_ICS_Komponente_Edition_2023.pdf', v: 3 },
+    { id: 'IND.2.2', label: 'Speicherprogrammierbare Steuerung (SPS)', pdf: 'IND_2_2_Speicherprogrammierbare_Steuerung_Edition_2023.pdf', v: 3 },
+    { id: 'IND.2.3', label: 'Sensoren und Aktoren', pdf: 'IND_2_3_Sensoren_und_Aktoren_Edition_2023.pdf', v: 3 },
+    { id: 'IND.2.4', label: 'Maschine', pdf: 'IND_2_4_Maschine_Edition_2023.pdf', v: 3 },
+    { id: 'IND.2.7', label: 'Safety Instrumented Systems', pdf: 'IND_2_7_Safety_Instrumented_Systems_Edition_2023.pdf', v: 3 },
+    { id: 'IND.3.2', label: 'Fernwartung im industriellen Umfeld', pdf: 'IND_3_2_Fernwartung_im_industriellen_Umfeld_Edition_2023.pdf', v: 3 },
+  ] },
+  { group: 'BSI NET: Netze und Kommunikation', kurz: 'NET', art: 'bsi', ordner: '09_NET_Netze_und_Kommunikation', items: [
+    { id: 'NET.1.1', label: 'Netzarchitektur und -design', pdf: 'NET_1_1_Netzarchitektur_und_design_Edition_2023.pdf', v: 3 },
+    { id: 'NET.1.2', label: 'Netzmanagement', pdf: 'NET_1_2_Netzmanagement_Edition_2023.pdf', v: 3 },
+    { id: 'NET.2.1', label: 'WLAN-Betrieb', pdf: 'NET_2_1_WLAN_Betrieb_Edition_2023.pdf', v: 3 },
+    { id: 'NET.2.2', label: 'WLAN-Nutzung', pdf: 'NET_2_2_WLAN_Nutzung_Edition_2023.pdf', v: 3 },
+    { id: 'NET.3.1', label: 'Router und Switches', pdf: 'NET_3_1_Router_und_Switches_Edition_2023.pdf', v: 3 },
+    { id: 'NET.3.2', label: 'Firewall', pdf: 'NET_3_2_Firewall_Edition_2023.pdf', v: 4 },
+    { id: 'NET.3.3', label: 'VPN', pdf: 'NET_3_3_VPN_Edition_2023.pdf', v: 3 },
+    { id: 'NET.3.4', label: 'Network Access Control', pdf: 'NET_3_4_Network_Access_Control_Edition_2023.pdf', v: 3 },
+    { id: 'NET.4.1', label: 'TK-Anlagen', pdf: 'NET_4_1_TK_Anlagen_Edition_2023.pdf', v: 4 },
+    { id: 'NET.4.2', label: 'VoIP', pdf: 'NET_4_2_VoIP_Edition_2023.pdf', v: 4 },
+    { id: 'NET.4.3', label: 'Faxgeräte und Faxserver', pdf: 'NET_4_3_Faxgeraete_und_Faxserver_Edition_2023.pdf', v: 4 },
+  ] },
+  { group: 'BSI INF: Infrastruktur', kurz: 'INF', art: 'bsi', ordner: '10_INF_Infrastruktur', items: [
+    { id: 'INF.1', label: 'Allgemeines Gebäude', pdf: 'INF_1_Allgemeines_Gebaeude_Edition_2023.pdf', v: 3 },
+    { id: 'INF.2', label: 'Rechenzentrum sowie Serverraum', pdf: 'INF_2_Rechenzentrum_sowie_Serverraum_Edition_2023.pdf', v: 3 },
+    { id: 'INF.5', label: 'Raum sowie Schrank für technische Infrastruktur', pdf: 'INF_5_Raum_sowie_Schrank_fuer_technische_Infrastruktur_Edition_2023.pdf', v: 3 },
+    { id: 'INF.6', label: 'Datenträgerarchiv', pdf: 'INF_6_Datentraegerarchiv_Edition_2023.pdf', v: 3 },
+    { id: 'INF.7', label: 'Büroarbeitsplatz', pdf: 'INF_7_Bueroarbeitsplatz_Edition_2023.pdf', v: 3 },
+    { id: 'INF.8', label: 'Häuslicher Arbeitsplatz', pdf: 'INF_8_Haeuslicher_Arbeitsplatz_Edition_2023.pdf', v: 3 },
+    { id: 'INF.9', label: 'Mobiler Arbeitsplatz', pdf: 'INF_9_IT_Mobiler_Arbeitsplatz_Edition_2023.pdf', v: 3 },
+    { id: 'INF.10', label: 'Besprechungs-, Veranstaltungs- und Schulungsraum', pdf: 'INF_10_Besprechungs_Veranstaltungs_und_Schulungsraeume_Edition_2023.pdf', v: 3 },
+    { id: 'INF.11', label: 'Allgemeines Fahrzeug', pdf: 'INF_11_Allgemeines_Fahrzeug_2023.pdf', v: 3 },
+    { id: 'INF.12', label: 'Verkabelung', pdf: 'INF_12_Verkabelung_2023.pdf', v: 3 },
+    { id: 'INF.13', label: 'Technisches Gebäudemanagement', pdf: 'INF_13_Technisches_Gebaeudemanagement_Edition_2023.pdf', v: 3 },
+    { id: 'INF.14', label: 'Gebäudeautomation', pdf: 'INF_14_Gebaeudeautomation_Edition_2023.pdf', v: 3 },
+  ] },
+];
+
+/** Adresse des Bausteins beim BSI (PDF), '' bei unbekannter Kennung. */
+function bsiBausteinUrl(id) {
+  for (const g of BSI_GRUNDSCHUTZ) {
+    const b = g.items.find(x => x.id === id);
+    if (b) return BSI_PDF_ABLAGE + g.ordner + '/' + b.pdf + '?__blob=publicationFile&v=' + b.v;
+  }
+  return '';
+}
+
+/** Alles, was ein Regelwerk als Normbezug tragen kann: Normen, Recht und Grundschutz-Bausteine. */
+const NORMEN_ALLE = NORMEN.concat(BSI_GRUNDSCHUTZ);
+
 /* Flache Nachschlage-Tabellen: id → Label, id → Art, Set gültiger IDs. */
 const NORMEN_LABEL = {};
 const NORMEN_ART = {};
 const NORMEN_IDS = new Set();
-for (const g of NORMEN) for (const it of g.items) {
+for (const g of NORMEN_ALLE) for (const it of g.items) {
   NORMEN_LABEL[it.id] = it.label;
   NORMEN_ART[it.id] = g.art || 'sonstige';
   NORMEN_IDS.add(it.id);
@@ -323,7 +478,7 @@ function normArtVon(id) { return NORMEN_ART[id] || 'sonstige'; }
 /** Alle IDs einer oder mehrerer Arten. */
 function normIdsMitArt(...arten) {
   const wahl = new Set(arten.flat());
-  return NORMEN.filter(g => wahl.has(g.art)).flatMap(g => g.items.map(i => i.id));
+  return NORMEN_ALLE.filter(g => wahl.has(g.art)).flatMap(g => g.items.map(i => i.id));
 }
 
 /**
@@ -350,6 +505,7 @@ function normGroupOf(id) {
   if (/^(ISO14001|ISO50001|ESRS|KRWG)-/.test(id)) return 'Umwelt';
   if (/^(AEUV|GWB|STGB|ISO37001|AWG|DUALUSE|GWG|AGG|DCGK)/.test(id)) return 'Recht';
   if (/^(AKTG|IDW|COSO|HGB)/.test(id)) return 'IKS';
+  if (/^(ISMS|ORP|CON|OPS|DER|APP|SYS|IND|NET|INF)\.\d/.test(id)) return 'BSI';
   return 'Klausel';
 }
 
@@ -382,6 +538,7 @@ function normbezugSeedFor(title) {
 /* Node-Export nur für Tests (im Browser wirkungslos). */
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { NORMEN, NORMEN_LABEL, NORMEN_ART, NORMEN_IDS, NORM_ISMS_ARTEN,
+    BSI_GRUNDSCHUTZ, BSI_EDITION, BSI_UEBERSICHT, NORMEN_ALLE, bsiBausteinUrl,
     normGroupOf, normLabel, normArtVon, normIdsMitArt, normEntscheidbar,
     NORMBEZUG_SEED, normbezugSeedFor };
 }

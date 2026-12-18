@@ -36,7 +36,7 @@ const { NORMEN, NORMEN_IDS, NORM_ISMS_ARTEN, normArtVon, normIdsMitArt, normEnts
 const alle = NORMEN.flatMap(g => g.items.map(i => i.id));
 ok(alle.length === 215, `215 Anforderungen im Katalog (ist ${alle.length})`);
 ok(NORMEN.length === 15, `15 Gruppen (ist ${NORMEN.length})`);
-ok(NORMEN_IDS.size === alle.length, 'Alle Kennungen sind eindeutig – sonst überschriebe eine die andere');
+ok(NORMEN_IDS.size === alle.length + N.BSI_GRUNDSCHUTZ.flatMap(g => g.items).length, 'Alle Kennungen sind eindeutig – sonst überschriebe eine die andere');
 ok(NORMEN.every(g => typeof g.art === 'string' && g.art), 'Jede Gruppe trägt eine art');
 ok(NORMEN.every(g => g.items.every(i => i.id && i.label)), 'Jeder Eintrag hat Kennung und Bezeichnung');
 ok(alle.every(id => !/[;"|\[\]]/.test(id)),
@@ -84,6 +84,22 @@ ok(normArtVon('gibtesnicht') === 'sonstige', 'Unbekanntes fällt weich');
 const falschEinsortiert = alle.filter(id => normArtVon(id) !== 'klausel' && normGroupOf(id) === 'Klausel');
 ok(falschEinsortiert.length === 0,
   `normGroupOf kennt jedes Präfix (sonst landet alles unter „Klausel"): ${falschEinsortiert.slice(0, 6).join(', ')}`);
+
+/* ── BSI IT-Grundschutz-Kompendium, Edition 2023 ── */
+const bsi = N.BSI_GRUNDSCHUTZ, bsiIds = bsi.flatMap(g => g.items.map(i => i.id));
+ok(bsiIds.length === 111 && new Set(bsiIds).size === 111, `111 Bausteine (ist ${bsiIds.length})`);
+const jeSchicht = { ISMS: 1, ORP: 5, CON: 9, OPS: 14, DER: 7, APP: 20, SYS: 25, IND: 7, NET: 11, INF: 12 };
+ok(bsi.map(g => g.kurz).join() === Object.keys(jeSchicht).join(), 'Zehn Schichten in der Reihenfolge des Kompendiums');
+ok(bsi.every(g => g.items.length === jeSchicht[g.kurz]), 'Anzahl je Schicht wie auf der BSI-Seite');
+ok(bsi.every(g => g.items.every(b => b.id.startsWith(g.kurz + '.') && b.label && /^[\w-]+\.pdf$/.test(b.pdf) && b.v > 0)),
+  'Jeder Baustein gehört zu seiner Schicht und hat Titel und PDF');
+ok(bsiIds.every(id => !alle.includes(id)) && bsiIds.every(id => !/[;"|\[\]]/.test(id)), 'Keine Kennung kollidiert mit Norm oder Gesetz');
+ok(bsiIds.every(id => NORMEN_IDS.has(id) && normArtVon(id) === 'bsi' && normGroupOf(id) === 'BSI' && !normEntscheidbar(id)),
+  'Ein Regelwerk kann jeden Baustein als Normbezug tragen, die SoA entscheidet nicht darüber');
+ok(normLabel('CON.3') === 'CON.3 (Datensicherungskonzept)', 'Anzeigetext wie bei den Normen');
+ok(normIdsMitArt('bsi').length === 111 && normIdsMitArt(NORM_ISMS_ARTEN).length === 128, 'Die ISMS-Quoten rechnen weiter ohne Grundschutz');
+ok(N.bsiBausteinUrl('ORP.4').startsWith('https://www.bsi.bund.de/SharedDocs/') && N.bsiBausteinUrl('ORP.4').includes('/02_ORP_Organisation_und_Personal/ORP_4_')
+  && N.bsiBausteinUrl('ORP.99') === '', 'Die Anforderungstexte stehen beim BSI, jeder Baustein verlinkt sein PDF');
 
 /* Der Seed aus der ISB-Review darf nicht ins Leere zeigen */
 const seedIds = [...new Set(Object.values(NORMBEZUG_SEED).flat())];
